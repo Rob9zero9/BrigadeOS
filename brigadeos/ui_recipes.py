@@ -3,6 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """Recipe Manager and Cost Cards: one dish record, two views (step 2)."""
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -860,12 +861,12 @@ class DishScreen(tk.Frame):
 
     def save_pdf(self, factor=1.0, view=None, parent=None):
         parent = parent or self
-        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+        downloads = Path.home() / "Downloads"
         held = release_grab(parent)
         try:
             path = filedialog.asksaveasfilename(
                 parent=parent, defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
-                initialdir=downloads if os.path.isdir(downloads) else os.path.expanduser("~"),
+                initialdir=str(downloads if downloads.is_dir() else Path.home()),
                 initialfile=self.default_name(view, factor))
         finally:
             restore_grab(held)

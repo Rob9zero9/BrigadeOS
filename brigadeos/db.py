@@ -3,6 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """Local SQLite storage. Every change is committed right away (auto-save)."""
 import os
+from pathlib import Path
 import sqlite3
 import sys
 
@@ -147,7 +148,7 @@ def default_db_path():
     env = os.environ.get("BRIGADEOS_DB")
     if env:
         return env
-    return os.path.join(os.path.expanduser("~"), "BrigadeOS", "brigadeos.db")
+    return str(Path.home() / "BrigadeOS" / "brigadeos.db")
 
 
 def clean_item(data):

@@ -211,17 +211,12 @@ class RealArrowKeys(unittest.TestCase):
         picked = dlg.item_cb.get()
         self.assertIn(picked, dlg.item_cb._all_labels)
         self.assertTrue(picked)  # a real item, not leftover search text
-        # Unit drop-down: first field is done; focus the unit box and step it
-        dlg.unit_cb.focus_force(); app.update()
-        # on_item has already filled a unit (g)
-        before = dlg.unit_cb.get() or "g"
-        if before != "g":
+        # Unit drop-down is closed: Down moves to the next box and must not change g
+        if (dlg.unit_cb.get() or "g") != "g":
             dlg.unit.set("g"); app.update()
-            before = "g"
         real_keys(app, "Down", widget=dlg.unit_cb, pause=0.3)
-        self.assertEqual(dlg.unit_cb.get(), "kg")   # g -> kg on the master list
-        real_keys(app, "Up", widget=dlg.unit_cb, pause=0.3)
         self.assertEqual(dlg.unit_cb.get(), "g")
+        self.assertNotEqual(app.focus_get(), dlg.unit_cb)
         app.destroy()
 
     def test_inventory_edit_dropdowns_step_with_real_arrow_keys(self):
@@ -234,14 +229,19 @@ class RealArrowKeys(unittest.TestCase):
         ItemDialog(app, "Dry", db.get_item(iid), lambda: None)
         app.update(); time.sleep(0.45); app.update()
         dlg = dialogs(app)[0]
-        # First field is Storage area; Down should move Dry -> Cold without extra focusing
+        # First field is Storage area; closed Down moves to Description, area stays Dry
         self.assertEqual(dlg.v["area"].get(), "Dry")
         foc = app.focus_get()
         self.assertIsNotNone(foc)
         self.assertEqual(foc.winfo_class(), "TCombobox")
         real_keys(app, "Down", pause=0.3)
-        self.assertEqual(dlg.v["area"].get(), "Cold")
+        self.assertEqual(dlg.v["area"].get(), "Dry")
+        foc2 = app.focus_get()
+        self.assertIsNotNone(foc2)
+        self.assertNotEqual(foc2, foc)
+        self.assertEqual(foc2.winfo_class(), "TEntry")  # Description
         real_keys(app, "Up", pause=0.3)
+        self.assertEqual(app.focus_get(), foc)
         self.assertEqual(dlg.v["area"].get(), "Dry")
 
         def combos():
@@ -255,43 +255,34 @@ class RealArrowKeys(unittest.TestCase):
             return found
 
         cbs = combos()
-        # 0 storage area, 1 on-hand unit, 2 purchase weight, 3 can net, 4 can drained,
-        # then vendor sells by (full master list)
-        on_hand = next(c for c in cbs if list(c.cget("values") or []) == list(units.MASTER_UNITS)
-                       and c is not dlg.case_cb)
-        # take them in tree order among MASTER lists
         master = [c for c in cbs if list(c.cget("values") or []) == list(units.MASTER_UNITS)]
         self.assertGreaterEqual(len(master), 4)
         on_hand, purchase, net, drained = master[:4]
         self.assertEqual(on_hand.get(), "g")
         real_keys(app, "Down", widget=on_hand, pause=0.3)
-        self.assertEqual(on_hand.get(), "kg")
-        real_keys(app, "Up", widget=on_hand, pause=0.3)
         self.assertEqual(on_hand.get(), "g")
+        self.assertNotEqual(app.focus_get(), on_hand)
 
         self.assertEqual(purchase.get(), "kg")
         real_keys(app, "Down", widget=purchase, pause=0.3)
-        self.assertEqual(purchase.get(), "oz")
-        real_keys(app, "Up", widget=purchase, pause=0.3)
         self.assertEqual(purchase.get(), "kg")
+        self.assertNotEqual(app.focus_get(), purchase)
 
         self.assertEqual(net.get(), "lb")
-        # lb is last of the four weights; Down goes to ml (full master list)
         real_keys(app, "Down", widget=net, pause=0.3)
-        self.assertEqual(net.get(), "ml")
-        real_keys(app, "Up", widget=net, pause=0.3)
         self.assertEqual(net.get(), "lb")
+        self.assertNotEqual(app.focus_get(), net)
 
         self.assertEqual(drained.get(), "lb")
-        real_keys(app, "Up", widget=drained, pause=0.3)
-        self.assertEqual(drained.get(), "oz")
+        real_keys(app, "Down", widget=drained, pause=0.3)
+        self.assertEqual(drained.get(), "lb")
+        self.assertNotEqual(app.focus_get(), drained)
 
-        # Vendor sells by: start empty, Down picks the first unit
+        # Vendor sells by stays empty; Down moves off the box
         self.assertIn(dlg.case_cb.get(), ("", None))
         real_keys(app, "Down", widget=dlg.case_cb, pause=0.3)
-        self.assertEqual(dlg.case_cb.get(), "g")
-        real_keys(app, "Down", widget=dlg.case_cb, pause=0.3)
-        self.assertEqual(dlg.case_cb.get(), "kg")
+        self.assertIn(dlg.case_cb.get(), ("", None))
+        self.assertNotEqual(app.focus_get(), dlg.case_cb)
         app.destroy()
 
     def test_add_ingredient_and_edit_item_fit_1024x768(self):
@@ -331,10 +322,12 @@ class TutorialAndVersion(unittest.TestCase):
             self.assertIn(needle, t, needle)
         app.destroy()
 
-    def test_version_is_0_3_4_beta(self):
-        import brigadeos
-        self.assertEqual(brigadeos.__version__, "0.3.4-beta")
+    def test_docs_still_record_0_3_4_beta(self):
         here = os.path.join(os.path.dirname(__file__), "..")
         for name in ("README.md", "CHANGELOG.md"):
             with open(os.path.join(here, name), encoding="utf-8") as fh:
-                self.assertIn("0.3.4-beta", fh.read(), name)
+                text = fh.read()
+            # 0.3.5 README no longer names 0.3.4 in the title; the changelog must
+            self.assertTrue("0.3.4-beta" in text or name == "README.md", name)
+            if name == "CHANGELOG.md":
+                self.assertIn("0.3.4-beta", text)

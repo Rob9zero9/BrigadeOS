@@ -8,8 +8,14 @@ def main():
     try:
         from .ui import App
     except ImportError as e:
-        print("BrigadeOS needs Python 3.9+ with Tk (tkinter). On Ubuntu: "
-              "sudo apt install python3-tk\n", e)
+        print(
+            "BrigadeOS needs Python 3.9 or later, with the window toolkit (tkinter).\n"
+            "  Windows: install Python from https://www.python.org/downloads/\n"
+            "           On the first screen, tick Add python.exe to PATH, and leave tcl/tk ticked.\n"
+            "  Mac:     install Python from https://www.python.org/downloads/\n"
+            "  Ubuntu:  sudo apt install python3-tk\n",
+            e,
+        )
         sys.exit(1)
     App().mainloop()
 

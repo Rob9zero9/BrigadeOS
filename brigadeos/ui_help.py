@@ -78,6 +78,19 @@ UNITS_HELP = [
      "the list (tom). Esc clears the search. Down and Enter pick from the list."),
 ]
 
+KEYS_HELP = [
+    ("Up and Down move between boxes.",
+     "In a form or popup (Add item, Add ingredient, Scale, Settings, and the others), "
+     "Up and Down move to the previous or next box, the same way Tab and Shift+Tab do. "
+     "They do not change a closed drop-down, so a unit cannot jump by accident. "
+     "To open a drop-down, click it, or press Alt+Down or F4. Then Up, Down and Enter pick. "
+     "In a list, Up and Down still move the row. On Inventory Count, they walk the shelf "
+     "list even while you are typing in the On hand box. In a type-to-search box, Down "
+     "opens the list. In a multi-line notes or method box, Up and Down still move between "
+     "lines. Enter saves a popup (except in a multi-line box, where it starts a new line) "
+     "and Escape closes it."),
+]
+
 SCALE_INTRO = ("Open a dish and press Scale…. Pick the main item (the ingredient you size the "
                "batch on), type how much of it you want now, and pick its unit. The new amount "
                "can be in any unit of the same kind as the main item, in the U.S. system or "
@@ -235,6 +248,18 @@ class HowToScreen(tk.Frame):
 
         heading("Units")
         for title, text in UNITS_HELP:
+            box = tk.Frame(p, bg="#FFFFFF", highlightthickness=1, highlightbackground="#D5D9DD",
+                           padx=12, pady=8)
+            box.pack(fill="x", pady=3)
+            tk.Label(box, text=title, bg="#FFFFFF", fg=CHARCOAL, font=(f, 12, "bold")).pack(
+                anchor="w")
+            lab = tk.Label(box, text=text, bg="#FFFFFF", fg=CHARCOAL, justify="left",
+                           anchor="w", font=(f, 11), wraplength=840)
+            lab.pack(anchor="w")
+            self.wrapped.append(lab)
+
+        heading("Moving around")
+        for title, text in KEYS_HELP:
             box = tk.Frame(p, bg="#FFFFFF", highlightthickness=1, highlightbackground="#D5D9DD",
                            padx=12, pady=8)
             box.pack(fill="x", pady=3)

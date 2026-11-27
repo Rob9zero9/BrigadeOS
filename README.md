@@ -1,96 +1,77 @@
-# BrigadeOS 0.3.4-beta
+# BrigadeOS 0.3.5-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.4 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.5 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
-## Install on Ubuntu 24.04
+## Getting started on Windows, Mac, Linux
 
-You only need step 1 once on this computer. You do not need to be a programmer.
+You do not need to be a programmer. The short version is below; `INSTALL.md` has
+the same steps with a little more detail.
 
-### 1. Install the window toolkit (once)
+**1. Unzip** `BrigadeOS-0.3.5-beta.zip` and open the new folder. Leave that
+folder where you can find it; the app runs from it.
 
-Ubuntu already has Python. BrigadeOS also needs the toolkit that draws its
-windows.
+**2. Start the app** with the file for your computer.
 
-1. Open the **Terminal** app (search for “Terminal” in the Ubuntu menu).
-2. Type these two lines, pressing Enter after each. It will ask for your
-   computer password; that is normal, and nothing is typed on screen as you
-   enter it:
+### Windows
 
-       sudo apt update
-       sudo apt install python3-tk
-
-3. If it asks “Do you want to continue?”, type `Y` and press Enter.
-4. You can close Terminal when it finishes.
-
-### 2. Unzip BrigadeOS
-
-1. In the **Files** app, go to the folder where you downloaded
-   `BrigadeOS-0.3.4-beta.zip` (often Downloads).
-2. Right-click the zip file and choose **Extract Here**.
-3. Open the new folder, named `BrigadeOS-0.3.4-beta`. Leave this folder where
-   you can find it; the app runs from it.
-
-### 3. Start the app
-
-Pick one of these:
-
-- Double-click `run_brigadeos.sh`. If Ubuntu asks what to do, choose **Run**
-  or **Run as a Program**.
-- Or, in that folder, right-click an empty spot, choose **Open in Terminal**,
-  and type:
-
-      ./run_brigadeos.sh
-
-The first time, the app asks for your currency ($, £ or €). You can change it
-later in Settings, but prices you already typed are **not** converted, so you
-would have to re-enter them. A restaurant or kitchen name is optional; you can
-add or change it later in Settings.
-
-### 4. Add a desktop / applications-menu launcher (optional)
-
-You can start BrigadeOS from the Ubuntu applications menu:
-
-1. In the unzipped `BrigadeOS-0.3.4-beta` folder, right-click an empty spot
-   and choose **Open in Terminal**.
-2. Type this and press Enter:
-
-       ./install-launcher.sh
-
-3. Search for **BrigadeOS** in the Ubuntu applications menu and open it.
-
-Leave the unzipped folder where it is. The launcher starts the app from that
-folder, so do not delete or move it after this step. If you do move it, run
-`./install-launcher.sh` again from the new location.
-
-You can also double-click `BrigadeOS.desktop` inside the unzipped folder. The
-first time, Ubuntu 24.04 may require you to right-click it and choose
-**Allow Launching**.
-
-## Install on Windows
-
-1. Install Python from [https://www.python.org/downloads/](https://www.python.org/downloads/).
+1. If Python is not already installed, get it from
+   [https://www.python.org/downloads/](https://www.python.org/downloads/).
    On the first installer screen, tick **Add python.exe to PATH**. Leave the
    **tcl/tk** option ticked (it is included by default).
-2. Right-click `BrigadeOS-0.3.4-beta.zip` and choose **Extract All…**. Open the
-   new folder.
-3. Double-click `run_brigadeos.pyw`. A console window should not appear; the
-   BrigadeOS window opens on its own.
+2. Double-click `run_brigadeos.bat`.
+3. If Python is missing, a short message explains what to do, with the
+   python.org link and a reminder to tick **Add python.exe to PATH**. Follow
+   that, then double-click the file again.
 
-The first time, the app asks for your currency and an optional restaurant name,
-the same as on Ubuntu.
+A console window may flash and close; the BrigadeOS window then opens on its
+own.
+
+### Mac
+
+1. If Python is not already installed, get it from
+   [https://www.python.org/downloads/](https://www.python.org/downloads/).
+2. Double-click `run_brigadeos.command`. The first time, macOS may ask; choose
+   **Open**. If it blocks the file, right-click it, choose **Open**, then confirm.
+3. If Python is missing, a short message explains how to install it.
+
+### Linux (Ubuntu and others)
+
+Ubuntu already has Python. BrigadeOS also needs the toolkit that draws its
+windows. In Terminal, once:
+
+    sudo apt update
+    sudo apt install python3-tk
+
+(On Fedora: `sudo dnf install python3-tkinter`.) Then double-click
+`run_brigadeos.sh` (choose **Run** or **Run as a Program** if asked), or in
+the folder type `./run_brigadeos.sh`.
+
+To add BrigadeOS to the applications menu, run `./install-launcher.sh` from
+the unzipped folder. Leave that folder where it is; if you move it, run the
+command again. You can also double-click `BrigadeOS.desktop`. The first time,
+Ubuntu 24.04 may require you to right-click it and choose **Allow Launching**.
+
+### The first time
+
+The app asks for your currency ($, £ or €). You can change it later in
+Settings, but prices you already typed are **not** converted, so you would
+have to re-enter them. A restaurant or kitchen name is optional; you can add
+or change it later in Settings.
 
 ## Your data
 
-Everything saves automatically to one file:
+Everything saves automatically to one file in a BrigadeOS folder in your home
+folder:
 
-- Ubuntu / Linux / Mac: `~/BrigadeOS/brigadeos.db`
 - Windows: `C:\Users\<you>\BrigadeOS\brigadeos.db`
+- Mac: `/Users/<you>/BrigadeOS/brigadeos.db`
+- Linux: `/home/<you>/BrigadeOS/brigadeos.db`
 
 Copy that file and you copy your kitchen. Backups and restore points are
 handled in **Settings & Backup**. To use a different file, set the
@@ -132,11 +113,15 @@ your Settings currency sign and two decimals (45 shows as 45.00).
 
 **Keyboard.** Up and Down move through every list (inventory, dishes and recipes,
 ingredients, method steps, count, order sheet) and through the home menu. In a
-drop-down box Up and Down change the choice one step, including drop-downs inside
-popups such as Add ingredient and Add/Edit item; Alt+Down or F4 opens the list,
-where Up, Down and Enter pick. A popup's first box is focused when it opens, so
-arrows work immediately. In a popup, Tab moves, Enter saves (except in a multi-line
-text box) and Escape closes. Enter opens or edits the selected row on a list.
+form or popup they move between boxes, the same way Tab and Shift+Tab do — they
+do not change a closed drop-down, so a unit cannot jump by accident. Click a
+drop-down, or press Alt+Down or F4, to open the list; then Up, Down and Enter
+pick. A popup's first box is focused when it opens, so arrows work immediately.
+In a type-to-search box, Down opens the list. In a multi-line notes or method
+box, Up and Down still move between lines. On Inventory Count, Up and Down walk
+the shelf list even while you type in the On hand box. In a popup, Tab also
+moves, Enter saves (except in a multi-line text box) and Escape closes. Enter
+opens or edits the selected row on a list.
 
 **Type to find an item.** In Add ingredient, and when linking a House-Made item to a
 recipe, type the start of a name (t or T for tomato; it is not case-sensitive).

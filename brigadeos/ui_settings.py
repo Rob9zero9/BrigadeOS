@@ -3,6 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """Settings & Backup screen (spec section 11)."""
 import os
+from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -224,7 +225,7 @@ class SettingsScreen(tk.Frame):
         path = filedialog.askopenfilename(
             parent=self, title="Pick a backup file", filetypes=[("BrigadeOS data", "*.db"),
                                                                 ("All files", "*.*")],
-            initialdir=start if os.path.isdir(start) else os.path.expanduser("~"))
+            initialdir=start if os.path.isdir(start) else str(Path.home()))
         if path:
             self.restore_path(path)
 

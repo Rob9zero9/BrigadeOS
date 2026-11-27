@@ -129,16 +129,18 @@ def _post_combo(cb):
     except Exception:
         return
     _bind_popdown_keys(cb)
-    # ttk moves focus to the list window; put it back so the person can keep typing.
-    def refocus():
+    # For a type-to-search box, ttk moves focus to the list; put it back so
+    # the person can keep typing. A readonly drop-down can keep focus on the list.
+    if str(cb.cget("state")) != "readonly" or getattr(cb, "_all_labels", None):
+        def refocus():
+            try:
+                cb.focus_set()
+            except Exception:
+                pass
         try:
-            cb.focus_set()
+            cb.after_idle(refocus)
         except Exception:
-            pass
-    try:
-        cb.after_idle(refocus)
-    except Exception:
-        refocus()
+            refocus()
 
 
 def _popdown_step(cb, delta):
@@ -206,7 +208,9 @@ def _bind_popdown_keys(cb):
     typ = cb.register(typed)
     for seq, cmd in (("<Up>", up), ("<Down>", down), ("<Return>", enter), ("<KP_Enter>", enter)):
         try:
-            cb.tk.call("bind", lb, seq, cmd)
+            # "; break" stops the listbox's own class bind, which would otherwise
+            # move the highlight a second time.
+            cb.tk.call("bind", lb, seq, cmd + "; break")
         except Exception:
             pass
     try:
@@ -298,7 +302,7 @@ def _bind_searchable(cb):
                 return "break"
         except Exception:
             pass
-        return "break"
+        return focus_sibling(cb, -1)
 
     def on_escape(e):
         pop, _lb = _combo_popdown(cb)
@@ -417,17 +421,73 @@ def _combo_popdown(cb):
     return pop, pop + ".f.l"
 
 
+def _is_form_field(w):
+    """A single-line box in a form: an entry or a drop-down, if it is visible and enabled."""
+    try:
+        if not w.winfo_ismapped() or not w.winfo_viewable():
+            return False
+        cls = w.winfo_class()
+        if cls not in ("TEntry", "Entry", "TCombobox"):
+            return False
+        if str(w.cget("state")) == "disabled":
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def _list_is_open(cb):
+    pop, _lb = _combo_popdown(cb)
+    if not pop:
+        return False
+    try:
+        return bool(int(cb.tk.call("winfo", "ismapped", pop)))
+    except Exception:
+        return False
+
+
+def focus_sibling(widget, delta):
+    """Move focus to the next (delta +1) or previous (delta -1) form field, like Tab."""
+    start = widget
+    w = widget
+    for _ in range(200):
+        try:
+            w = w.tk_focusNext() if delta > 0 else w.tk_focusPrev()
+        except Exception:
+            return "break"
+        if w is None or w == start:
+            break
+        try:
+            if w.winfo_toplevel() is not start.winfo_toplevel():
+                continue
+        except Exception:
+            continue
+        if _is_form_field(w):
+            try:
+                w.focus_set()
+                if w.winfo_class() in ("TEntry", "Entry"):
+                    w.selection_range(0, "end")
+            except Exception:
+                pass
+            return "break"
+    return "break"
+
+
 def _combo_step(event, delta):
-    """Up / Down on a closed drop-down changes the value one step. On an open list they move
-    the highlight. Enter picks the highlighted one, Esc closes it."""
+    """Up / Down: in an open drop-down list they move the highlight. On a closed
+    drop-down they move to the previous or next field, and do not change the value
+    (changing a unit by accident was too easy). Alt+Down, F4 or a click opens the list."""
     cb = event.widget
-    if str(cb.cget("state")) == "disabled":
+    try:
+        if str(cb.cget("state")) == "disabled":
+            return "break"
+    except Exception:
         return "break"
-    values = list(cb.cget("values") or ())
-    if not values:
-        return "break"
-    pop, lb = _combo_popdown(cb)
-    if pop and cb.tk.call("winfo", "ismapped", pop):
+    if _list_is_open(cb):
+        values = list(cb.cget("values") or ())
+        if not values:
+            return "break"
+        pop, lb = _combo_popdown(cb)
         cur = cb.tk.call(lb, "curselection")
         i = int(cur[0]) if cur else (values.index(cb.get()) if cb.get() in values else -1)
         i = max(0, min(len(values) - 1, i + delta))
@@ -436,12 +496,7 @@ def _combo_step(event, delta):
         cb.tk.call(lb, "activate", i)
         cb.tk.call(lb, "see", i)
         return "break"
-    cur = values.index(cb.get()) if cb.get() in values else (-1 if delta > 0 else len(values))
-    i = max(0, min(len(values) - 1, cur + delta))
-    if values[i] != cb.get() or cb.get() == "":
-        cb.set(values[i])
-        cb.event_generate("<<ComboboxSelected>>")
-    return "break"
+    return focus_sibling(cb, delta)
 
 
 def _combo_enter(event):
@@ -480,21 +535,25 @@ def _sync_focus(event):
 
 
 def install_keys(root):
-    """Arrow keys for the whole program. Up and Down move through every list and every
-    drop-down box (Alt+Down or F4 opens a drop-down's list)."""
+    """Arrow keys for the whole program. Up and Down move through lists, and in a form
+    they move between boxes (like Tab). A closed drop-down does not change its value:
+    Alt+Down, F4 or a click opens the list, where Up, Down and Enter pick."""
     root.bind_class("Treeview", "<<TreeviewSelect>>", _sync_focus, add="+")
     root.bind_class("TCombobox", "<Up>", lambda e: _combo_step(e, -1))
     root.bind_class("TCombobox", "<Down>", lambda e: _combo_step(e, 1))
     root.bind_class("TCombobox", "<Return>", _combo_enter, add="+")
     for seq in ("<Alt-Down>", "<F4>"):
         root.bind_class("TCombobox", seq,
-                        lambda e: e.widget.tk.call("ttk::combobox::Post", str(e.widget)))
+                        lambda e: (_post_combo(e.widget), "break")[1])
+    for cls in ("TEntry", "Entry"):
+        root.bind_class(cls, "<Up>", lambda e: focus_sibling(e.widget, -1))
+        root.bind_class(cls, "<Down>", lambda e: focus_sibling(e.widget, 1))
 
 
 def install_dialog_keys(win):
     """Tab, Enter and Escape in a popup: Tab moves, Enter saves (except in a multi-line
-    text box, where it starts a new line), Escape closes. Up/Down in drop-downs are
-    already handled by install_keys on the app."""
+    text box, where it starts a new line), Escape closes. Up/Down between boxes are
+    handled by install_keys on the app."""
     def is_text(w):
         return w.winfo_class() in ("Text",)
     def is_entry(w):

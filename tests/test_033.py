@@ -443,7 +443,7 @@ class InventoryEditArrows(unittest.TestCase):
         dlg = dialogs(app)[0]
         dlg.grab_set(); app.update()
         self.assertIsNotNone(dlg.grab_current())
-        # first unit combo is On hand
+        # first unit combo is On hand; closed Down moves to the next box, value stays
         cb = None
         def walk(w):
             nonlocal cb
@@ -457,12 +457,10 @@ class InventoryEditArrows(unittest.TestCase):
         cb.set("g"); app.update()
         cb.focus_force(); app.update()
         cb.event_generate("<Down>"); app.update()
-        self.assertEqual(cb.get(), "kg")
-        cb.event_generate("<Down>"); app.update()
-        self.assertEqual(cb.get(), "oz")
-        cb.event_generate("<Up>"); app.update()
-        self.assertEqual(cb.get(), "kg")
+        self.assertEqual(cb.get(), "g")
+        self.assertNotEqual(app.focus_get(), cb)
         # Opening the list while the dialog holds a grab must not raise KeyError('popdown')
+        cb.focus_force(); app.update()
         app.last_error = None
         cb.tk.call("ttk::combobox::Post", str(cb)); app.update()
         self.assertIsNone(app.last_error)

@@ -3,6 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """Inventory Count and Order Sheet screens (step 3)."""
 import os
+from pathlib import Path
 import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -28,10 +29,10 @@ class _PrintMixin:
         raise NotImplementedError
 
     def save_pdf(self):
-        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+        downloads = Path.home() / "Downloads"
         path = filedialog.asksaveasfilename(
             parent=self, defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
-            initialdir=downloads if os.path.isdir(downloads) else os.path.expanduser("~"),
+            initialdir=str(downloads if downloads.is_dir() else Path.home()),
             initialfile=self.file_stem + ".pdf")
         if path:
             try:
@@ -111,8 +112,8 @@ class CountScreen(_PrintMixin, tk.Frame):
         self.hint.pack(side="left", padx=8)
         self.entry.bind("<Return>", lambda e: self.save_next())
         # Up and Down walk the list even while the cursor sits in the On hand box
-        self.entry.bind("<Up>", lambda e: step_tree(self.current_tree(), -1))
-        self.entry.bind("<Down>", lambda e: step_tree(self.current_tree(), 1))
+        self.entry.bind("<Up>", lambda e: (step_tree(self.current_tree(), -1), "break")[1])
+        self.entry.bind("<Down>", lambda e: (step_tree(self.current_tree(), 1), "break")[1])
         self.status = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(f, 10), anchor="w")
         self.status.pack(fill="x", pady=(6, 0))
         self.refresh()

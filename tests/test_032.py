@@ -780,25 +780,37 @@ class ArrowKeys(unittest.TestCase):
         self.assertNotEqual(self.selected(tree), first)
         app.destroy()
 
-    def test_up_and_down_change_a_closed_drop_down_one_step(self):
+    def test_up_and_down_on_a_closed_drop_down_move_to_the_next_field(self):
         from brigadeos.ui import ItemDialog
         app, db = make_app()
         ItemDialog(app, "Dry", None, lambda: None); app.update()
         (dlg,) = dialogs(app)
+        # first box is Storage area; Down must not change Dry to Cold
+        area = [c for c in _walk(dlg) if c.winfo_class() == "TCombobox"
+                and "Dry" in list(c.cget("values") or [])][0]
+        area.focus_force(); app.update()
+        self.assertEqual(dlg.v["area"].get(), "Dry")
+        self.press(area, "<Down>")
+        self.assertEqual(dlg.v["area"].get(), "Dry")
+        foc = app.focus_get()
+        self.assertIsNotNone(foc)
+        self.assertNotEqual(foc, area)
+        self.assertEqual(foc.winfo_class(), "TEntry")  # Description
+        self.press(foc, "<Up>")
+        self.assertEqual(app.focus_get(), area)
+        # a closed unit drop-down must not change its value either
         cb = [c for c in _walk(dlg) if c.winfo_class() == "TCombobox"
               and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)][0]
         seen = []
         cb.bind("<<ComboboxSelected>>", lambda e: seen.append(cb.get()), add="+")
-        cb.set("kg")
-        self.press(cb, "<Down>"); self.assertEqual(cb.get(), "oz")
-        self.press(cb, "<Down>"); self.assertEqual(cb.get(), "lb")
-        self.press(cb, "<Up>"); self.assertEqual(cb.get(), "oz")
-        self.assertEqual(seen, ["oz", "lb", "oz"])
-        self.assertEqual(dlg.v["unit"].get(), "oz")
-        cb.set("g")
-        self.press(cb, "<Up>"); self.assertEqual(cb.get(), "g")      # stops at the top
-        cb.set("can")
-        self.press(cb, "<Down>"); self.assertEqual(cb.get(), "can")  # stops at the bottom
+        cb.set("kg"); cb.focus_force(); app.update()
+        self.press(cb, "<Down>")
+        self.assertEqual(cb.get(), "kg")
+        self.assertEqual(seen, [])
+        self.assertNotEqual(app.focus_get(), cb)
+        self.press(app.focus_get(), "<Up>")
+        self.assertEqual(app.focus_get(), cb)
+        self.assertEqual(cb.get(), "kg")
         app.destroy()
 
     def test_up_and_down_move_the_highlight_in_an_open_drop_down_and_enter_picks(self):

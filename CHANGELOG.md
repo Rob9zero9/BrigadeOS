@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.3.5-beta (2026-11-27) - arrows between boxes, and start on Windows, Mac and Linux
+
+Fixes from Derrek's test of 0.3.4-beta, plus a straightforward start for testers
+on Windows and Mac.
+
+**Up and Down move between boxes**
+- In a form or popup (Add/Edit item, Add ingredient, Scale, Settings, and the
+  others), Up and Down move to the previous or next box, like Tab and Shift+Tab.
+- A closed drop-down no longer changes its value when you press Up or Down (a
+  unit could jump by accident, for example yeast purchase weight becoming cup).
+  Click the drop-down, or press Alt+Down or F4, to open the list; then Up, Down
+  and Enter pick.
+- Multi-line notes and method boxes still use Up and Down to move between lines.
+  Type-to-search still uses Down to open and move in its list. Lists (including
+  Inventory Count while you type in the On hand box) still use Up and Down to
+  move the row.
+
+**Start on Windows, Mac and Linux**
+- Windows: double-click `run_brigadeos.bat`. It finds `py` or `python`. If
+  Python is missing, a short message points to https://www.python.org/downloads/
+  and reminds you to tick **Add python.exe to PATH** (and leave tcl/tk ticked).
+- Mac: double-click `run_brigadeos.command` (the executable bit is kept in the
+  zip). If Python is missing, a short message explains how to install it.
+- Linux: `run_brigadeos.sh` is unchanged in use (it also explains how to install
+  Python if it is missing).
+- Your kitchen data still lives in a BrigadeOS folder in your home folder
+  (`C:\Users\<you>\BrigadeOS` on Windows, and the matching home folder on Mac
+  and Linux). PDF and file boxes work on all three.
+- `INSTALL.md` and a README section, "Getting started on Windows, Mac, Linux",
+  walk through this in plain words.
+
+**How to use, docs, tests**
+- The tutorial has a short "Moving around" note on the keys. README and this
+  file updated.
+- New tests cover field-to-field arrows with real keypresses under a window
+  manager, the launchers, the data folder path, and a check that the zip ships
+  no kitchen data file and no error log.
+
+
 ## 0.3.4-beta (2026-11-27) - type-to-search and arrow keys in popups
 
 Fixes from Derrek's test of 0.3.3-beta on Ubuntu.
