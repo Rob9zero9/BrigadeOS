@@ -8,7 +8,7 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS settings (
@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS items (
     price REAL,
     net_weight REAL,
     drained_weight REAL,
+    net_weight_unit TEXT,
+    drained_weight_unit TEXT,
     par REAL,
     yield_pct REAL,
     cost_per REAL,
@@ -83,12 +85,39 @@ CREATE TABLE IF NOT EXISTS method_steps (
 
 # Fields a purchased item stores / fields a House-Made item stores.
 PURCHASED_ONLY = ["vendor", "pack_count", "pack_size", "purchase_weight", "weight_unit",
-                  "price", "net_weight", "drained_weight", "par", "yield_pct",
+                  "price", "net_weight", "net_weight_unit", "drained_weight",
+                  "drained_weight_unit", "par", "yield_pct",
                   "vendor_case_amount", "vendor_case_unit"]
 HOUSE_ONLY = ["cost_per", "cost_basis", "allergen", "recipe_id"]
 NUMERIC = ["on_hand", "pack_count", "purchase_weight", "price", "net_weight",
            "drained_weight", "par", "yield_pct", "cost_per", "vendor_case_amount"]
 ALL_FIELDS = (["area", "description", "on_hand", "unit"] + PURCHASED_ONLY + HOUSE_ONLY)
+
+# Plain names and an example for each number box, used in the error messages.
+FIELD_LABELS = {
+    "on_hand": ("On hand", "3"), "pack_count": ("Pack count", "6"),
+    "purchase_weight": ("Purchase weight", "18"), "price": ("Price", "45.00"),
+    "net_weight": ("Can net weight", "3"), "drained_weight": ("Can drained weight", "2"),
+    "par": ("Par", "3"), "yield_pct": ("Yield %", "80"), "cost_per": ("Cost per", "4.50"),
+    "vendor_case_amount": ("Vendor sells by", "40"),
+}
+
+
+def friendly_number(key, raw):
+    """Turn what was typed into a number, or raise a plain-language ValueError."""
+    import math
+    label, example = FIELD_LABELS.get(key, (key.replace("_", " ").capitalize(), "5"))
+    text = str(raw).strip()
+    try:
+        v = float(text)
+        if not math.isfinite(v):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} must be a number, like {example}. You typed '{text}'. "
+                         "Type just the number: no $, %, units or words.")
+    if v < 0:
+        raise ValueError(f"{label} cannot be negative.")
+    return v
 
 
 def default_db_path():
@@ -111,19 +140,31 @@ def clean_item(data):
         raise ValueError("Pick a unit from the list.")
     for k in NUMERIC:
         v = item[k]
-        if v in ("", None):
+        if v in ("", None) or (isinstance(v, str) and not v.strip()):
             item[k] = None
             continue
-        try:
-            item[k] = float(v)
-        except (TypeError, ValueError):
-            raise ValueError(f"'{k.replace('_', ' ')}' must be a number.")
-        if item[k] < 0:
-            raise ValueError(f"'{k.replace('_', ' ')}' cannot be negative.")
+        item[k] = friendly_number(k, v)
     if item["on_hand"] is None:
         item["on_hand"] = 0.0
     if item["yield_pct"] is not None and not (0 < item["yield_pct"] <= 100):
-        raise ValueError("Yield percent must be more than 0 and no more than 100.")
+        raise ValueError("Yield % must be more than 0 and no more than 100. "
+                         "Type 80 for 80%, or 100 for no waste.")
+    if item["pack_count"] is not None and (item["pack_count"] <= 0 or
+                                           item["pack_count"] != int(item["pack_count"])):
+        raise ValueError("Pack count must be a whole number more than 0, like 6 "
+                         "(the number of units in the case).")
+    # Can weights: each needs its own unit, and the drained weight cannot be more than the net.
+    for k, label in (("net_weight", "Can net weight"), ("drained_weight", "Can drained weight")):
+        if item[k] is None:
+            item[k + "_unit"] = None
+        elif item[k + "_unit"] not in rules.WEIGHT_UNITS:
+            raise ValueError(f"Pick a unit (g, kg, oz or lb) for the {label.lower()}.")
+    if item["net_weight"] is not None and item["drained_weight"] is not None:
+        from . import units
+        if (units.convert(item["drained_weight"], item["drained_weight_unit"], "g") >
+                units.convert(item["net_weight"], item["net_weight_unit"], "g") + 1e-9):
+            raise ValueError("The drained weight cannot be more than the net weight. "
+                             "Check the two numbers and their units.")
     # "Vendor sells by": a case size = amount + unit, convertible to the item's own unit.
     if item["vendor_case_amount"] is None:
         item["vendor_case_unit"] = None
@@ -188,6 +229,9 @@ class Database:
         if "vendor_case_amount" not in cols:  # upgrade a step-3 file in place
             self.conn.execute("ALTER TABLE items ADD COLUMN vendor_case_amount REAL")
             self.conn.execute("ALTER TABLE items ADD COLUMN vendor_case_unit TEXT")
+        if "net_weight_unit" not in cols:  # upgrade a 0.3.0 file in place (can weight units)
+            self.conn.execute("ALTER TABLE items ADD COLUMN net_weight_unit TEXT")
+            self.conn.execute("ALTER TABLE items ADD COLUMN drained_weight_unit TEXT")
         rcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")]
         if rcols and "menu_price" not in rcols:  # upgrade a step-2 file in place
             self.conn.execute("ALTER TABLE recipes ADD COLUMN menu_price REAL")
@@ -216,12 +260,11 @@ class Database:
     def currency(self):
         return self.get_setting("currency")
 
-    def set_currency_once(self, symbol):
-        """Currency is chosen once and then locked (spec section 11)."""
+    def set_currency(self, symbol):
+        """Pick $, £ or €. It can be changed any time in Settings. Existing prices are NOT
+        converted: they stay the numbers that were typed, so they must be re-entered."""
         if symbol not in rules.CURRENCIES:
             raise ValueError("Pick $, £ or € from the list.")
-        if self.currency() is not None:
-            raise ValueError("Currency is already set and is locked.")
         self.set_setting("currency", symbol)
 
     def restaurant_name(self):
@@ -385,7 +428,7 @@ class Database:
             raise ValueError("Amount must be a number.")
         if amount <= 0:
             raise ValueError("Amount must be more than 0.")
-        if unit not in rules.UNITS:
+        if unit not in rules.LINE_UNITS:
             raise ValueError("Pick a unit from the list.")
         units.dimension(unit, item.get("pack_count"))
         return amount
@@ -501,6 +544,21 @@ class Database:
             [recipe_id, self._next_pos("method_steps", recipe_id)] + vals)
         self.conn.commit()
         return cur.lastrowid
+
+    def insert_step(self, recipe_id, ref_step_id, where, text, temp=None, temp_unit=None,
+                    time=None, time_unit=None):
+        """Add a step directly above or below an existing one ("above" / "below")."""
+        if where not in ("above", "below"):
+            raise ValueError("Insert above or below.")
+        ids = [s["id"] for s in self.list_steps(recipe_id)]
+        if ref_step_id not in ids:
+            raise ValueError("That step no longer exists.")
+        new_id = self.add_step(recipe_id, text, temp, temp_unit, time, time_unit)
+        ids.insert(ids.index(ref_step_id) + (0 if where == "above" else 1), new_id)
+        for pos, sid in enumerate(ids, 1):
+            self.conn.execute("UPDATE method_steps SET position=? WHERE id=?", (pos, sid))
+        self.conn.commit()
+        return new_id
 
     def update_step(self, step_id, text, temp=None, temp_unit=None, time=None, time_unit=None):
         vals = self._clean_step(text, temp, temp_unit, time, time_unit)

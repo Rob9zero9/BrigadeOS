@@ -1,0 +1,205 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""'How to use BrigadeOS': a plain-language tutorial page that works offline."""
+import os
+import sys
+import tkinter as tk
+from tkinter import ttk
+
+from .ui_common import BG, CHARCOAL, LOW_FG, STEEL
+
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+EXAMPLE_IMAGE = os.path.join(ASSETS, "add-item-green-beans.png")
+
+INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
+         "computer only. Nothing goes on the internet and nothing is sent anywhere. "
+         "The first time, work through the screens in this order.")
+
+SETUP = [
+    ("Settings & Backup",
+     "Type your restaurant name (it prints at the top of every page). Pick your currency and "
+     "your page size, A4 or Letter. Do this first so prices and printouts come out right."),
+    ("Inventory",
+     "Add everything you buy, one item at a time, in its storage area (Dry, Cold, Freezer, "
+     "Bar, Chemical). Type what you pay, what is in a pack, and your par. House-Made items "
+     "(sauces, stocks, dressings) are made from a recipe, so you add those a little later."),
+    ("Cost Cards",
+     "Start a dish. Add ingredients from your Inventory and type how much of each goes in. "
+     "The card works out the food cost, the cost of one portion and a suggested menu price. "
+     "Type your real menu price to see your actual food cost %."),
+    ("Recipe Manager",
+     "The same dish, shown as a recipe: the ingredients and the method steps with temperature "
+     "and time, notes and allergens. It is one record, so changing an amount here changes the "
+     "cost card too. Double-click a step to edit it, or right-click a step to edit, delete, "
+     "insert a step above or below, or move it."),
+    ("Inventory Count",
+     "Walk the shelves. Click an item, type what is really there, press Enter. It saves and "
+     "jumps to the next item. Anything under its par turns red and says LOW."),
+    ("Order Sheet",
+     "A ready-to-print list of what to order, grouped by vendor. It only lists items that "
+     "are below par. Save the PDF and send it to your vendor yourself."),
+    ("Backup",
+     "In Settings & Backup press Back up now. It saves a dated copy of everything, on this "
+     "computer or on a USB stick. Do it every week; BrigadeOS reminds you after 7 days. "
+     "Restore brings a backup back (your current data is saved first)."),
+]
+
+RULES = [
+    ("Par is in the item's unit.",
+     "If the item's unit is case, a par of 3 means 3 cases. If the unit is lb, a par of 20 "
+     "means 20 lb. The unit is shown right next to the Par box."),
+    ("The Order Sheet shows only items below par.",
+     "An item needs a par, and what is on hand must be LESS than the par. Par 1 with 1 on "
+     "hand is not low, so it will not show. Count the shelf on Inventory Count: when on hand "
+     "drops under the par, the item appears on the Order Sheet."),
+    ("Yield is typed as 80 for 80%.",
+     "Yield is how much of what you buy you can actually use. Type 80 for 80%, or 100 when "
+     "there is no waste. Do not type 0.8."),
+]
+
+EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the Dry tab, click "
+                 "Add item and fill the box in like this:")
+
+# (field, what to type, why) in the order the Add item box shows them
+FIELD_NOTES = [
+    ("Storage area", "Dry", "Where it lives. Canned goods are Dry."),
+    ("Description", "Green beans", "The name you will pick in a recipe."),
+    ("On hand", "1  case", "What is on the shelf right now."),
+    ("Vendor", "Custom Foods", "Who you buy it from. The Order Sheet groups by vendor."),
+    ("Pack count", "6", "How many cans are in one case."),
+    ("Pack size", "#10 can", "A label only, it is not used in any math."),
+    ("Purchase weight", "(blank)", "Only for things you buy by weight, like a 10 lb bag."),
+    ("Price", "45.00", "What you pay for one case."),
+    ("Can net weight", "3  lb", "The weight on the label of one can."),
+    ("Can drained weight", "2  lb", "What is left of one can after draining. Costing by "
+                                    "weight uses this one."),
+    ("Par", "3  (case)", "How many cases you want on the shelf. The unit shows beside it."),
+    ("Yield %", "100", "Type 80 for 80%. 100 means nothing is thrown away."),
+]
+
+EXAMPLE_MATH = [
+    "Cost of one can: $45.00 ÷ 6 cans = $7.50 a can.",
+    "Cost by the pound: the drained weight is 2 lb a can, so $7.50 ÷ 2 lb = $3.75 per lb. "
+    "(If you leave the drained weight blank, the net weight is used instead.)",
+    "In a recipe, Add ingredient > Green beans offers each, can, dozen, case, g, kg, oz and lb.",
+    "Order: par 3 cases − 1 on hand = 2. The Order Sheet shows Green beans, Custom Foods, "
+    "2 cases.",
+]
+
+
+class HowToScreen(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=BG, padx=20, pady=14)
+        self.app = app
+        f = app.family
+        from .ui import HomeScreen
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
+        tk.Label(top, text="How to use BrigadeOS", font=(f, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=16)
+
+        wrap = tk.Frame(self, bg=BG)
+        wrap.pack(fill="both", expand=True, pady=(10, 0))
+        self.canvas = tk.Canvas(wrap, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.page = tk.Frame(self.canvas, bg=BG)
+        self.win = self.canvas.create_window((0, 0), window=self.page, anchor="nw")
+        self.page.bind("<Configure>", lambda e: self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", self.on_resize)
+        self.bind_wheel()
+        self.image = None
+        self.build(f)
+
+    # ---- scrolling ------------------------------------------------------
+    def bind_wheel(self):
+        def wheel(e):
+            if sys.platform == "darwin":
+                self.canvas.yview_scroll(-1 * e.delta, "units")
+            elif e.num == 4:
+                self.canvas.yview_scroll(-3, "units")
+            elif e.num == 5:
+                self.canvas.yview_scroll(3, "units")
+            else:
+                self.canvas.yview_scroll(-1 * (e.delta // 120), "units")
+        for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.bind_all(seq, wheel)
+        self.bind("<Destroy>", lambda e: [self.unbind_all(s) for s in
+                                          ("<MouseWheel>", "<Button-4>", "<Button-5>")]
+                  if e.widget is self else None)
+
+    def on_resize(self, event):
+        self.canvas.itemconfigure(self.win, width=event.width)
+        for lab in self.wrapped:
+            lab.config(wraplength=max(event.width - 60, 300))
+
+    # ---- content --------------------------------------------------------
+    def build(self, f):
+        self.wrapped = []
+        p = self.page
+
+        def heading(text):
+            tk.Label(p, text=text, bg=BG, fg=CHARCOAL, font=(f, 15, "bold")).pack(
+                anchor="w", pady=(18, 6))
+
+        def para(text, bold=False, fg=CHARCOAL, parent=None, indent=0):
+            lab = tk.Label(parent or p, text=text, bg=BG, fg=fg, justify="left", anchor="w",
+                           font=(f, 11, "bold" if bold else "normal"), wraplength=860)
+            lab.pack(anchor="w", padx=(indent, 0), pady=(0, 4))
+            self.wrapped.append(lab)
+            return lab
+
+        para(INTRO)
+        heading("Set it up in this order")
+        for n, (name, text) in enumerate(SETUP, 1):
+            box = tk.Frame(p, bg="#FFFFFF", highlightthickness=1, highlightbackground="#D5D9DD",
+                           padx=12, pady=8)
+            box.pack(fill="x", pady=3)
+            tk.Label(box, text=f"{n}.  {name}", bg="#FFFFFF", fg=CHARCOAL,
+                     font=(f, 12, "bold")).pack(anchor="w")
+            lab = tk.Label(box, text=text, bg="#FFFFFF", fg=CHARCOAL, justify="left",
+                           anchor="w", font=(f, 11), wraplength=840)
+            lab.pack(anchor="w")
+            self.wrapped.append(lab)
+
+        heading("Three things that trip people up")
+        for title, text in RULES:
+            box = tk.Frame(p, bg="#FFF6E5", highlightthickness=1, highlightbackground="#E8CFA0",
+                           padx=12, pady=8)
+            box.pack(fill="x", pady=3)
+            tk.Label(box, text=title, bg="#FFF6E5", fg="#6B4A00", font=(f, 12, "bold")).pack(
+                anchor="w")
+            lab = tk.Label(box, text=text, bg="#FFF6E5", fg=CHARCOAL, justify="left",
+                           anchor="w", font=(f, 11), wraplength=840)
+            lab.pack(anchor="w")
+            self.wrapped.append(lab)
+
+        heading("Example: green beans, from the shelf to the Order Sheet")
+        para(EXAMPLE_INTRO)
+        row = tk.Frame(p, bg=BG)
+        row.pack(fill="x", pady=(4, 0))
+        try:
+            self.image = tk.PhotoImage(master=self, file=EXAMPLE_IMAGE)
+            tk.Label(row, image=self.image, bg=BG, bd=1, relief="solid").pack(side="left",
+                                                                           anchor="n")
+        except tk.TclError:
+            tk.Label(row, text="(example picture missing)", bg=BG, fg=LOW_FG).pack(
+                side="left", anchor="n")
+        notes = tk.Frame(row, bg=BG)
+        notes.pack(side="left", anchor="n", padx=(16, 0), fill="x", expand=True)
+        for field, typed, why in FIELD_NOTES:
+            tk.Label(notes, text=f"{field}:  {typed}", bg=BG, fg=CHARCOAL, anchor="w",
+                     font=(f, 10, "bold")).pack(anchor="w")
+            lab = tk.Label(notes, text=why, bg=BG, fg=STEEL, justify="left", anchor="w",
+                           font=(f, 10), wraplength=250)
+            lab.pack(anchor="w", pady=(0, 3))
+        tk.Label(p, text="What BrigadeOS works out from that", bg=BG, fg=CHARCOAL,
+                 font=(f, 12, "bold")).pack(anchor="w", pady=(14, 4))
+        for line in EXAMPLE_MATH:
+            para("•  " + line, indent=8)
+        tk.Label(p, text="", bg=BG).pack(pady=10)

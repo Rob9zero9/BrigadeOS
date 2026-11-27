@@ -49,7 +49,7 @@ class GuiSmoke(unittest.TestCase):
         from brigadeos.ui import App, InventoryScreen, ItemDialog
         from tkinter import messagebox
         db = Database(":memory:")
-        db.set_currency_once("$")
+        db.set_currency("$")
         app = App(db)
         app.after(200, app.quit); app.mainloop()  # let start-up finish (home screen)
         app.show(InventoryScreen)
@@ -91,7 +91,7 @@ class DishScreenSmoke(unittest.TestCase):
         from brigadeos.ui_recipes import DishScreen
         ui_common.HEADLESS_DIALOGS = True
         db = Database(":memory:")
-        db.set_currency_once("$")
+        db.set_currency("$")
         i = db.add_item(dict(area="Cold", description="Onion", unit="kg", price=3,
                              purchase_weight=1, weight_unit="kg", yield_pct=80))
         r = db.add_recipe("Soup")
@@ -124,7 +124,7 @@ class CountAndOrderScreens(unittest.TestCase):
     def test_home_menu_has_every_section_on(self):
         from brigadeos import rules
         built = {l: b for l, b in rules.MENU}
-        self.assertEqual(len(built), 6)
+        self.assertEqual(len(built), 7)
         self.assertTrue(all(built.values()))
 
     def test_typing_a_count_updates_item_and_order_sheet(self):
@@ -134,7 +134,7 @@ class CountAndOrderScreens(unittest.TestCase):
         from brigadeos.ui_count import CountScreen, OrderScreen
         ui_common.HEADLESS_DIALOGS = True
         db = Database(":memory:")
-        db.set_currency_once("$")
+        db.set_currency("$")
         a = db.add_item(dict(area="Dry", description="Flour", unit="case", on_hand=1, par=4,
                              vendor="Sysco"))
         b = db.add_item(dict(area="Dry", description="Salt", unit="case", on_hand=0, par=2))
@@ -155,7 +155,7 @@ class CountAndOrderScreens(unittest.TestCase):
         app.show(OrderScreen)
         rows = [app.current.tree.item(i, "values") for i in app.current.tree.get_children()]
         self.assertEqual([r[0].strip() for r in rows], ["No vendor entered", "Salt"])
-        self.assertEqual(rows[1][2], "2 case")
+        self.assertEqual(rows[1][2], "2 cases")
         self.assertFalse(_page_size_comboboxes(app.current))
         self.assertFalse(any("Page size" in t for t in _walk_text(app.current)))
         self.assertFalse(hasattr(app.current, "page_var"))
@@ -168,7 +168,7 @@ class CountAndOrderScreens(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_DISPLAY, "no display")
 class SettingsScreenSmoke(unittest.TestCase):
-    def test_settings_screen_saves_name_and_page_size_and_shows_locked_currency(self):
+    def test_settings_screen_saves_name_and_page_size_and_currency_box(self):
         import os, tempfile
         from brigadeos import ui_common
         from brigadeos.db import Database
@@ -177,7 +177,7 @@ class SettingsScreenSmoke(unittest.TestCase):
         ui_common.HEADLESS_DIALOGS = True
         path = os.path.join(tempfile.mkdtemp(), "t.db")
         db = Database(path)
-        db.set_currency_once("£")
+        db.set_currency("£")
         app = App(db)
         app.after(200, app.quit); app.mainloop()
         app.show(SettingsScreen)
@@ -193,8 +193,7 @@ class SettingsScreenSmoke(unittest.TestCase):
         self.assertEqual(again.restaurant_name(), "The Pass")
         self.assertEqual(again.page_size(), "Letter")
         self.assertEqual(again.currency(), "£")
-        with self.assertRaises(ValueError):
-            again.set_currency_once("$")             # locked
+        self.assertFalse(any("locked" in t.lower() for t in _walk_text(scr)))
         app.destroy()
 
     def test_home_shows_reminder_only_when_backup_is_due(self):
@@ -204,7 +203,7 @@ class SettingsScreenSmoke(unittest.TestCase):
         from brigadeos.ui import App, HomeScreen
         ui_common.HEADLESS_DIALOGS = True
         db = Database(os.path.join(tempfile.mkdtemp(), "t.db"))
-        db.set_currency_once("$")
+        db.set_currency("$")
         db.add_item(dict(area="Dry", description="Flour", unit="kg"))
         app = App(db)
         app.after(200, app.quit); app.mainloop()

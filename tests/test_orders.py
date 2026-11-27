@@ -152,7 +152,7 @@ def read(path):
 class Pdfs(unittest.TestCase):
     def kitchen(self):
         db = Database(":memory:")
-        db.set_currency_once("$")
+        db.set_currency("$")
         db.set_restaurant_name("Test Kitchen")
         add(db, description="Tomatoes", vendor="Sysco", par=4, on_hand=1)
         add(db, description="Ranch", area="House-Made", unit="L", on_hand=1)

@@ -4,7 +4,7 @@
 """A tiny PDF writer (no extra packages) and the two print layouts."""
 import datetime
 
-from . import units
+from . import rules, units
 
 # PDF points: 1 inch = 72 pt.
 PAGE_SIZES = {
@@ -341,8 +341,8 @@ def order_sheet_pdf(db, path, size=None):
     _header(pdf, db, "Order Sheet", f"{_today()}   ·   quantity = par - on hand, rounded up "
                                     "to whole units or whole cases")
     if not groups:
-        pdf.text(MARGIN, pdf.y, "Nothing to order. Every item with a par is at or above its par.",
-                 11)
+        pdf.text(MARGIN, pdf.y, "Nothing to order. An item is listed only when it has a par and "
+                 "what is on hand is below it.", 11)
     qx = W - MARGIN
     parx = W - MARGIN - 175
     for vendor, lines in groups:
@@ -356,7 +356,8 @@ def order_sheet_pdf(db, path, size=None):
         for ln in lines:
             pdf.need(18)
             pdf.text(MARGIN, pdf.y, ln["description"], 10.5)
-            pdf.text(parx, pdf.y, f"{units.fmt(ln['par'])} {ln['unit']}", 10.5, align="right")
+            pdf.text(parx, pdf.y, f"{units.fmt(ln['par'])} {rules.unit_label(ln['par'], ln['unit'])}",
+                     10.5, align="right")
             pdf.text(qx, pdf.y, ln["qty_text"], 10.5, bold=True, align="right")
             pdf.y -= 17
         pdf.y -= 14

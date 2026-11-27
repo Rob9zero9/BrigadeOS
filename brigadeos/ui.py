@@ -6,7 +6,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import messagebox, ttk
 
-from . import __version__, backup, costing, rules
+from . import __version__, backup, costing, rules, units
 from .db import Database
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         modal)
@@ -33,8 +33,11 @@ class App(tk.Tk):
         super().__init__()
         self.db = db or Database()
         self.title(f"BrigadeOS {__version__}")
-        self.geometry("1200x760")
-        self.minsize(900, 560)
+        # Fit the screen: 1200x760 where there is room, smaller on a 1024x768 screen
+        # (leaves room for a taskbar). Buttons must never be pushed off the bottom.
+        w, h = self.fit_size(self.winfo_screenwidth(), self.winfo_screenheight())
+        self.geometry(f"{w}x{h}")
+        self.minsize(min(900, w), min(560, h))
         self.configure(bg=BG)
         self.family = pick_font(self)
         self.setup_styles()
@@ -42,6 +45,11 @@ class App(tk.Tk):
         self.container.pack(fill="both", expand=True)
         self.current = None
         self.after(50, self.start)
+
+    @staticmethod
+    def fit_size(screen_w, screen_h):
+        """Start-up window size for a screen: 1200x760, or a bit smaller than the screen."""
+        return min(1200, max(screen_w - 20, 640)), min(760, max(screen_h - 90, 480))
 
     # ------------------------------------------------------------------
     def setup_styles(self):
@@ -99,7 +107,7 @@ class Wordmark(tk.Frame):
 
 
 class SetupDialog(tk.Toplevel):
-    """First run only. Currency is picked once and then locked (spec section 11)."""
+    """First run only. Pick your currency. It can be changed later in Settings."""
     def __init__(self, app):
         super().__init__(app)
         self.app = app
@@ -110,7 +118,7 @@ class SetupDialog(tk.Toplevel):
         f = app.family
         ttk.Label(self, text="First-time setup", font=(f, 15, "bold")).grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        ttk.Label(self, text="Currency (pick once, it is locked after this):").grid(
+        ttk.Label(self, text="Currency (you can change it later in Settings):").grid(
             row=1, column=0, columnspan=2, sticky="w")
         self.cur = tk.StringVar(value=rules.CURRENCIES[0])
         ttk.Combobox(self, textvariable=self.cur, values=rules.CURRENCIES, width=6,
@@ -128,7 +136,7 @@ class SetupDialog(tk.Toplevel):
         app.wait_window(self)
 
     def save(self):
-        self.app.db.set_currency_once(self.cur.get())
+        self.app.db.set_currency(self.cur.get())
         self.app.db.set_restaurant_name(self.name.get())
         self.destroy()
 
@@ -182,6 +190,9 @@ class HomeScreen(tk.Frame):
             self.app.show(OrderScreen)
         elif label == "Settings & Backup":
             self.app.show(self.settings_cls())
+        elif label == "How to use BrigadeOS":
+            from .ui_help import HowToScreen
+            self.app.show(HowToScreen)
 
 
 # ----------------------------------------------------------------------
@@ -341,7 +352,9 @@ class ItemDialog(tk.Toplevel):
             "purchase_weight": v("purchase_weight"),
             "weight_unit": v("weight_unit", "kg"),
             "price": v("price"), "net_weight": v("net_weight"),
-            "drained_weight": v("drained_weight"), "par": v("par"),
+            "net_weight_unit": self.weight_unit_var(item, "net"),
+            "drained_weight": v("drained_weight"),
+            "drained_weight_unit": self.weight_unit_var(item, "drained"), "par": v("par"),
             "yield_pct": v("yield_pct"),
             "vendor_case_amount": v("vendor_case_amount"),
             "vendor_case_unit": v("vendor_case_unit"),
@@ -358,15 +371,26 @@ class ItemDialog(tk.Toplevel):
         self.field("On hand", self.pair("on_hand", "unit", rules.UNITS, "Unit"))
         # purchased-only
         self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
-        self.field("Pack count", ttk.Entry(self.body, textvariable=self.v["pack_count"], width=10), "p")
-        self.field("Pack size", ttk.Entry(self.body, textvariable=self.v["pack_size"], width=24), "p")
+        self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
+                                             "number of units in the case, e.g. 6"), "p")
+        self.field("Pack size", self.hinted(ttk.Entry, "pack_size", 24,
+                                            "label only, e.g. #10 can"), "p")
         self.field("Purchase weight", self.pair("purchase_weight", "weight_unit",
-                                                rules.WEIGHT_UNITS, None), "p")
+                                                rules.WEIGHT_UNITS, None,
+                                                "only if you buy it by weight"), "p")
         self.field("Price", ttk.Entry(self.body, textvariable=self.v["price"], width=12), "p")
-        self.field("Can net weight", ttk.Entry(self.body, textvariable=self.v["net_weight"], width=12), "p")
-        self.field("Can drained weight", ttk.Entry(self.body, textvariable=self.v["drained_weight"], width=12), "p")
-        self.par_label = self.field("Par (in vendor's unit)",
-                                    ttk.Entry(self.body, textvariable=self.v["par"], width=12), "p")
+        self.field("Can net weight", self.pair("net_weight", "net_weight_unit",
+                                               units.WEIGHT_PICK, None), "p")
+        self.field("Can drained weight", self.pair("drained_weight", "drained_weight_unit",
+                                                   units.WEIGHT_PICK, None), "p")
+        par_row = tk.Frame(self.body, bg=BG)
+        ttk.Entry(par_row, textvariable=self.v["par"], width=12).pack(side="left")
+        self.par_unit = tk.Label(par_row, text="", bg=BG, fg=CHARCOAL,
+                                 font=(app.family, 11, "bold"))
+        self.par_unit.pack(side="left", padx=(8, 0))
+        self.par_label = self.field("Par", par_row, "p")
+        self.v["unit"].trace_add("write", lambda *a: self.show_par_unit())
+        self.show_par_unit()
         self.case_row = tk.Frame(self.body, bg=BG)
         ttk.Entry(self.case_row, textvariable=self.v["vendor_case_amount"],
                   width=12).pack(side="left")
@@ -378,7 +402,7 @@ class ItemDialog(tk.Toplevel):
         self.field("Vendor sells by", self.case_row, "p")
         self.v["unit"].trace_add("write", lambda *a: self.update_case_units())
         self.update_case_units()
-        self.field("Yield %", ttk.Entry(self.body, textvariable=self.v["yield_pct"], width=12), "p")
+        self.field("Yield %", self.hinted(ttk.Entry, "yield_pct", 12, "type 80 for 80%"), "p")
         # house-made-only
         self.recipes = app.db.list_recipes()
         self.recipe_labels = ["(none, type the cost)"] + [r["name"] for r in self.recipes]
@@ -410,11 +434,33 @@ class ItemDialog(tk.Toplevel):
         return ttk.Combobox(self.body, textvariable=self.v[key], values=values,
                             width=width, state="readonly")
 
-    def pair(self, num_key, combo_key, values, label):
+    def pair(self, num_key, combo_key, values, label, hint=None):
         fr = tk.Frame(self.body, bg=BG)
         ttk.Entry(fr, textvariable=self.v[num_key], width=12).pack(side="left")
         self.combo_in(fr, combo_key, values)
+        if hint:
+            tk.Label(fr, text="  " + hint, bg=BG, fg=STEEL,
+                     font=(self.app.family, 10)).pack(side="left")
         return fr
+
+    @staticmethod
+    def weight_unit_var(item, kind):
+        """Unit box for a can weight. An old entry that has a weight but no unit stays blank,
+        so the person has to pick one (nothing is guessed)."""
+        if item and item.get(kind + "_weight") is not None:
+            return tk.StringVar(value=item.get(kind + "_weight_unit") or "")
+        return tk.StringVar(value="lb")
+
+    def hinted(self, widget_cls, key, width, hint):
+        fr = tk.Frame(self.body, bg=BG)
+        widget_cls(fr, textvariable=self.v[key], width=width).pack(side="left")
+        tk.Label(fr, text="  " + hint, bg=BG, fg=STEEL,
+                 font=(self.app.family, 10)).pack(side="left")
+        return fr
+
+    def show_par_unit(self):
+        unit = self.v["unit"].get()
+        self.par_unit.config(text=f"{unit}  (the item's unit)" if unit else "")
 
     def combo_in(self, fr, key, values):
         ttk.Combobox(fr, textvariable=self.v[key], values=values, width=8,

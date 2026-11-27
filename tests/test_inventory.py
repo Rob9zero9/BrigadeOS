@@ -81,12 +81,14 @@ class SaveAndLoad(unittest.TestCase):
         i = self.db.add_item(purchased(allergen=True))
         self.assertEqual(self.db.get_item(i)["allergen"], 0)
 
-    def test_currency_locks_after_first_choice(self):
+    def test_currency_can_be_changed_but_only_to_a_listed_symbol(self):
         self.assertIsNone(self.db.currency())
-        self.db.set_currency_once("£")
+        self.db.set_currency("£")
+        self.db.set_currency("$")
+        self.assertEqual(self.db.currency(), "$")
         with self.assertRaises(ValueError):
-            self.db.set_currency_once("$")
-        self.assertEqual(self.db.currency(), "£")
+            self.db.set_currency("¥")
+        self.assertEqual(self.db.currency(), "$")
 
     def test_restaurant_name_optional(self):
         self.assertEqual(self.db.restaurant_name(), "")

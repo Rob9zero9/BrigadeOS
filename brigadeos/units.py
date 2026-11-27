@@ -6,8 +6,10 @@
 GRAMS = {"kg": 1000.0, "g": 1.0, "lb": 453.59237, "oz": 28.349523125}
 MILLILITERS = {"L": 1000.0, "ml": 1.0, "gal": 3785.411784, "qt": 946.352946,
                "fl oz": 29.5735295625}
-COUNT = {"each": 1.0, "dozen": 12.0}
+# "can" is one pack unit, exactly the same as "each".
+COUNT = {"each": 1.0, "can": 1.0, "dozen": 12.0}
 
+WEIGHT_PICK = ["g", "kg", "oz", "lb"]   # the unit boxes for a can weight
 TEMP_UNITS = ["°C", "°F"]
 TIME_UNITS = ["minutes", "hours"]
 DISPLAY_SYSTEMS = ["Metric", "U.S."]

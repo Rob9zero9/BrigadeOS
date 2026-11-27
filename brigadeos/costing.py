@@ -65,14 +65,53 @@ def effective_house_cost(db, item):
     return item.get("cost_per"), item.get("cost_basis"), False
 
 
+def can_weight(item):
+    """Weight of ONE can (one pack unit) for costing by weight, or None.
+
+    Uses the drained weight when it is entered (that is what you actually serve), else the
+    net weight. Returns (grams, 'drained' or 'net', amount, unit) so the screen can say
+    which one it used."""
+    for kind in ("drained", "net"):
+        amt, u = item.get(kind + "_weight"), item.get(kind + "_weight_unit")
+        if amt and u in units.GRAMS:
+            return amt * units.GRAMS[u], kind, amt, u
+    return None
+
+
+def weight_note(item):
+    """One plain sentence naming the can weight used to cost g, kg, oz and lb lines."""
+    cw = can_weight(item)
+    if not cw:
+        return ""
+    _, kind, amt, u = cw
+    other = ("" if kind == "drained" else
+             " (no drained weight is entered, so the net weight is used)")
+    return f"Weights are costed from the {kind} weight: {units.fmt(amt)} {u} per can{other}."
+
+
 def line_cost(db, line, factor=1.0, _seen=None):
-    """Cost one costed line. Returns dict with unit_cost (per entered unit) and total."""
+    """Cost one costed line. Returns dict with unit_cost (per entered unit) and total.
+
+    A counted item (case with a pack count, or each) that has a can weight entered can also
+    be used by weight: cost per gram = cost per can / grams in the can. Example: a case of 6
+    cans at $45 is $7.50 a can; with a 2 lb drained weight that is $3.75 per lb."""
     item = db.get_item(line["item_id"])
     dim, per_base = item_cost_per_base(db, item, _seen)
+    ldim = units.dimension(line["unit"], item.get("pack_count"))
+    if dim == "count" and ldim == "weight":
+        cw = can_weight(item)
+        if cw is None:
+            raise CostError(f"{item['description']}: enter the can net or drained weight on the "
+                            "item (with its unit) to use it by weight, or use each, can, "
+                            "dozen or case.")
+        per_gram = per_base / cw[0]       # per_base is the cost of one can (one each)
+        unit_cost = per_gram * units.GRAMS[line["unit"]]
+        return {"item": item, "unit_cost": unit_cost,
+                "total": unit_cost * line["amount"] * factor}
     ldim, base_amt = units.to_base(line["amount"] * factor, line["unit"], item.get("pack_count"))
     if ldim != dim:
         need = {"weight": "a weight (g, kg, oz, lb)", "volume": "a volume (ml, L, fl oz...)",
-                "count": "a count (each, dozen, case)", "case": "case"}[dim]
+                "count": "a count (each, can, dozen, case)", "case": "case"}[dim]
         raise CostError(f"{item['description']}: amount must be in {need}.")
     unit_cost = per_base * units.base_per_unit(line["unit"], item.get("pack_count"))
     return {"item": item, "unit_cost": unit_cost, "total": unit_cost * line["amount"] * factor}

@@ -12,6 +12,8 @@ WEIGHT_UNITS = ["kg", "g", "lb", "oz"]
 VOLUME_UNITS = ["L", "ml", "gal", "qt", "fl oz"]
 COUNT_UNITS = ["each", "case", "dozen"]
 UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
+# Units allowed on a recipe line. "can" is one pack unit, the same as "each".
+LINE_UNITS = UNITS + ["can"]
 
 # House-Made items are costed per liter or per kilogram.
 COST_BASES = ["L", "kg"]
@@ -21,12 +23,20 @@ CURRENCIES = ["$", "£", "€"]
 # Home menu: (label, built yet?)
 MENU = [
     ("Inventory", True),
-    ("Recipe Manager", True),
     ("Cost Cards", True),
+    ("Recipe Manager", True),
     ("Inventory Count", True),
     ("Order Sheet", True),
     ("Settings & Backup", True),
+    ("How to use BrigadeOS", True),
 ]
+
+
+def unit_label(qty, unit):
+    """'case' becomes 'cases' for anything but exactly 1. Other units are written as they are."""
+    if unit == "case" and qty != 1:
+        return "cases"
+    return unit
 
 
 def is_house_made(area):
@@ -130,4 +140,4 @@ def order_plan(item):
     if not qty:
         return None
     return {"qty": qty, "unit": item["unit"], "by_case": False, "case_text": None,
-            "text": f"{qty} {item['unit']}", "shortfall": short}
+            "text": f"{qty} {unit_label(qty, item['unit'])}", "shortfall": short}

@@ -13,7 +13,7 @@ from brigadeos.db import Database
 
 def kitchen():
     db = Database(":memory:")
-    db.set_currency_once("$")
+    db.set_currency("$")
     ids = {}
     ids["lettuce"] = db.add_item(dict(area="Cold", description="Romaine", on_hand=5, unit="case",
                                       price=24.0, purchase_weight=10, weight_unit="kg",
@@ -68,7 +68,7 @@ class SharedRecord(unittest.TestCase):
     def test_saved_to_disk_and_reloaded(self):
         path = os.path.join(tempfile.mkdtemp(), "t.db")
         db = Database(path)
-        db.set_currency_once("$")
+        db.set_currency("$")
         i = db.add_item(dict(area="Dry", description="Rice", unit="kg", price=2,
                              purchase_weight=1, weight_unit="kg"))
         r = db.add_recipe("Rice", station="Sauté", notes="Rinse well", q_factor_pct=10)
@@ -407,7 +407,7 @@ class PageSize(unittest.TestCase):
     def test_menu_price_prints_on_the_cost_card(self):
         from brigadeos import pdf
         db = Database(":memory:")
-        db.set_currency_once("$")
+        db.set_currency("$")
         i = db.add_item(dict(area="Dry", description="X", unit="kg", price=4,
                              purchase_weight=1, weight_unit="kg"))
         r = db.add_recipe("Plate", menu_price=9)

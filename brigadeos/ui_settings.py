@@ -6,8 +6,8 @@ import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import backup
-from .ui_common import BG, CHARCOAL, LOW_BG, LOW_FG, STEEL
+from . import backup, rules
+from .ui_common import BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm
 
 
 class SettingsScreen(tk.Frame):
@@ -41,12 +41,15 @@ class SettingsScreen(tk.Frame):
         name.bind("<Return>", self.save_name)
 
         self.row_label(left, "Currency")
-        cur = self.db.currency() or "not set"
-        tk.Label(left, text=f"{cur}   (locked)", bg="#FFFFFF", fg=CHARCOAL,
-                 font=(f, 14, "bold")).pack(anchor="w", pady=(2, 0))
-        tk.Label(left, text="Chosen once at setup and locked. BrigadeOS does not mix or convert "
-                 "currencies. Type prices in this currency.", bg="#FFFFFF", fg=STEEL, font=(f, 9),
-                 wraplength=420, justify="left").pack(anchor="w", pady=(2, 12))
+        self.cur_var = tk.StringVar(value=self.db.currency() or "")
+        self.cur_cb = ttk.Combobox(left, textvariable=self.cur_var, values=rules.CURRENCIES,
+                                   width=6, state="readonly", font=(f, 13, "bold"))
+        self.cur_cb.pack(anchor="w", pady=(2, 0))
+        self.cur_cb.bind("<<ComboboxSelected>>", self.change_currency)
+        tk.Label(left, text="Used on every price, cost and printout. If you change it, prices "
+                 "already typed are NOT converted: re-enter them in the new currency.",
+                 bg="#FFFFFF", fg=STEEL, font=(f, 9), wraplength=420,
+                 justify="left").pack(anchor="w", pady=(2, 12))
 
         self.row_label(left, "Page size for printing and PDFs")
         self.page_var = tk.StringVar(value=self.db.page_size())
@@ -79,7 +82,9 @@ class SettingsScreen(tk.Frame):
         btns.pack(fill="x")
         ttk.Button(btns, text="Back up now", command=self.back_up_now).pack(side="left")
         ttk.Button(btns, text="Change folder…", command=self.change_folder).pack(side="left", padx=8)
-        ttk.Button(btns, text="Save to USB / folder…",
+        btns2 = tk.Frame(right, bg="#FFFFFF")
+        btns2.pack(fill="x", pady=(6, 0))
+        ttk.Button(btns2, text="Save to USB stick or other folder…",
                    command=self.back_up_elsewhere).pack(side="left")
         tk.Label(right, text="A backup is a dated copy of your one data file. Nothing is sent "
                  "anywhere: no cloud, no network.", bg="#FFFFFF", fg=STEEL, font=(f, 9),
@@ -144,6 +149,28 @@ class SettingsScreen(tk.Frame):
         if self.name_var.get().strip() != self.db.restaurant_name():
             self.db.set_restaurant_name(self.name_var.get())
             self.say("Restaurant name saved.")
+
+    def change_currency(self, _e=None):
+        old, new = self.db.currency(), self.cur_var.get()
+        if new == old:
+            return
+        warning = (f"Change the currency from {old or '(none)'} to {new}?\n\n"
+                   "Your existing prices are NOT converted. A price typed as 45.00 will "
+                   f"simply show as {new}45.00.\n\n"
+                   "After changing it, go through Inventory (item prices and House-Made "
+                   "costs) and your Cost Cards (menu prices) and re-enter them in the new "
+                   "currency.\n\nChange the currency?")
+        if not confirm(self, "Change currency", warning):
+            self.cur_var.set(old or "")
+            self.say("Currency not changed.")
+            return
+        try:
+            self.db.set_currency(new)
+        except ValueError as e:
+            self.cur_var.set(old or "")
+            self.say(str(e), bad=True)
+            return
+        self.say(f"Currency changed to {new}. Prices were not converted: re-enter them.")
 
     def save_page(self, _e=None):
         try:

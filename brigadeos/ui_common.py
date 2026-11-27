@@ -17,3 +17,15 @@ def modal(win, app):
         return
     win.wait_visibility()
     win.grab_set()
+
+CONFIRM_ANSWER = True     # what confirm() answers while HEADLESS_DIALOGS is on (tests set it)
+CONFIRM_LOG = []          # (title, message) of every confirm() asked, for tests
+
+
+def confirm(parent, title, message, icon="warning"):
+    """Yes/No question. Defaults to No. Tests answer it through CONFIRM_ANSWER."""
+    if HEADLESS_DIALOGS:
+        CONFIRM_LOG.append((title, message))
+        return CONFIRM_ANSWER
+    from tkinter import messagebox
+    return messagebox.askyesno(title, message, icon=icon, default="no", parent=parent)

@@ -208,18 +208,31 @@ class OrderScreen(_PrintMixin, tk.Frame):
         self.status.pack(fill="x")
         self.refresh()
 
+    def empty_message(self):
+        """Say WHY the sheet is empty: it lists only items that have a par and are below it."""
+        items = [i for i in self.app.db.list_items() if not rules.is_house_made(i["area"])]
+        with_par = [i for i in items if rules.has_par(i)]
+        if not items:
+            return ("Nothing to order yet. Add items in Inventory and give them a par.")
+        if not with_par:
+            return ("Nothing to order: none of your items has a par yet. Open Inventory, "
+                    "edit an item and type a Par.")
+        return (f"Nothing to order. {len(with_par)} of your items "
+                f"{'has' if len(with_par) == 1 else 'have'} a par and none is below it. An item "
+                "shows here only when what is on hand is LESS than its par. Check the amounts "
+                "on Inventory Count.")
+
     def refresh(self):
         self.tree.delete(*self.tree.get_children())
         groups = orders.order_lines(self.app.db)
         if not groups:
-            self.tree.insert("", "end", values=("Nothing to order. Every item with a par is "
-                                                "at or above its par.", "", ""))
+            self.tree.insert("", "end", values=(self.empty_message(), "", ""))
             return
         for vendor, lines in groups:
             self.tree.insert("", "end", tags=("vendor",), values=(vendor, "", ""))
             for ln in lines:
                 self.tree.insert("", "end", values=(
-                    "    " + ln["description"], f"{units.fmt(ln['par'])} {ln['unit']}",
+                    "    " + ln["description"], f"{units.fmt(ln['par'])} {rules.unit_label(ln['par'], ln['unit'])}",
                     ln["qty_text"]))
 
     def write_pdf(self, path):

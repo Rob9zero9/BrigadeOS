@@ -6,10 +6,10 @@ from brigadeos.db import Database
 
 db = Database()
 if db.currency() is None:
-    db.set_currency_once("$")
+    db.set_currency("$")
 db.set_restaurant_name("Sample Kitchen")
 def add(**k): db.add_item(k)
-add(area="Dry", description="Tomatoes, whole peeled #10", vendor="Sample Foods", on_hand=1, unit="case", par=4, pack_count=6, pack_size="#10 can", price=31.5, purchase_weight=18, weight_unit="lb", net_weight=109, drained_weight=64, yield_pct=100)
+add(area="Dry", description="Tomatoes, whole peeled #10", vendor="Sample Foods", on_hand=1, unit="case", par=4, pack_count=6, pack_size="#10 can", price=31.5, purchase_weight=18, weight_unit="lb", net_weight=109, net_weight_unit="oz", drained_weight=64, drained_weight_unit="oz", yield_pct=100)
 add(area="Dry", description="All-purpose flour", vendor="Sample Foods", on_hand=3, unit="each", par=2, pack_count=1, pack_size="25 lb bag", price=14.25, purchase_weight=25, weight_unit="lb", yield_pct=100)
 add(area="Dry", description="Basmati rice", vendor="Sample Foods", on_hand=0, unit="each", pack_size="20 lb bag", price=22, purchase_weight=20, weight_unit="lb", yield_pct=100)
 add(area="Cold", description="Heavy cream", vendor="Valley Dairy", on_hand=2, unit="qt", par=6, price=4.8, yield_pct=100)

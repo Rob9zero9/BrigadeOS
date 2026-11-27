@@ -160,7 +160,7 @@ class CaseOnSheets(unittest.TestCase):
 def file_db(name="brigade.db"):
     folder = tempfile.mkdtemp()
     db = Database(os.path.join(folder, name))
-    db.set_currency_once("$")
+    db.set_currency("$")
     return db, folder
 
 
@@ -383,12 +383,15 @@ class SettingsSaving(unittest.TestCase):
         with self.assertRaises(ValueError):
             db.set_page_size("Legal")
 
-    def test_currency_is_locked_once_chosen(self):
-        db, _ = file_db()
-        self.assertEqual(db.currency(), "$")
-        with self.assertRaises(ValueError):
-            db.set_currency_once("€")
-        self.assertEqual(db.currency(), "$")
+    def test_currency_change_is_saved_and_prices_are_not_converted(self):
+        db, base = file_db()
+        i = db.add_item(dict(area="Dry", description="Flour", unit="kg", price=10,
+                             purchase_weight=1, weight_unit="kg"))
+        db.set_currency("€")
+        db.close()
+        again = Database(os.path.join(base, "brigade.db"))
+        self.assertEqual(again.currency(), "€")
+        self.assertEqual(again.get_item(i)["price"], 10.0)      # same number, not converted
 
     def test_empty_backup_folder_is_refused(self):
         db, _ = file_db()
