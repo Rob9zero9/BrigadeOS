@@ -201,11 +201,6 @@ class Scaling(unittest.TestCase):
         self.assertEqual(db.get_line(main)["amount"], 1000)
         self.assertAlmostEqual(costing.scale_factor_by_main(db, r, 2.2046226218, "lb"), 1, 6)
 
-    def test_scale_by_batch(self):
-        db, ids = kitchen()
-        r, _ = ranch_recipe(db, ids)
-        self.assertAlmostEqual(costing.scale_factor_by_batch(db, r, 10, "L"), 2)
-
     def test_needs_main_item(self):
         db, ids = kitchen()
         r = db.add_recipe("X")

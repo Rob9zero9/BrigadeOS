@@ -675,7 +675,7 @@ class IngredientUnitList(unittest.TestCase):
     def test_green_beans_offer_each_can_dozen_case_and_the_weights(self):
         app, db, r, dlg = self.open_dialog(beans)
         self.assertEqual(list(dlg.unit_cb.cget("values")),
-                         ["each", "can", "dozen", "case", "g", "kg", "oz", "lb"])
+                         ["g", "kg", "oz", "lb", "each", "dozen", "case", "can"])
         self.assertIn("drained weight: 2 lb per can", dlg.weight_note.cget("text"))
         dlg.amount.set("2"); dlg.unit.set("lb"); dlg.update_preview()
         self.assertIn("2 lb", dlg.preview.cget("text"))
@@ -715,7 +715,7 @@ class IngredientUnitList(unittest.TestCase):
             area="Dry", description="Tuna", unit="each", price=2, net_weight=140,
             net_weight_unit="g")))
         self.assertEqual(list(dlg.unit_cb.cget("values")),
-                         ["each", "can", "dozen", "g", "kg", "oz", "lb"])
+                         ["g", "kg", "oz", "lb", "each", "dozen", "can"])
         app.destroy()
 
 
@@ -752,7 +752,7 @@ class AddItemDialog(unittest.TestCase):
                 yield from walk(c)
         weight_boxes = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
                         and tuple(c.cget("values")) == ("g", "kg", "oz", "lb")]
-        self.assertEqual(len(weight_boxes), 2)                    # net and drained
+        self.assertEqual(len(weight_boxes), 3)       # purchase weight, net and drained
         app.destroy()
 
     def test_par_shows_the_items_unit_and_follows_it(self):
@@ -910,7 +910,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         from brigadeos import __version__
         from brigadeos.ui import HomeScreen
         app, db = make_app()
-        self.assertEqual(__version__, "0.3.1-beta")
+        self.assertEqual(__version__, "0.3.2-beta")
         self.assertIn(__version__, app.title())
         app.show(HomeScreen)
         self.assertTrue(any(__version__ in t for t in texts(app.current)))

@@ -58,6 +58,41 @@ RULES = [
      "there is no waste. Do not type 0.8."),
 ]
 
+UNITS_HELP = [
+    ("One list of units, everywhere.",
+     "Every unit box offers units from the same list. Weight: g, kg, oz, lb. Volume: ml, L, "
+     "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case. And can, which is one "
+     "pack unit (the same as each) and shows up only for a counted item that has a can weight. "
+     "A box that has to match something else shows only the units that fit: Vendor sells by "
+     "matches the item's unit, and Purchase weight and the can weights are weight only."),
+    ("Weight and volume do not mix.",
+     "BrigadeOS does not know how heavy a cup of flour is. An item you count in kg can go in a "
+     "recipe as g, kg, oz or lb but not as cups. Pick a unit of the same kind as the item. "
+     "A counted item with a can weight is the one exception: it can be used by the can or by "
+     "weight."),
+    ("Prices have the currency in front and two decimals.",
+     "Type just the number, like 45 or 45.50, with no currency sign. The sign you chose in "
+     "Settings is shown beside the box."),
+]
+
+SCALE_INTRO = ("Open a dish and press Scale…. Pick the main item (the ingredient you size the "
+               "batch on), type how much of it you want now, and pick its unit. The new amount "
+               "can be in any unit of the same kind as the main item, in the U.S. system or "
+               "metric, so a main item of 2 lb can be scaled to 5 kg.")
+SCALE_STEPS = [
+    "Example: fried chicken has 2 lb of chicken thigh. You want to cook 5 kg. "
+    "5 kg = 11.02 lb, so the scale factor is 11.02 ÷ 2 = 5.51.",
+    "Every ingredient is multiplied by that factor and stays in its own unit: 2 cup of oil "
+    "becomes 11.02 cup, 3 each of eggs becomes 16.5 each (counted items scale by the factor "
+    "too). Amounts are rounded the way a cook reads them.",
+    "An uncosted line that has an amount (like 750 ml water) scales too. A line with no amount, "
+    "like salt and pepper to taste, stays as written.",
+    "The box shows a preview of every line before and after. Then save the scaled recipe or "
+    "cost card as a PDF. Your saved dish is never changed.",
+    "A weight cannot be scaled to a volume (5 kg of chicken to 3 cups): BrigadeOS does not "
+    "know the density, so it asks you to pick the same kind of unit.",
+]
+
 EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the Dry tab, click "
                  "Add item and fill the box in like this:")
 
@@ -70,7 +105,7 @@ FIELD_NOTES = [
     ("Pack count", "6", "How many cans are in one case."),
     ("Pack size", "#10 can", "A label only, it is not used in any math."),
     ("Purchase weight", "(blank)", "Only for things you buy by weight, like a 10 lb bag."),
-    ("Price", "45.00", "What you pay for one case."),
+    ("Price", "45.00", "What you pay for one case. The currency sign is already there."),
     ("Can net weight", "3  lb", "The weight on the label of one can."),
     ("Can drained weight", "2  lb", "What is left of one can after draining. Costing by "
                                     "weight uses this one."),
@@ -82,7 +117,7 @@ EXAMPLE_MATH = [
     "Cost of one can: $45.00 ÷ 6 cans = $7.50 a can.",
     "Cost by the pound: the drained weight is 2 lb a can, so $7.50 ÷ 2 lb = $3.75 per lb. "
     "(If you leave the drained weight blank, the net weight is used instead.)",
-    "In a recipe, Add ingredient > Green beans offers each, can, dozen, case, g, kg, oz and lb.",
+    "In a recipe, Add ingredient > Green beans offers g, kg, oz, lb, each, dozen, case and can.",
     "Order: par 3 cases − 1 on hand = 2. The Order Sheet shows Green beans, Custom Foods, "
     "2 cases.",
 ]
@@ -178,6 +213,23 @@ class HowToScreen(tk.Frame):
                            anchor="w", font=(f, 11), wraplength=840)
             lab.pack(anchor="w")
             self.wrapped.append(lab)
+
+        heading("Units")
+        for title, text in UNITS_HELP:
+            box = tk.Frame(p, bg="#FFFFFF", highlightthickness=1, highlightbackground="#D5D9DD",
+                           padx=12, pady=8)
+            box.pack(fill="x", pady=3)
+            tk.Label(box, text=title, bg="#FFFFFF", fg=CHARCOAL, font=(f, 12, "bold")).pack(
+                anchor="w")
+            lab = tk.Label(box, text=text, bg="#FFFFFF", fg=CHARCOAL, justify="left",
+                           anchor="w", font=(f, 11), wraplength=840)
+            lab.pack(anchor="w")
+            self.wrapped.append(lab)
+
+        heading("Scaling a recipe up or down")
+        para(SCALE_INTRO)
+        for line in SCALE_STEPS:
+            para("•  " + line, indent=8)
 
         heading("Example: green beans, from the shelf to the Order Sheet")
         para(EXAMPLE_INTRO)

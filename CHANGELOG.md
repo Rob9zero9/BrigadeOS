@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.3.2-beta (2026-11-27) - tester fixes, round 2
+
+Fixes from Derrek's test of 0.3.1-beta.
+
+**Price boxes**
+- The Price box (and House-Made Cost per, and the Cost Card Menu price box) shows the
+  currency sign from Settings next to it, and shows two decimals: 45 becomes 45.00. A price
+  with more decimals (a cost of 0.0044 a gram) keeps them, so saving never changes a number.
+
+**One master unit list**
+- Every unit box draws from one list: g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt,
+  gal, each, dozen, case, can. New volumes: tsp, tbsp, cup, pt (exact U.S. sizes).
+- On hand now offers kg and g (and the whole list except `can`). Vendor sells by shows the
+  units of the same kind as the item's unit. Purchase weight and the can net / drained
+  weights stay weight only (g, kg, oz, lb), in the same order. Add ingredient shows the units
+  that fit the item; `can` appears only for a counted item with a can weight.
+- Add uncosted line now has an Amount and a Unit (whole list) and shows e.g. `750 ml Water`.
+  Uncosted lines with an amount scale with the dish; they are never costed.
+- Unit lists open tall enough to show every unit.
+- Costing is unchanged and tested (cup, tbsp, tsp, pt costed from L, gal and so on).
+
+**Arrow keys**
+- Up/Down move through the lists on Inventory, Cost Cards, Recipe Manager, ingredients,
+  method steps, Inventory Count, Order Sheet and the home menu. Lists are ready to use as soon
+  as a screen opens. On Inventory Count Up/Down work even while the cursor is in the On hand
+  box (that was why they seemed dead there). Enter opens/edits the selected row.
+- In drop-down boxes Up/Down change the choice one step; Alt+Down or F4 opens the list,
+  where Up/Down/Enter pick.
+
+**Wording**
+- Recipe Manager: button "New recipe", popup "New recipe" with "Recipe name". Cost Cards say
+  "New dish" / "Dish name". The list heading and the back button follow the view.
+- Batch yield unit box uses the master list (g, kg, oz, lb, ml ... gal) on both views.
+
+**Scale dish (rebuilt)**
+- "By total batch" is gone. Scaling is by the main item only. With no main item set, pick it
+  in the box from the dish's ingredients (it is remembered when you save a PDF).
+- The unit box next to New amount is filled with the units that fit the main item.
+- A preview in the box lists every line, saved amount and scaled amount, each in its own unit.
+- Works for U.S. and metric and across them (2 lb to 5 kg = factor 5.51). Counted items scale
+  by the factor. Weight to volume gives a plain message (no density).
+- Blank or bad input shows a message that names the New amount box. The old
+  "could not convert string to float" box is gone.
+- Scaled printouts round amounts sensibly (whole numbers from 100 up, one decimal from 10 up).
+
+**Plain messages everywhere**
+- Dish number boxes (Portions, COGS %, Menu price, Batch yield ...), ingredient and uncosted
+  amounts, On hand counts, and backup/PDF problems now say what is wrong in plain words.
+  Anything unexpected shows "BrigadeOS could not finish that. Your saved data is safe" and
+  writes the technical details to `error-log.txt` next to the data file.
+
+**Your data**
+- Files from 0.3.1 and earlier are upgraded when opened. The old items table locked the unit
+  list, so it is rebuilt without the lock (every item, id and link kept), inside one
+  all-or-nothing step, after a safety copy is saved to `snapshots/before-upgrade-<date>.db`.
+  Restoring an older backup upgrades it the same way.
+
+**Docs and tests**
+- How to use BrigadeOS has new Units and Scaling sections. README and this file updated.
+- 80 new tests (262 in all).
+
 ## 0.3.1-beta (2026-11-27) - tester fixes
 
 Fixes from Derrek's test of 0.3.0-beta on his own Ubuntu PC.

@@ -144,34 +144,150 @@ def allergen_items(db, recipe_id, _seen=None):
     return found
 
 
-def scale_factor_by_main(db, recipe_id, new_amount, new_unit):
-    """Scale factor = new main-item weight / original main-item weight (spec section 7)."""
-    recipe = db.get_recipe(recipe_id)
-    if not recipe.get("main_line_id"):
-        raise CostError("Pick the main item first (the ingredient you size the batch on).")
-    main = db.get_line(recipe["main_line_id"])
-    item = db.get_item(main["item_id"])
-    d1, orig = units.to_base(main["amount"], main["unit"], item.get("pack_count"))
-    d2, new = units.to_base(float(new_amount), new_unit, item.get("pack_count"))
-    if d1 != d2:
-        raise CostError("Use the same kind of unit as the main item (weight with weight).")
-    if new <= 0:
-        raise CostError("The new amount must be more than 0.")
-    return new / orig
+def line_unit_choices(db, item):
+    """Units offered for a costed line of this item, all taken from the master unit list.
+    Weight items: g, kg, oz, lb. Volume items: ml ... gal. Counted items: each, dozen, case
+    (case only when the item has a pack count). A counted item with a can weight entered can
+    also use 'can' (one pack unit) and the weight units g, kg, oz, lb."""
+    try:
+        dim = item_cost_per_base(db, item)[0]
+    except (CostError, units.UnitError):
+        dim = None
+        if rules.is_house_made(item["area"]) and item.get("recipe_id"):
+            r = db.get_recipe(item["recipe_id"])
+            if r and r.get("yield_unit"):
+                dim = units.dimension(r["yield_unit"])
+        if dim is None:
+            try:
+                dim = units.dimension(item["unit"], item.get("pack_count"))
+            except units.UnitError:
+                dim = None
+    if dim == "weight":
+        return list(units.WEIGHT_UNITS)
+    if dim == "volume":
+        return list(units.VOLUME_UNITS)
+    if dim == "count":
+        out = ["each", "dozen"] + (["case"] if item.get("pack_count") else [])
+        if can_weight(item):
+            out = ["each", "can", "dozen"] + (["case"] if item.get("pack_count") else [])
+            out += units.WEIGHT_UNITS
+        return [u for u in units.MASTER_UNITS if u in out]
+    if dim == "case":
+        return ["case"]
+    return [u for u in units.MASTER_UNITS if u != "can"]
 
 
-def scale_factor_by_batch(db, recipe_id, new_amount, new_unit):
-    """Second option: new batch (yield) / original batch."""
+# ---- scaling (spec section 7) ---------------------------------------------------------
+KIND_WORDS = {"weight": "a weight (g, kg, oz or lb)",
+              "volume": "a volume (ml, L, tsp, tbsp, cup, fl oz, pt, qt or gal)",
+              "count": "a count (each, can, dozen or case)",
+              "case": "case"}
+
+
+def parse_new_amount(raw):
+    """The number typed in the New amount box, or a plain message that names the box."""
+    text = "" if raw is None else str(raw).strip()
+    if not text:
+        raise CostError("Type the new amount in the New amount box, like 5.")
+    try:
+        v = float(text.replace(",", ""))
+        if v != v or v in (float("inf"), float("-inf")):
+            raise ValueError
+    except ValueError:
+        raise CostError(f"New amount must be a number, like 5. You typed '{text}'. "
+                        "Type just the number: no units or words.")
+    if v <= 0:
+        raise CostError("New amount must be more than 0.")
+    return v
+
+
+def convert_for_scale(amount, from_unit, to_unit, item=None, name=""):
+    """Convert `amount` between two units of the master list, for scaling.
+
+    Weight converts to weight (g, kg, oz, lb), volume to volume (ml ... gal), counts to counts
+    (each, can, dozen, case). A counted item that has a can weight also converts between
+    cans and weights. Weight to volume would need the density, which BrigadeOS does not
+    know: that gets a plain message instead."""
+    pack = item.get("pack_count") if item else None
+    try:
+        d1 = units.dimension(from_unit, pack)
+        d2 = units.dimension(to_unit, pack)
+    except units.UnitError as e:
+        raise CostError(str(e))
+    if d1 == d2:
+        return units.convert(amount, from_unit, to_unit, pack)
+    cw = can_weight(item) if item else None
+    if cw and {d1, d2} == {"count", "weight"}:
+        grams_per_can = cw[0]
+        if d1 == "count":
+            cans = units.to_base(amount, from_unit, pack)[1]
+            return cans * grams_per_can / units.GRAMS[to_unit]
+        grams = amount * units.GRAMS[from_unit]
+        return grams / grams_per_can / units.base_per_unit(to_unit, pack)
+    who = f" for {name}" if name else ""
+    if {d1, d2} == {"weight", "volume"}:
+        raise CostError(f"A weight can't be turned into a volume (or the other way round){who}: "
+                        "BrigadeOS doesn't know how heavy a cup of it is. Pick "
+                        f"{KIND_WORDS[d1]} for the new amount, the same kind as the main item.")
+    if {d1, d2} <= {"count", "case"} or "case" in (d1, d2):
+        raise CostError(f"'{from_unit}' and '{to_unit}' can't be matched{who}: a case needs a "
+                        "pack count on the inventory item. Pick "
+                        f"{KIND_WORDS[d1]} for the new amount.")
+    raise CostError(f"Use the same kind of unit as the main item{who}: pick "
+                    f"{KIND_WORDS[d1]} for the new amount.")
+
+
+def scalable_lines(db, recipe_id):
+    """Lines of a dish that have an amount and a unit (costed lines, and uncosted lines that
+    carry an amount): the lines that can be the main item and that scale."""
+    out = []
+    for ln in db.list_lines(recipe_id):
+        if ln["kind"] == "costed":
+            item = db.get_item(ln["item_id"])
+            out.append(dict(line=ln, name=item["description"], amount=ln["amount"],
+                            unit=ln["unit"], item=item, costed=True))
+        elif ln.get("amount") and ln.get("unit"):
+            out.append(dict(line=ln, name=ln["text"], amount=ln["amount"], unit=ln["unit"],
+                            item=None, costed=False))
+    return out
+
+
+def scale_choices(db, line_dict):
+    """Unit box for the New amount of this main item: same kind as the item's own unit."""
+    if line_dict["item"] is not None:
+        allowed = line_unit_choices(db, line_dict["item"])
+        # what the line itself uses is always on offer
+        if line_dict["unit"] not in allowed:
+            allowed = allowed + [line_dict["unit"]]
+        return [u for u in units.MASTER_UNITS if u in allowed]
+    return [u for u in units.MASTER_UNITS if u in units.family_units(line_dict["unit"])
+            or u == line_dict["unit"]]
+
+
+def scale_factor_by_main(db, recipe_id, new_amount, new_unit, line_id=None):
+    """Scale factor = new main-item amount / original main-item amount. The new amount may be
+    in any unit of the same kind: a 2 lb main item can be scaled to 5 kg."""
+    new = parse_new_amount(new_amount)
     recipe = db.get_recipe(recipe_id)
-    if not recipe.get("yield_amount") or not recipe.get("yield_unit"):
-        raise CostError("Set the batch yield first.")
-    d1, orig = units.to_base(recipe["yield_amount"], recipe["yield_unit"])
-    d2, new = units.to_base(float(new_amount), new_unit)
-    if d1 != d2:
-        raise CostError("Use the same kind of unit as the batch yield.")
-    if new <= 0:
-        raise CostError("The new amount must be more than 0.")
-    return new / orig
+    line_id = line_id or recipe.get("main_line_id")
+    if not line_id:
+        raise CostError("Pick the main item first: the ingredient you size the batch on.")
+    cands = {c["line"]["id"]: c for c in scalable_lines(db, recipe_id)}
+    main = cands.get(line_id)
+    if main is None:
+        raise CostError("The main item needs an amount and a unit. Pick another ingredient.")
+    if new_unit not in units.MASTER_UNITS:
+        raise CostError("Pick a unit for the new amount.")
+    new_in_orig = convert_for_scale(new, new_unit, main["unit"], main["item"], main["name"])
+    return new_in_orig / main["amount"]
+
+
+def scaled_lines(db, recipe_id, factor):
+    """Every line with an amount, before and after scaling, each in its own unit.
+    Counted lines scale by the factor too (3 each x 2.5 = 7.5 each)."""
+    return [dict(name=c["name"], unit=c["unit"], amount=c["amount"],
+                 scaled=c["amount"] * factor, costed=c["costed"])
+            for c in scalable_lines(db, recipe_id)]
 
 
 def cost_card(db, recipe_id, factor=1.0):

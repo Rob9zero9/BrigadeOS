@@ -8,20 +8,20 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
-SCHEMA = f"""
-CREATE TABLE IF NOT EXISTS settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS items (
+def items_sql(name="items"):
+    """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
+    master unit list can grow without rebuilding data; older files are rebuilt on open.)"""
+    areas = ",".join("'%s'" % a for a in rules.AREAS)
+    return f"""
+CREATE TABLE IF NOT EXISTS {name} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    area TEXT NOT NULL CHECK (area IN ({",".join("'%s'" % a for a in rules.AREAS)})),
+    area TEXT NOT NULL CHECK (area IN ({areas})),
     description TEXT NOT NULL,
     vendor TEXT,
     on_hand REAL NOT NULL DEFAULT 0 CHECK (on_hand >= 0),
-    unit TEXT NOT NULL CHECK (unit IN ({",".join("'%s'" % u for u in rules.UNITS)})),
+    unit TEXT NOT NULL,
     pack_count REAL,
     pack_size TEXT,
     purchase_weight REAL,
@@ -37,9 +37,18 @@ CREATE TABLE IF NOT EXISTS items (
     cost_basis TEXT,
     allergen INTEGER NOT NULL DEFAULT 0,
     vendor_case_amount REAL,
-    vendor_case_unit TEXT
+    vendor_case_unit TEXT,
+    recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL
 );
 """
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+""" + items_sql()
 
 # Step 2: dish records (one record, two views), their lines and method steps.
 SCHEMA_V2 = """
@@ -100,10 +109,16 @@ FIELD_LABELS = {
     "net_weight": ("Can net weight", "3"), "drained_weight": ("Can drained weight", "2"),
     "par": ("Par", "3"), "yield_pct": ("Yield %", "80"), "cost_per": ("Cost per", "4.50"),
     "vendor_case_amount": ("Vendor sells by", "40"),
+    # dish boxes
+    "portions": ("Portions", "10"), "serving_size": ("Serving size", "150"),
+    "q_factor_pct": ("Q-factor %", "8"), "cogs_pct": ("COGS %", "32"),
+    "menu_price": ("Menu price", "12.50"), "yield_amount": ("Batch yield", "5"),
+    "holding_temp": ("Hold at", "63"), "amount": ("Amount", "2"),
+    "new_amount": ("New amount", "5"),
 }
 
 
-def friendly_number(key, raw):
+def friendly_number(key, raw, allow_negative=False):
     """Turn what was typed into a number, or raise a plain-language ValueError."""
     import math
     label, example = FIELD_LABELS.get(key, (key.replace("_", " ").capitalize(), "5"))
@@ -115,7 +130,7 @@ def friendly_number(key, raw):
     except (TypeError, ValueError):
         raise ValueError(f"{label} must be a number, like {example}. You typed '{text}'. "
                          "Type just the number: no $, %, units or words.")
-    if v < 0:
+    if v < 0 and not allow_negative:
         raise ValueError(f"{label} cannot be negative.")
     return v
 
@@ -220,8 +235,8 @@ class Database:
     def migrate(self):
         """Create missing tables and bring an older file up to the current layout.
         Safe to run again (also used right after a restore)."""
-        self.conn.executescript(SCHEMA)
         self.conn.executescript(SCHEMA_V2)
+        self.conn.executescript(SCHEMA)
         cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(items)")]
         if "recipe_id" not in cols:  # upgrade a step-1 file in place
             self.conn.execute("ALTER TABLE items ADD COLUMN recipe_id INTEGER "
@@ -235,8 +250,51 @@ class Database:
         rcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")]
         if rcols and "menu_price" not in rcols:  # upgrade a step-2 file in place
             self.conn.execute("ALTER TABLE recipes ADD COLUMN menu_price REAL")
+        self.rebuild_items_if_old()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
+
+    def rebuild_items_if_old(self):
+        """Files made before 0.3.2 lock the unit column to the old unit list. Rebuild the items
+        table without that lock (every row, id and link kept), after saving a safety copy of
+        the file. Nothing is lost: it all runs in one transaction that is undone on any error."""
+        import re
+        row = self.conn.execute("SELECT sql FROM sqlite_master WHERE type='table' "
+                                "AND name='items'").fetchone()
+        if not row or not re.search(r"unit\s+IN\s*\(", row["sql"] or "", re.I):
+            return
+        self.conn.commit()
+        if self.path != ":memory:":
+            import datetime
+            folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "snapshots")
+            os.makedirs(folder, exist_ok=True)
+            stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            out = sqlite3.connect(os.path.join(folder, f"before-upgrade-{stamp}.db"))
+            try:
+                self.conn.backup(out)
+            finally:
+                out.close()
+        have = [r["name"] for r in self.conn.execute("PRAGMA table_info(items)")]
+        new_cols = [c for c in ["id"] + ALL_FIELDS if c in have]
+        cols = ",".join(new_cols)
+        broken_before = len(self.conn.execute("PRAGMA foreign_key_check").fetchall())
+        self.conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            # one transaction: any problem undoes all of it and the old table stays as it was
+            self.conn.executescript(
+                "BEGIN;" + items_sql("items_new") +
+                f"INSERT INTO items_new({cols}) SELECT {cols} FROM items;"
+                "DROP TABLE items; ALTER TABLE items_new RENAME TO items;")
+            if len(self.conn.execute("PRAGMA foreign_key_check").fetchall()) > broken_before:
+                raise sqlite3.IntegrityError("The upgrade would have broken a link between "
+                                             "a dish and an item, so nothing was changed.")
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        finally:
+            self.conn.execute("PRAGMA foreign_keys = ON")
 
     def close(self):
         self.conn.close()
@@ -306,12 +364,7 @@ class Database:
         """Inventory Count: typing an on-hand amount updates the item. Blank is refused."""
         if value is None or str(value).strip() == "":
             raise ValueError("Type the amount on hand (0 if there is none).")
-        try:
-            v = float(str(value).replace(",", ""))
-        except ValueError:
-            raise ValueError("On hand must be a number.")
-        if v < 0 or v != v or v == float("inf"):
-            raise ValueError("On hand cannot be negative.")
+        v = friendly_number("on_hand", str(value).replace(",", ""))
         cur = self.conn.execute("UPDATE items SET on_hand=? WHERE id=?", (v, item_id))
         self.conn.commit()
         if cur.rowcount == 0:
@@ -350,9 +403,9 @@ class Database:
                      "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
                      "yield_unit", "holding_temp", "holding_temp_unit", "main_line_id"]
 
-    def add_recipe(self, name="New dish", **fields):
+    def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
-                                                                        or "New dish",))
+                                                                        or default,))
         self.conn.commit()
         if fields:
             self.update_recipe(cur.lastrowid, **fields)
@@ -365,13 +418,10 @@ class Database:
                 raise KeyError(k)
             if k in ("portions", "serving_size", "q_factor_pct", "cogs_pct", "menu_price",
                      "yield_amount", "holding_temp"):
-                if v in ("", None):
+                if v in ("", None) or (isinstance(v, str) and not v.strip()):
                     v = None
                 else:
-                    try:
-                        v = float(v)
-                    except (TypeError, ValueError):
-                        raise ValueError(f"'{k.replace('_', ' ')}' must be a number.")
+                    v = friendly_number(k, v, allow_negative=(k == "holding_temp"))
                 if k == "portions" and (v is None or v <= 0):
                     raise ValueError("Portions must be more than 0.")
                 if k == "q_factor_pct" and (v is None or v < 0):
@@ -379,7 +429,7 @@ class Database:
                 if k == "cogs_pct" and (v is None or not 0 < v <= 100):
                     raise ValueError("COGS % must be more than 0 and no more than 100.")
                 if k in ("serving_size", "yield_amount", "menu_price") and v is not None and v <= 0:
-                    raise ValueError(f"'{k.replace('_', ' ')}' must be more than 0.")
+                    raise ValueError(f"{FIELD_LABELS[k][0]} must be more than 0.")
             elif k == "name":
                 v = (v or "").strip()
                 if not v:
@@ -422,10 +472,9 @@ class Database:
             raise ValueError("Pick an inventory item.")
         if item.get("recipe_id") == recipe_id:
             raise ValueError("A dish cannot use its own House-Made item.")
-        try:
-            amount = float(amount)
-        except (TypeError, ValueError):
-            raise ValueError("Amount must be a number.")
+        if amount is None or str(amount).strip() == "":
+            raise ValueError("Type the amount, like 2.")
+        amount = friendly_number("amount", amount)
         if amount <= 0:
             raise ValueError("Amount must be more than 0.")
         if unit not in rules.LINE_UNITS:
@@ -443,13 +492,31 @@ class Database:
         self.conn.commit()
         return cur.lastrowid
 
-    def add_text_line(self, recipe_id, text):
+    @staticmethod
+    def _clean_text_amount(amount, unit):
+        """An uncosted line may carry an amount and a unit (both or neither)."""
+        blank = amount is None or (isinstance(amount, str) and not amount.strip())
+        unit = (unit or "").strip() or None
+        if blank:
+            if unit:
+                raise ValueError("Type the amount that goes with the unit, or clear the unit.")
+            return None, None
+        amount = friendly_number("amount", amount)
+        if amount <= 0:
+            raise ValueError("Amount must be more than 0.")
+        if unit not in rules.LINE_UNITS:
+            raise ValueError("Pick a unit for the amount from the list.")
+        return amount, unit
+
+    def add_text_line(self, recipe_id, text, amount=None, unit=None):
         text = (text or "").strip()
         if not text:
             raise ValueError("Type the line, for example 'salt and pepper to taste'.")
+        amount, unit = self._clean_text_amount(amount, unit)
         cur = self.conn.execute(
-            "INSERT INTO recipe_lines(recipe_id, position, kind, text) VALUES(?,?,?,?)",
-            (recipe_id, self._next_pos("recipe_lines", recipe_id), "text", text))
+            "INSERT INTO recipe_lines(recipe_id, position, kind, text, amount, unit) "
+            "VALUES(?,?,?,?,?,?)",
+            (recipe_id, self._next_pos("recipe_lines", recipe_id), "text", text, amount, unit))
         self.conn.commit()
         return cur.lastrowid
 
@@ -466,7 +533,12 @@ class Database:
             text = (text or "").strip()
             if not text:
                 raise ValueError("The line cannot be blank.")
-            self.conn.execute("UPDATE recipe_lines SET text=? WHERE id=?", (text, line_id))
+            if amount is None and unit is None:       # old callers: keep the amount as it is
+                amount, unit = line["amount"], line["unit"]
+            else:
+                amount, unit = self._clean_text_amount(amount, unit)
+            self.conn.execute("UPDATE recipe_lines SET text=?, amount=?, unit=? WHERE id=?",
+                              (text, amount, unit, line_id))
         self.conn.commit()
 
     def get_line(self, line_id):

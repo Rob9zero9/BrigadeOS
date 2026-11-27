@@ -4,12 +4,23 @@
 """Unit conversion. Exact legal definitions (US customary)."""
 
 GRAMS = {"kg": 1000.0, "g": 1.0, "lb": 453.59237, "oz": 28.349523125}
+# U.S. liquid measure, exact legal definitions: 1 fl oz = 29.5735295625 ml,
+# 1 tbsp = 1/2 fl oz, 1 tsp = 1/6 fl oz, 1 cup = 8 fl oz, 1 pt = 16, 1 qt = 32, 1 gal = 128.
 MILLILITERS = {"L": 1000.0, "ml": 1.0, "gal": 3785.411784, "qt": 946.352946,
-               "fl oz": 29.5735295625}
+               "pt": 473.176473, "cup": 236.5882365, "fl oz": 29.5735295625,
+               "tbsp": 14.78676478125, "tsp": 4.92892159375}
 # "can" is one pack unit, exactly the same as "each".
 COUNT = {"each": 1.0, "can": 1.0, "dozen": 12.0}
 
-WEIGHT_PICK = ["g", "kg", "oz", "lb"]   # the unit boxes for a can weight
+# THE one master unit list. Every unit box in the program draws from it, in this order.
+WEIGHT_UNITS = ["g", "kg", "oz", "lb"]
+VOLUME_UNITS = ["ml", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
+COUNT_UNITS = ["each", "dozen", "case"]
+MASTER_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS + ["can"]
+# Boxes for an item's own unit (On hand, Vendor sells by, serving size, batch yield) leave
+# out "can": a can only makes sense on a recipe line of a counted item with a can weight.
+ITEM_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
+WEIGHT_PICK = WEIGHT_UNITS              # the unit boxes for a can weight (weight units only)
 TEMP_UNITS = ["°C", "°F"]
 TIME_UNITS = ["minutes", "hours"]
 DISPLAY_SYSTEMS = ["Metric", "U.S."]
@@ -77,6 +88,28 @@ def display(amount, unit, system="Metric", pack_count=None):
             return floz / 32.0, "qt"
         return floz, "fl oz"
     return amount, unit
+
+
+def family_units(unit, pack_count=None):
+    """The part of the master list that converts to this unit: weight with weight, volume with
+    volume, counts with counts. Used by every box that has to match another unit."""
+    try:
+        dim = dimension(unit, pack_count or 1 if unit == "case" else pack_count)
+    except UnitError:
+        return list(ITEM_UNITS)
+    return list({"weight": WEIGHT_UNITS, "volume": VOLUME_UNITS, "count": COUNT_UNITS,
+                 "case": COUNT_UNITS}[dim])
+
+
+def fmt_amount(v):
+    """A scaled amount rounded the way a cook reads it: whole numbers from 100 up, one
+    decimal from 10 up, two decimals below that (three under 1). Trailing zeros dropped."""
+    if v is None:
+        return ""
+    a = abs(v)
+    v = round(v, 0 if a >= 100 else 1 if a >= 10 else 3 if a < 1 else 2)
+    s = f"{v:,.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
 
 
 def fmt(v):

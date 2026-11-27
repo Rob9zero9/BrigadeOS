@@ -7,13 +7,9 @@
 AREAS = ["Dry", "Cold", "Freezer", "House-Made", "Bar", "Chemical"]
 HOUSE_MADE = "House-Made"
 
-# Units, in the order the spec lists them (section 5, Units).
-WEIGHT_UNITS = ["kg", "g", "lb", "oz"]
-VOLUME_UNITS = ["L", "ml", "gal", "qt", "fl oz"]
-COUNT_UNITS = ["each", "case", "dozen"]
-UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
-# Units allowed on a recipe line. "can" is one pack unit, the same as "each".
-LINE_UNITS = UNITS + ["can"]
+# Units: ONE master list lives in units.py; every unit box in the program draws from it.
+from .units import (COUNT_UNITS, ITEM_UNITS as UNITS, MASTER_UNITS as LINE_UNITS,  # noqa: F401
+                    VOLUME_UNITS, WEIGHT_UNITS)
 
 # House-Made items are costed per liter or per kilogram.
 COST_BASES = ["L", "kg"]

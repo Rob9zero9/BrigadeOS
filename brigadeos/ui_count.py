@@ -8,7 +8,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import orders, pdf, rules, units
-from .ui_common import ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL
+from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, focus_list,
+                        step_tree)
 from .ui_recipes import open_file
 
 
@@ -33,16 +34,24 @@ class _PrintMixin:
             initialdir=downloads if os.path.isdir(downloads) else os.path.expanduser("~"),
             initialfile=self.file_stem + ".pdf")
         if path:
-            self.write_pdf(path)
+            try:
+                self.write_pdf(path)
+            except OSError as e:
+                messagebox.showerror("Save PDF", "Could not save the PDF there "
+                                     f"({e.strerror or 'the file cannot be written'}). "
+                                     "Pick another folder.", parent=self)
+                return
             self.status.config(text=f"Saved {path}", fg=STEEL)
 
     def print_view(self):
         path = os.path.join(tempfile.gettempdir(), self.file_stem + ".pdf")
-        self.write_pdf(path)
         try:
+            self.write_pdf(path)
             open_file(path)  # opens in the PDF viewer, where you press Print
         except OSError as e:
-            messagebox.showerror("Print", f"Saved {path} but could not open it: {e}", parent=self)
+            messagebox.showerror("Print", "Could not open the page to print "
+                                 f"({e.strerror or 'no PDF viewer found'}). Use Save PDF… "
+                                 "and open the file yourself.", parent=self)
 
 
 def _home(app):
@@ -101,6 +110,9 @@ class CountScreen(_PrintMixin, tk.Frame):
                              bg=BG, fg=STEEL, font=(f, 10))
         self.hint.pack(side="left", padx=8)
         self.entry.bind("<Return>", lambda e: self.save_next())
+        # Up and Down walk the list even while the cursor sits in the On hand box
+        self.entry.bind("<Up>", lambda e: step_tree(self.current_tree(), -1))
+        self.entry.bind("<Down>", lambda e: step_tree(self.current_tree(), 1))
         self.status = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(f, 10), anchor="w")
         self.status.pack(fill="x", pady=(6, 0))
         self.refresh()
@@ -227,6 +239,7 @@ class OrderScreen(_PrintMixin, tk.Frame):
         groups = orders.order_lines(self.app.db)
         if not groups:
             self.tree.insert("", "end", values=(self.empty_message(), "", ""))
+            focus_list(self.tree)
             return
         for vendor, lines in groups:
             self.tree.insert("", "end", tags=("vendor",), values=(vendor, "", ""))
@@ -234,6 +247,7 @@ class OrderScreen(_PrintMixin, tk.Frame):
                 self.tree.insert("", "end", values=(
                     "    " + ln["description"], f"{units.fmt(ln['par'])} {rules.unit_label(ln['par'], ln['unit'])}",
                     ln["qty_text"]))
+        focus_list(self.tree)
 
     def write_pdf(self, path):
         pdf.order_sheet_pdf(self.app.db, path)

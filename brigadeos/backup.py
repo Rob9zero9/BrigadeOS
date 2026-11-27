@@ -30,6 +30,13 @@ class BackupError(ValueError):
     pass
 
 
+def _why(e):
+    """A short plain reason for an OS or database error (no Python wording)."""
+    if isinstance(e, OSError):
+        return (e.strerror or "the folder cannot be used").lower()
+    return "the file is not a BrigadeOS data file or is damaged"
+
+
 def _base_dir(db):
     if db.path == ":memory:":
         raise BackupError("This data is not saved in a file, so it cannot be backed up.")
@@ -88,14 +95,14 @@ def back_up_now(db, folder=None, now=None, remember_folder=False):
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as e:
-        raise BackupError(f"Could not use that folder: {e}")
+        raise BackupError(f"Could not use that folder ({_why(e)}). Pick another folder.")
     dest = _unique(folder, BACKUP_PREFIX, now)
     # Record the time first so the copy carries it too.
     db.set_setting("last_backup", now.strftime(TIME_FORMAT))
     try:
         _copy(db, dest)
     except (OSError, sqlite3.Error) as e:
-        raise BackupError(f"Could not save the backup: {e}")
+        raise BackupError(f"Could not save the backup ({_why(e)}). Pick another folder.")
     if remember_folder:
         set_backup_folder(db, folder)
     return dest
@@ -203,7 +210,7 @@ def check_backup_file(db, path):
         finally:
             conn.close()
     except sqlite3.Error as e:
-        raise BackupError(f"That file could not be read as a backup: {e}")
+        raise BackupError(f"That file could not be read as a backup ({_why(e)}).")
     if version > dbmod.SCHEMA_VERSION:
         raise BackupError("That backup was made by a newer BrigadeOS. Update the app first.")
     return version
@@ -223,14 +230,14 @@ def restore(db, path, now=None):
         safety = _unique(folder, SAFETY_PREFIX, now)
         _copy(db, safety)
     except (OSError, sqlite3.Error) as e:
-        raise BackupError(f"Could not save a safety copy first, so nothing was changed: {e}")
+        raise BackupError(f"Could not save a safety copy first, so nothing was changed ({_why(e)}).")
     keep = {k: db.get_setting(k) for k in ("backup_folder", "last_backup", "last_snapshot_day")}
     src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         db.conn.commit()
         src.backup(db.conn)
     except sqlite3.Error as e:
-        raise BackupError(f"The restore failed ({e}). Your safety copy is at {safety}.")
+        raise BackupError(f"The restore failed ({_why(e)}). Your safety copy is at {safety}.")
     finally:
         src.close()
     db.conn.execute("PRAGMA foreign_keys = ON")

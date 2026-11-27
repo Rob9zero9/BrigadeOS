@@ -29,3 +29,119 @@ def confirm(parent, title, message, icon="warning"):
         return CONFIRM_ANSWER
     from tkinter import messagebox
     return messagebox.askyesno(title, message, icon=icon, default="no", parent=parent)
+
+
+# ---- shared widgets and keyboard help ----------------------------------------------------
+def money_text(v):
+    """A price for a typing box: 45 -> '45.00'. A price with more than 2 decimals (like a cost
+    of 0.0044 per gram) keeps them, so saving the box again never changes the number."""
+    if v is None or v == "":
+        return ""
+    v = float(v)
+    if abs(v * 100 - round(v * 100)) < 1e-6:
+        return f"{v:.2f}"
+    return f"{v:.4f}".rstrip("0")
+
+
+def unit_combo(parent, variable, values, width=8, **kw):
+    """A unit drop-down. Its list is as tall as the list itself, so the whole master unit list
+    shows without scrolling."""
+    from tkinter import ttk
+    values = list(values)
+    return ttk.Combobox(parent, textvariable=variable, values=values, width=width,
+                        state="readonly", height=max(len(values), 1), **kw)
+
+
+def focus_list(tree):
+    """Put the cursor in a list and select the first row, so Up and Down work straight away."""
+    kids = tree.get_children()
+    if kids and not tree.selection():
+        tree.selection_set(kids[0])
+        tree.focus(kids[0])
+    tree.focus_set()
+
+
+def step_tree(tree, delta):
+    """Move the selection one row up (-1) or down (+1) in a list."""
+    kids = tree.get_children()
+    if not kids:
+        return "break"
+    sel = tree.selection()
+    i = kids.index(sel[0]) + delta if sel and sel[0] in kids else (0 if delta > 0 else len(kids) - 1)
+    i = max(0, min(len(kids) - 1, i))
+    tree.selection_set(kids[i])
+    tree.focus(kids[i])
+    tree.see(kids[i])
+    return "break"
+
+
+def _combo_popdown(cb):
+    try:
+        pop = str(cb.tk.call("ttk::combobox::PopdownWindow", str(cb)))
+    except Exception:
+        return None, None
+    return pop, pop + ".f.l"
+
+
+def _combo_step(event, delta):
+    """Up / Down on a closed drop-down changes the value one step. On an open list they move
+    the highlight. Enter picks the highlighted one, Esc closes it."""
+    cb = event.widget
+    if str(cb.cget("state")) == "disabled":
+        return "break"
+    values = list(cb.cget("values") or ())
+    if not values:
+        return "break"
+    pop, lb = _combo_popdown(cb)
+    if pop and cb.tk.call("winfo", "ismapped", pop):
+        cur = cb.tk.call(lb, "curselection")
+        i = int(cur[0]) if cur else (values.index(cb.get()) if cb.get() in values else -1)
+        i = max(0, min(len(values) - 1, i + delta))
+        cb.tk.call(lb, "selection", "clear", 0, "end")
+        cb.tk.call(lb, "selection", "set", i)
+        cb.tk.call(lb, "activate", i)
+        cb.tk.call(lb, "see", i)
+        return "break"
+    cur = values.index(cb.get()) if cb.get() in values else (-1 if delta > 0 else len(values))
+    i = max(0, min(len(values) - 1, cur + delta))
+    if values[i] != cb.get() or cb.get() == "":
+        cb.set(values[i])
+        cb.event_generate("<<ComboboxSelected>>")
+    return "break"
+
+
+def _combo_enter(event):
+    cb = event.widget
+    pop, lb = _combo_popdown(cb)
+    if pop and cb.tk.call("winfo", "ismapped", pop):
+        cur = cb.tk.call(lb, "curselection")
+        values = list(cb.cget("values") or ())
+        if cur:
+            cb.set(values[int(cur[0])])
+        cb.tk.call("ttk::combobox::Unpost", str(cb))
+        cb.event_generate("<<ComboboxSelected>>")
+        return "break"
+    return None
+
+
+def _sync_focus(event):
+    """Keep a list's cursor on its selected row, so Up and Down start from where you are."""
+    tree = event.widget
+    try:
+        sel = tree.selection()
+        if sel and tree.focus() != sel[0]:
+            tree.focus(sel[0])
+    except Exception:
+        pass
+
+
+def install_keys(root):
+    """Arrow keys for the whole program. Up and Down move through every list and every
+    drop-down box (Alt+Down or F4 opens a drop-down's list)."""
+    root.bind_class("Treeview", "<<TreeviewSelect>>", _sync_focus, add="+")
+    root.bind_class("TCombobox", "<Up>", lambda e: _combo_step(e, -1))
+    root.bind_class("TCombobox", "<Down>", lambda e: _combo_step(e, 1))
+    root.bind_class("TCombobox", "<Return>", _combo_enter, add="+")
+    for seq in ("<Alt-Down>", "<F4>"):
+        root.bind_class("TCombobox", seq,
+                        lambda e: e.widget.tk.call("ttk::combobox::Post", str(e.widget)))

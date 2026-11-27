@@ -172,9 +172,9 @@ def _scaled_note(card):
             f"printed {datetime.date.today().isoformat()}  ·  the saved dish is unchanged")
 
 
-def _shown(amount, unit, system, pack_count=None):
+def _shown(amount, unit, system, pack_count=None, scaled=False):
     v, u = units.display(amount, unit, system, pack_count)
-    return f"{units.fmt(v)} {u}"
+    return f"{(units.fmt_amount if scaled else units.fmt)(v)} {u}"
 
 
 def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
@@ -206,9 +206,14 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         if ln["kind"] == "costed":
             c = costed[ln["id"]]
             pdf.text(MARGIN + 110, pdf.y, c["name"], 10.5)
-            pdf.text(MARGIN + 95, pdf.y, _shown(c["amount"], c["unit"], system, c["pack_count"]),
+            pdf.text(MARGIN + 95, pdf.y, _shown(c["amount"], c["unit"], system, c["pack_count"],
+                                                scaled=factor != 1),
                      10.5, bold=True, align="right")
         else:
+            if ln.get("amount") and ln.get("unit"):     # an uncosted line with an amount
+                pdf.text(MARGIN + 95, pdf.y, _shown(ln["amount"] * factor, ln["unit"], system,
+                                                    None, scaled=factor != 1),
+                         10.5, bold=True, align="right")
             pdf.text(MARGIN + 110, pdf.y, ln["text"], 10.5, color=STEEL)
         pdf.y -= 15
     pdf.y -= 12
@@ -285,7 +290,8 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         if c["unit_cost"] is not None:
             uc = c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"])
         pdf.text(MARGIN, pdf.y, c["name"], 10)
-        pdf.text(MARGIN + 300, pdf.y, units.fmt(v), 10, align="right")
+        pdf.text(MARGIN + 300, pdf.y, (units.fmt_amount if card["factor"] != 1 else units.fmt)(v),
+                 10, align="right")
         pdf.text(MARGIN + 310, pdf.y, u, 10)
         pdf.text(MARGIN + 425, pdf.y, _money(cur, uc, True) + (f"/{u}" if uc else ""), 10,
                  align="right")

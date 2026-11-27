@@ -9,7 +9,7 @@ from tkinter import messagebox, ttk
 from . import __version__, backup, costing, rules, units
 from .db import Database
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
-                        modal)
+                        focus_list, install_keys, modal, money_text, unit_combo)
 
 
 def pick_font(root):
@@ -20,6 +20,11 @@ def pick_font(root):
         if name in have:
             return name
     return "TkDefaultFont"
+
+
+def ui_common_headless():
+    from . import ui_common
+    return ui_common.HEADLESS_DIALOGS
 
 
 def fmt_num(v):
@@ -41,10 +46,30 @@ class App(tk.Tk):
         self.configure(bg=BG)
         self.family = pick_font(self)
         self.setup_styles()
+        install_keys(self)            # Up/Down in every drop-down (lists use their own)
         self.container = tk.Frame(self, bg=BG)
         self.container.pack(fill="both", expand=True)
         self.current = None
         self.after(50, self.start)
+
+    def report_callback_exception(self, exc, val, tb):
+        """Anything unexpected: say so in plain words (no Python wording), keep the details in
+        a log file next to the data, and carry on. The data is already saved."""
+        import os
+        import traceback
+        where = ""
+        try:
+            log = os.path.join(os.path.dirname(os.path.abspath(self.db.path)), "error-log.txt")
+            with open(log, "a", encoding="utf-8") as fh:
+                fh.write("".join(traceback.format_exception(exc, val, tb)) + "\n")
+            where = f"\n\nDetails for the developers were saved in:\n{log}"
+        except Exception:
+            pass
+        self.last_error = val
+        if ui_common_headless():
+            return
+        messagebox.showerror("BrigadeOS", "Sorry, BrigadeOS could not finish that. Your saved "
+                             "data is safe, and you can carry on." + where, parent=self)
 
     @staticmethod
     def fit_size(screen_w, screen_h):
@@ -156,12 +181,18 @@ class HomeScreen(tk.Frame):
                  font=(app.family, 11), fg=STEEL, bg=BG).pack()
         tk.Label(center, text=f"{__version__}", font=(app.family, 10), fg=STEEL,
                  bg=BG).pack(pady=(2, 26))
+        self.menu_buttons = []
         for label, built in rules.MENU:
             text = label if built else f"{label}   (not built yet)"
             btn = ttk.Button(center, text=text, style="Menu.TButton", width=34,
                              state="normal" if built else "disabled",
                              command=(lambda l=label: self.open(l)) if built else None)
             btn.pack(pady=4, fill="x")
+            self.menu_buttons.append(btn)
+            btn.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
+            btn.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
+            btn.bind("<Return>", lambda e: e.widget.invoke())
+        self.menu_buttons[0].focus_set()          # arrow keys and Enter work straight away
         msg = backup.reminder(app.db)
         if msg:
             note = tk.Label(center, text=msg, font=(app.family, 10), fg=LOW_FG, bg=BG,
@@ -244,6 +275,9 @@ class InventoryScreen(tk.Frame):
             tree.bind("<Double-1>", lambda e: self.edit())
             self.trees[area] = tree
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.update_empty_hint())
+        self.nb.bind("<Down>", lambda e: focus_list(self.trees[self.current_area()]))
+        for t in self.trees.values():
+            t.bind("<Return>", lambda e: e.widget.selection() and self.edit())
 
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
@@ -296,6 +330,7 @@ class InventoryScreen(tk.Frame):
                 par, case, cost, per_unit, yld, status))
             self.rows[item["id"]] = item
         self.update_empty_hint()
+        focus_list(self.trees[self.current_area()])
 
     def update_empty_hint(self):
         area = self.current_area()
@@ -341,8 +376,11 @@ class ItemDialog(tk.Toplevel):
         self.title("Edit item" if item else "Add item")
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
-        v = lambda k, d="": tk.StringVar(value=fmt_num(item[k]) if item and isinstance(item.get(k), float)
-                                         else (item.get(k) if item and item.get(k) is not None else d))
+        def v(k, d=""):
+            if item and k in ("price", "cost_per") and item.get(k) is not None:
+                return tk.StringVar(value=money_text(item[k]))      # 45 -> 45.00
+            return tk.StringVar(value=fmt_num(item[k]) if item and isinstance(item.get(k), float)
+                                else (item.get(k) if item and item.get(k) is not None else d))
         self.v = {
             "area": tk.StringVar(value=item["area"] if item else area),
             "description": v("description"), "vendor": v("vendor"),
@@ -378,7 +416,7 @@ class ItemDialog(tk.Toplevel):
         self.field("Purchase weight", self.pair("purchase_weight", "weight_unit",
                                                 rules.WEIGHT_UNITS, None,
                                                 "only if you buy it by weight"), "p")
-        self.field("Price", ttk.Entry(self.body, textvariable=self.v["price"], width=12), "p")
+        self.field("Price", self.money_box("price"), "p")
         self.field("Can net weight", self.pair("net_weight", "net_weight_unit",
                                                units.WEIGHT_PICK, None), "p")
         self.field("Can drained weight", self.pair("drained_weight", "drained_weight_unit",
@@ -394,8 +432,7 @@ class ItemDialog(tk.Toplevel):
         self.case_row = tk.Frame(self.body, bg=BG)
         ttk.Entry(self.case_row, textvariable=self.v["vendor_case_amount"],
                   width=12).pack(side="left")
-        self.case_cb = ttk.Combobox(self.case_row, textvariable=self.v["vendor_case_unit"],
-                                    values=[], width=8, state="readonly")
+        self.case_cb = unit_combo(self.case_row, self.v["vendor_case_unit"], [], width=8)
         self.case_cb.pack(side="left", padx=(8, 0))
         tk.Label(self.case_row, text="  (a case the vendor will not break; optional)", bg=BG,
                  fg=STEEL, font=(app.family, 10)).pack(side="left")
@@ -414,7 +451,8 @@ class ItemDialog(tk.Toplevel):
                                                  values=self.recipe_labels, width=30,
                                                  state="readonly"), "h")
         self.link_var.trace_add("write", lambda *a: self.toggle())
-        self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None)
+        self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None,
+                                  money=True)
         self.field("Cost per", self.cost_row, "h")
         self.field("Allergen", ttk.Checkbutton(self.body, text="This item contains an allergen",
                                                variable=self.allergen), "h")
@@ -434,8 +472,21 @@ class ItemDialog(tk.Toplevel):
         return ttk.Combobox(self.body, textvariable=self.v[key], values=values,
                             width=width, state="readonly")
 
-    def pair(self, num_key, combo_key, values, label, hint=None):
+    def money_label(self, parent):
+        return tk.Label(parent, text=self.app.db.currency() or "", bg=BG, fg=CHARCOAL,
+                        font=(self.app.family, 11, "bold"))
+
+    def money_box(self, key):
+        """A price box with the Settings currency symbol in front of it."""
         fr = tk.Frame(self.body, bg=BG)
+        self.money_label(fr).pack(side="left", padx=(0, 4))
+        ttk.Entry(fr, textvariable=self.v[key], width=12).pack(side="left")
+        return fr
+
+    def pair(self, num_key, combo_key, values, label, hint=None, money=False):
+        fr = tk.Frame(self.body, bg=BG)
+        if money:
+            self.money_label(fr).pack(side="left", padx=(0, 4))
         ttk.Entry(fr, textvariable=self.v[num_key], width=12).pack(side="left")
         self.combo_in(fr, combo_key, values)
         if hint:
@@ -463,8 +514,7 @@ class ItemDialog(tk.Toplevel):
         self.par_unit.config(text=f"{unit}  (the item's unit)" if unit else "")
 
     def combo_in(self, fr, key, values):
-        ttk.Combobox(fr, textvariable=self.v[key], values=values, width=8,
-                     state="readonly").pack(side="left", padx=(8, 0))
+        unit_combo(fr, self.v[key], values, width=8).pack(side="left", padx=(8, 0))
 
     def field(self, label, widget, group=None):
         lab = tk.Label(self.body, text=label, bg=BG, fg=CHARCOAL, font=(self.app.family, 11))
@@ -505,10 +555,8 @@ class ItemDialog(tk.Toplevel):
             dim = units.dimension(unit, 1)   # 'case' counts as a count when it has a pack
         except units.UnitError:
             dim = None
-        pools = {"weight": rules.WEIGHT_UNITS, "volume": rules.VOLUME_UNITS,
-                 "count": ["each", "dozen", "case"]}
-        values = pools.get(dim, [])
-        self.case_cb.configure(values=values)
+        values = units.family_units(unit, 1) if dim else []   # from the master list
+        self.case_cb.configure(values=values, height=max(len(values), 1))
         if self.v["vendor_case_unit"].get() not in values:
             self.v["vendor_case_unit"].set(values[0] if values and
                                            self.v["vendor_case_amount"].get().strip() else "")
