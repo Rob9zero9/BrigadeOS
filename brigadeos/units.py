@@ -1,0 +1,109 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""Unit conversion. Exact legal definitions (US customary)."""
+
+GRAMS = {"kg": 1000.0, "g": 1.0, "lb": 453.59237, "oz": 28.349523125}
+MILLILITERS = {"L": 1000.0, "ml": 1.0, "gal": 3785.411784, "qt": 946.352946,
+               "fl oz": 29.5735295625}
+COUNT = {"each": 1.0, "dozen": 12.0}
+
+TEMP_UNITS = ["°C", "°F"]
+TIME_UNITS = ["minutes", "hours"]
+DISPLAY_SYSTEMS = ["Metric", "U.S."]
+
+
+class UnitError(ValueError):
+    pass
+
+
+def dimension(unit, pack_count=None):
+    if unit in GRAMS:
+        return "weight"
+    if unit in MILLILITERS:
+        return "volume"
+    if unit in COUNT or (unit == "case" and pack_count):
+        return "count"
+    if unit == "case":
+        return "case"
+    raise UnitError(f"Unknown unit '{unit}'.")
+
+
+def to_base(amount, unit, pack_count=None):
+    """Weight -> grams, volume -> milliliters, count -> each, case (no pack count) -> case."""
+    dim = dimension(unit, pack_count)
+    if dim == "weight":
+        return dim, amount * GRAMS[unit]
+    if dim == "volume":
+        return dim, amount * MILLILITERS[unit]
+    if dim == "count":
+        return dim, amount * (pack_count if unit == "case" else COUNT[unit])
+    return dim, float(amount)
+
+
+def base_per_unit(unit, pack_count=None):
+    return to_base(1.0, unit, pack_count)[1]
+
+
+def convert(amount, from_unit, to_unit, pack_count=None):
+    d1, b = to_base(amount, from_unit, pack_count)
+    d2, per = to_base(1.0, to_unit, pack_count)
+    if d1 != d2:
+        raise UnitError(f"Cannot convert {from_unit} to {to_unit}.")
+    return b / per
+
+
+def display(amount, unit, system="Metric", pack_count=None):
+    """Display-only conversion. Never changes stored numbers."""
+    if amount is None:
+        return None, unit
+    dim = dimension(unit, pack_count)
+    if dim == "weight":
+        g = amount * GRAMS[unit]
+        if system == "Metric":
+            return (g / 1000.0, "kg") if g >= 1000 else (g, "g")
+        oz = g / GRAMS["oz"]
+        return (oz / 16.0, "lb") if oz >= 16 else (oz, "oz")
+    if dim == "volume":
+        ml = amount * MILLILITERS[unit]
+        if system == "Metric":
+            return (ml / 1000.0, "L") if ml >= 1000 else (ml, "ml")
+        floz = ml / MILLILITERS["fl oz"]
+        if floz >= 128:
+            return floz / 128.0, "gal"
+        if floz >= 32:
+            return floz / 32.0, "qt"
+        return floz, "fl oz"
+    return amount, unit
+
+
+def fmt(v):
+    """Plain number: up to 2 decimals (3 under 1), trailing zeros dropped."""
+    if v is None:
+        return ""
+    v = round(v, 3 if abs(v) < 1 else 2)
+    s = f"{v:,.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def c_to_f(c):
+    return c * 9.0 / 5.0 + 32.0
+
+
+def f_to_c(f):
+    return (f - 32.0) * 5.0 / 9.0
+
+
+def both_temps(value, unit):
+    """175 °C -> '175°C / 347°F' (the one you typed comes first)."""
+    if value is None:
+        return ""
+    if unit == "°F":
+        return f"{fmt(value)}°F / {round(f_to_c(value)):d}°C"
+    return f"{fmt(value)}°C / {round(c_to_f(value)):d}°F"
+
+
+def time_text(value, unit):
+    if value is None:
+        return ""
+    return f"{fmt(value)} {'min' if unit == 'minutes' else ('hr' if value == 1 else 'hrs')}"

@@ -1,0 +1,517 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""Local SQLite storage. Every change is committed right away (auto-save)."""
+import os
+import sqlite3
+import sys
+
+from . import rules
+
+SCHEMA_VERSION = 4
+
+SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    area TEXT NOT NULL CHECK (area IN ({",".join("'%s'" % a for a in rules.AREAS)})),
+    description TEXT NOT NULL,
+    vendor TEXT,
+    on_hand REAL NOT NULL DEFAULT 0 CHECK (on_hand >= 0),
+    unit TEXT NOT NULL CHECK (unit IN ({",".join("'%s'" % u for u in rules.UNITS)})),
+    pack_count REAL,
+    pack_size TEXT,
+    purchase_weight REAL,
+    weight_unit TEXT,
+    price REAL,
+    net_weight REAL,
+    drained_weight REAL,
+    par REAL,
+    yield_pct REAL,
+    cost_per REAL,
+    cost_basis TEXT,
+    allergen INTEGER NOT NULL DEFAULT 0,
+    vendor_case_amount REAL,
+    vendor_case_unit TEXT
+);
+"""
+
+# Step 2: dish records (one record, two views), their lines and method steps.
+SCHEMA_V2 = """
+CREATE TABLE IF NOT EXISTS recipes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    station TEXT,
+    notes TEXT,
+    portions REAL NOT NULL DEFAULT 1,
+    serving_size REAL,
+    serving_unit TEXT,
+    prepared_by TEXT,
+    q_factor_pct REAL NOT NULL DEFAULT 8,
+    cogs_pct REAL NOT NULL DEFAULT 32,
+    menu_price REAL,
+    yield_amount REAL,
+    yield_unit TEXT,
+    holding_temp REAL,
+    holding_temp_unit TEXT,
+    main_line_id INTEGER
+);
+CREATE TABLE IF NOT EXISTS recipe_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('costed', 'text')),
+    item_id INTEGER REFERENCES items(id) ON DELETE RESTRICT,
+    amount REAL,
+    unit TEXT,
+    text TEXT
+);
+CREATE TABLE IF NOT EXISTS method_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    temp REAL,
+    temp_unit TEXT,
+    time REAL,
+    time_unit TEXT
+);
+"""
+
+# Fields a purchased item stores / fields a House-Made item stores.
+PURCHASED_ONLY = ["vendor", "pack_count", "pack_size", "purchase_weight", "weight_unit",
+                  "price", "net_weight", "drained_weight", "par", "yield_pct",
+                  "vendor_case_amount", "vendor_case_unit"]
+HOUSE_ONLY = ["cost_per", "cost_basis", "allergen", "recipe_id"]
+NUMERIC = ["on_hand", "pack_count", "purchase_weight", "price", "net_weight",
+           "drained_weight", "par", "yield_pct", "cost_per", "vendor_case_amount"]
+ALL_FIELDS = (["area", "description", "on_hand", "unit"] + PURCHASED_ONLY + HOUSE_ONLY)
+
+
+def default_db_path():
+    """~/BrigadeOS/brigadeos.db on Linux, Mac and Windows. Override with BRIGADEOS_DB."""
+    env = os.environ.get("BRIGADEOS_DB")
+    if env:
+        return env
+    return os.path.join(os.path.expanduser("~"), "BrigadeOS", "brigadeos.db")
+
+
+def clean_item(data):
+    """Check and tidy one item before saving. Raises ValueError with a plain message."""
+    item = {k: data.get(k) for k in ALL_FIELDS}
+    item["description"] = (item["description"] or "").strip()
+    if not item["description"]:
+        raise ValueError("Please enter a description.")
+    if item["area"] not in rules.AREAS:
+        raise ValueError("Pick a storage area from the list.")
+    if item["unit"] not in rules.UNITS:
+        raise ValueError("Pick a unit from the list.")
+    for k in NUMERIC:
+        v = item[k]
+        if v in ("", None):
+            item[k] = None
+            continue
+        try:
+            item[k] = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"'{k.replace('_', ' ')}' must be a number.")
+        if item[k] < 0:
+            raise ValueError(f"'{k.replace('_', ' ')}' cannot be negative.")
+    if item["on_hand"] is None:
+        item["on_hand"] = 0.0
+    if item["yield_pct"] is not None and not (0 < item["yield_pct"] <= 100):
+        raise ValueError("Yield percent must be more than 0 and no more than 100.")
+    # "Vendor sells by": a case size = amount + unit, convertible to the item's own unit.
+    if item["vendor_case_amount"] is None:
+        item["vendor_case_unit"] = None
+    elif not rules.is_house_made(item["area"]):
+        from . import units
+        if item["vendor_case_amount"] <= 0:
+            raise ValueError("The vendor case size must be more than 0.")
+        if item["vendor_case_unit"] not in rules.UNITS:
+            raise ValueError("Pick a unit for the vendor case size.")
+        try:
+            units.convert(1.0, item["vendor_case_unit"], item["unit"], item["pack_count"])
+        except units.UnitError:
+            raise ValueError(f"The vendor case size ({item['vendor_case_unit']}) has to convert "
+                             f"to this item's unit ({item['unit']}). Pick a matching unit.")
+    for k in ("vendor", "pack_size"):
+        item[k] = (item[k] or "").strip() or None
+    if item["weight_unit"] not in rules.WEIGHT_UNITS:
+        item["weight_unit"] = None
+    if item["purchase_weight"] is None:
+        item["weight_unit"] = None
+    elif item["weight_unit"] is None:
+        raise ValueError("Pick a unit for the purchase weight.")
+    if rules.is_house_made(item["area"]):
+        # House-Made: no vendor/pack/price/par/yield. Never a par (spec section 5).
+        for k in PURCHASED_ONLY:
+            item[k] = None
+        if item["recipe_id"] in ("", None):
+            item["recipe_id"] = None
+        else:
+            item["recipe_id"] = int(item["recipe_id"])
+        if item["cost_per"] is not None and item["cost_basis"] not in rules.COST_BASES:
+            raise ValueError("Pick L or kg for the House-Made cost.")
+        if item["cost_per"] is None:
+            item["cost_basis"] = None
+        item["allergen"] = 1 if item["allergen"] else 0
+    else:
+        for k in HOUSE_ONLY:
+            item[k] = None
+        item["allergen"] = 0  # purchased items have no allergen tracking
+    return item
+
+
+class Database:
+    def __init__(self, path=None):
+        self.path = path or default_db_path()
+        if self.path != ":memory:":
+            os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        self.conn = sqlite3.connect(self.path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self.migrate()
+
+    def migrate(self):
+        """Create missing tables and bring an older file up to the current layout.
+        Safe to run again (also used right after a restore)."""
+        self.conn.executescript(SCHEMA)
+        self.conn.executescript(SCHEMA_V2)
+        cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(items)")]
+        if "recipe_id" not in cols:  # upgrade a step-1 file in place
+            self.conn.execute("ALTER TABLE items ADD COLUMN recipe_id INTEGER "
+                              "REFERENCES recipes(id) ON DELETE SET NULL")
+        if "vendor_case_amount" not in cols:  # upgrade a step-3 file in place
+            self.conn.execute("ALTER TABLE items ADD COLUMN vendor_case_amount REAL")
+            self.conn.execute("ALTER TABLE items ADD COLUMN vendor_case_unit TEXT")
+        rcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")]
+        if rcols and "menu_price" not in rcols:  # upgrade a step-2 file in place
+            self.conn.execute("ALTER TABLE recipes ADD COLUMN menu_price REAL")
+        self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        self.conn.commit()
+
+    def close(self):
+        self.conn.close()
+
+    def has_data(self):
+        """True once there is anything worth backing up."""
+        n = self.conn.execute("SELECT (SELECT COUNT(*) FROM items) + "
+                              "(SELECT COUNT(*) FROM recipes)").fetchone()[0]
+        return n > 0
+
+    # ---- settings -------------------------------------------------------
+    def get_setting(self, key, default=None):
+        row = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_setting(self, key, value):
+        self.conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        self.conn.commit()
+
+    def currency(self):
+        return self.get_setting("currency")
+
+    def set_currency_once(self, symbol):
+        """Currency is chosen once and then locked (spec section 11)."""
+        if symbol not in rules.CURRENCIES:
+            raise ValueError("Pick $, £ or € from the list.")
+        if self.currency() is not None:
+            raise ValueError("Currency is already set and is locked.")
+        self.set_setting("currency", symbol)
+
+    def restaurant_name(self):
+        return (self.get_setting("restaurant_name", "") or "").strip()
+
+    def set_restaurant_name(self, name):
+        self.set_setting("restaurant_name", (name or "").strip())
+
+    def page_size(self):
+        """A4 or Letter. Default A4. Saved so every PDF and printout uses it."""
+        v = self.get_setting("page_size", "A4")
+        return v if v in ("A4", "Letter") else "A4"
+
+    def set_page_size(self, name):
+        if name not in ("A4", "Letter"):
+            raise ValueError("Pick A4 or Letter.")
+        self.set_setting("page_size", name)
+
+    # ---- items ----------------------------------------------------------
+    def add_item(self, data):
+        item = clean_item(data)
+        cols = ",".join(ALL_FIELDS)
+        marks = ",".join("?" for _ in ALL_FIELDS)
+        cur = self.conn.execute(f"INSERT INTO items({cols}) VALUES({marks})",
+                                [item[k] for k in ALL_FIELDS])
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_item(self, item_id, data):
+        item = clean_item(data)
+        sets = ",".join(f"{k}=?" for k in ALL_FIELDS)
+        cur = self.conn.execute(f"UPDATE items SET {sets} WHERE id=?",
+                                [item[k] for k in ALL_FIELDS] + [item_id])
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError("That item no longer exists.")
+
+    def set_on_hand(self, item_id, value):
+        """Inventory Count: typing an on-hand amount updates the item. Blank is refused."""
+        if value is None or str(value).strip() == "":
+            raise ValueError("Type the amount on hand (0 if there is none).")
+        try:
+            v = float(str(value).replace(",", ""))
+        except ValueError:
+            raise ValueError("On hand must be a number.")
+        if v < 0 or v != v or v == float("inf"):
+            raise ValueError("On hand cannot be negative.")
+        cur = self.conn.execute("UPDATE items SET on_hand=? WHERE id=?", (v, item_id))
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError("That item no longer exists.")
+
+    def delete_item(self, item_id):
+        n = self.conn.execute("SELECT COUNT(DISTINCT recipe_id) FROM recipe_lines "
+                              "WHERE item_id=?", (item_id,)).fetchone()[0]
+        if n:
+            raise ValueError(f"This item is used in {n} dish(es). Take it off those "
+                             "dishes first, then delete it.")
+        self.conn.execute("DELETE FROM items WHERE id=?", (item_id,))
+        self.conn.commit()
+
+    def get_item(self, item_id):
+        row = self.conn.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_items(self, area=None):
+        """Alphabetical by description (spec section 5)."""
+        sql = "SELECT * FROM items"
+        args = []
+        if area:
+            sql += " WHERE area=?"
+            args.append(area)
+        sql += " ORDER BY description COLLATE NOCASE, id"
+        return [dict(r) for r in self.conn.execute(sql, args)]
+
+    def house_item_for_recipe(self, recipe_id):
+        row = self.conn.execute("SELECT * FROM items WHERE recipe_id=? ORDER BY id",
+                                (recipe_id,)).fetchone()
+        return dict(row) if row else None
+
+    # ---- recipes (one record, two views) ---------------------------------
+    RECIPE_FIELDS = ["name", "station", "notes", "portions", "serving_size", "serving_unit",
+                     "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
+                     "yield_unit", "holding_temp", "holding_temp_unit", "main_line_id"]
+
+    def add_recipe(self, name="New dish", **fields):
+        cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
+                                                                        or "New dish",))
+        self.conn.commit()
+        if fields:
+            self.update_recipe(cur.lastrowid, **fields)
+        return cur.lastrowid
+
+    def update_recipe(self, recipe_id, **fields):
+        clean = {}
+        for k, v in fields.items():
+            if k not in self.RECIPE_FIELDS:
+                raise KeyError(k)
+            if k in ("portions", "serving_size", "q_factor_pct", "cogs_pct", "menu_price",
+                     "yield_amount", "holding_temp"):
+                if v in ("", None):
+                    v = None
+                else:
+                    try:
+                        v = float(v)
+                    except (TypeError, ValueError):
+                        raise ValueError(f"'{k.replace('_', ' ')}' must be a number.")
+                if k == "portions" and (v is None or v <= 0):
+                    raise ValueError("Portions must be more than 0.")
+                if k == "q_factor_pct" and (v is None or v < 0):
+                    raise ValueError("Q-factor % cannot be blank or negative.")
+                if k == "cogs_pct" and (v is None or not 0 < v <= 100):
+                    raise ValueError("COGS % must be more than 0 and no more than 100.")
+                if k in ("serving_size", "yield_amount", "menu_price") and v is not None and v <= 0:
+                    raise ValueError(f"'{k.replace('_', ' ')}' must be more than 0.")
+            elif k == "name":
+                v = (v or "").strip()
+                if not v:
+                    raise ValueError("Please enter a dish name.")
+            elif k in ("station", "notes", "prepared_by"):
+                v = v if (v or "").strip() else None
+            elif k in ("serving_unit", "yield_unit"):
+                v = v or None
+                if v is not None and v not in rules.UNITS:
+                    raise ValueError("Pick a unit from the list.")
+            clean[k] = v
+        if not clean:
+            return
+        sets = ",".join(f"{k}=?" for k in clean)
+        self.conn.execute(f"UPDATE recipes SET {sets} WHERE id=?",
+                          list(clean.values()) + [recipe_id])
+        self.conn.commit()
+
+    def get_recipe(self, recipe_id):
+        row = self.conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_recipes(self):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM recipes ORDER BY name COLLATE NOCASE, id")]
+
+    def delete_recipe(self, recipe_id):
+        self.conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
+        self.conn.commit()
+
+    # lines: costed lines are shared by both views; text lines are Recipe view only.
+    def _next_pos(self, table, recipe_id):
+        return self.conn.execute(f"SELECT COALESCE(MAX(position), 0) + 1 FROM {table} "
+                                 "WHERE recipe_id=?", (recipe_id,)).fetchone()[0]
+
+    def _clean_costed(self, recipe_id, item_id, amount, unit):
+        from . import units
+        item = self.get_item(item_id)
+        if item is None:
+            raise ValueError("Pick an inventory item.")
+        if item.get("recipe_id") == recipe_id:
+            raise ValueError("A dish cannot use its own House-Made item.")
+        try:
+            amount = float(amount)
+        except (TypeError, ValueError):
+            raise ValueError("Amount must be a number.")
+        if amount <= 0:
+            raise ValueError("Amount must be more than 0.")
+        if unit not in rules.UNITS:
+            raise ValueError("Pick a unit from the list.")
+        units.dimension(unit, item.get("pack_count"))
+        return amount
+
+    def add_costed_line(self, recipe_id, item_id, amount, unit):
+        amount = self._clean_costed(recipe_id, item_id, amount, unit)
+        cur = self.conn.execute(
+            "INSERT INTO recipe_lines(recipe_id, position, kind, item_id, amount, unit) "
+            "VALUES(?,?,?,?,?,?)",
+            (recipe_id, self._next_pos("recipe_lines", recipe_id), "costed", item_id,
+             amount, unit))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def add_text_line(self, recipe_id, text):
+        text = (text or "").strip()
+        if not text:
+            raise ValueError("Type the line, for example 'salt and pepper to taste'.")
+        cur = self.conn.execute(
+            "INSERT INTO recipe_lines(recipe_id, position, kind, text) VALUES(?,?,?,?)",
+            (recipe_id, self._next_pos("recipe_lines", recipe_id), "text", text))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_line(self, line_id, item_id=None, amount=None, unit=None, text=None):
+        line = self.get_line(line_id)
+        if line["kind"] == "costed":
+            item_id = item_id if item_id is not None else line["item_id"]
+            amount = amount if amount is not None else line["amount"]
+            unit = unit or line["unit"]
+            amount = self._clean_costed(line["recipe_id"], item_id, amount, unit)
+            self.conn.execute("UPDATE recipe_lines SET item_id=?, amount=?, unit=? WHERE id=?",
+                              (item_id, amount, unit, line_id))
+        else:
+            text = (text or "").strip()
+            if not text:
+                raise ValueError("The line cannot be blank.")
+            self.conn.execute("UPDATE recipe_lines SET text=? WHERE id=?", (text, line_id))
+        self.conn.commit()
+
+    def get_line(self, line_id):
+        row = self.conn.execute("SELECT * FROM recipe_lines WHERE id=?", (line_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_line(self, line_id):
+        line = self.get_line(line_id)
+        if line:
+            self.conn.execute("UPDATE recipes SET main_line_id=NULL WHERE main_line_id=?",
+                              (line_id,))
+            self.conn.execute("DELETE FROM recipe_lines WHERE id=?", (line_id,))
+            self.conn.commit()
+
+    def list_lines(self, recipe_id, kind=None):
+        sql = "SELECT * FROM recipe_lines WHERE recipe_id=?"
+        args = [recipe_id]
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY position, id", args)]
+
+    def move(self, table, row_id, delta):
+        """Swap a line or step with its neighbour (delta -1 up, +1 down)."""
+        assert table in ("recipe_lines", "method_steps")
+        row = self.conn.execute(f"SELECT * FROM {table} WHERE id=?", (row_id,)).fetchone()
+        rows = [dict(r) for r in self.conn.execute(
+            f"SELECT id, position FROM {table} WHERE recipe_id=? ORDER BY position, id",
+            (row["recipe_id"],))]
+        ids = [r["id"] for r in rows]
+        i = ids.index(row_id)
+        j = i + delta
+        if not 0 <= j < len(ids):
+            return
+        ids[i], ids[j] = ids[j], ids[i]
+        for pos, rid in enumerate(ids, 1):
+            self.conn.execute(f"UPDATE {table} SET position=? WHERE id=?", (pos, rid))
+        self.conn.commit()
+
+    def set_main_line(self, recipe_id, line_id):
+        line = self.get_line(line_id) if line_id else None
+        if line_id and (not line or line["recipe_id"] != recipe_id or line["kind"] != "costed"):
+            raise ValueError("The main item must be a costed ingredient of this dish.")
+        self.conn.execute("UPDATE recipes SET main_line_id=? WHERE id=?", (line_id, recipe_id))
+        self.conn.commit()
+
+    # method steps
+    def _clean_step(self, text, temp, temp_unit, time, time_unit):
+        from . import units
+        text = (text or "").strip()
+        if not text:
+            raise ValueError("Type the step.")
+        out = []
+        for name, v, u, allowed in (("Temperature", temp, temp_unit, units.TEMP_UNITS),
+                                    ("Time", time, time_unit, units.TIME_UNITS)):
+            if v in ("", None):
+                out += [None, None]
+                continue
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{name} must be a number.")
+            if name == "Time" and v < 0:
+                raise ValueError("Time cannot be negative.")
+            if u not in allowed:
+                raise ValueError(f"Pick a unit for the {name.lower()}.")
+            out += [v, u]
+        return [text] + out
+
+    def add_step(self, recipe_id, text, temp=None, temp_unit=None, time=None, time_unit=None):
+        vals = self._clean_step(text, temp, temp_unit, time, time_unit)
+        cur = self.conn.execute(
+            "INSERT INTO method_steps(recipe_id, position, text, temp, temp_unit, time, "
+            "time_unit) VALUES(?,?,?,?,?,?,?)",
+            [recipe_id, self._next_pos("method_steps", recipe_id)] + vals)
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_step(self, step_id, text, temp=None, temp_unit=None, time=None, time_unit=None):
+        vals = self._clean_step(text, temp, temp_unit, time, time_unit)
+        self.conn.execute("UPDATE method_steps SET text=?, temp=?, temp_unit=?, time=?, "
+                          "time_unit=? WHERE id=?", vals + [step_id])
+        self.conn.commit()
+
+    def delete_step(self, step_id):
+        self.conn.execute("DELETE FROM method_steps WHERE id=?", (step_id,))
+        self.conn.commit()
+
+    def list_steps(self, recipe_id):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM method_steps WHERE recipe_id=? ORDER BY position, id", (recipe_id,))]

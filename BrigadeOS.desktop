@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=BrigadeOS
+Comment=Chef recipe, inventory and costing
+Exec=sh -c 'cd "$(dirname "$1")" && exec python3 run_brigadeos.pyw' _ %k
+Terminal=false
+Categories=Office;

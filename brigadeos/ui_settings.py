@@ -1,0 +1,232 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""Settings & Backup screen (spec section 11)."""
+import os
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from . import backup
+from .ui_common import BG, CHARCOAL, LOW_BG, LOW_FG, STEEL
+
+
+class SettingsScreen(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=BG, padx=24, pady=16)
+        self.app = app
+        self.db = app.db
+        f = app.family
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        from .ui import HomeScreen
+        ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
+        tk.Label(top, text="Settings & Backup", font=(f, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=16)
+
+        body = tk.Frame(self, bg=BG)
+        body.pack(fill="both", expand=True, pady=(14, 0))
+        body.columnconfigure(0, weight=1, uniform="col")
+        body.columnconfigure(1, weight=1, uniform="col")
+
+        # ---- Settings ----------------------------------------------------
+        left = self.card(body, "Settings", 0)
+        self.name_var = tk.StringVar(value=self.db.restaurant_name())
+        self.row_label(left, "Restaurant or kitchen name (optional)")
+        name = ttk.Entry(left, textvariable=self.name_var, width=38)
+        name.pack(anchor="w", pady=(2, 0))
+        tk.Label(left, text="Prints at the top of the Recipe, Cost Card, Count and Order pages. "
+                 "Leave blank for no name line.", bg="#FFFFFF", fg=STEEL, font=(f, 9),
+                 wraplength=420, justify="left").pack(anchor="w", pady=(2, 12))
+        name.bind("<FocusOut>", self.save_name)
+        name.bind("<Return>", self.save_name)
+
+        self.row_label(left, "Currency")
+        cur = self.db.currency() or "not set"
+        tk.Label(left, text=f"{cur}   (locked)", bg="#FFFFFF", fg=CHARCOAL,
+                 font=(f, 14, "bold")).pack(anchor="w", pady=(2, 0))
+        tk.Label(left, text="Chosen once at setup and locked. BrigadeOS does not mix or convert "
+                 "currencies. Type prices in this currency.", bg="#FFFFFF", fg=STEEL, font=(f, 9),
+                 wraplength=420, justify="left").pack(anchor="w", pady=(2, 12))
+
+        self.row_label(left, "Page size for printing and PDFs")
+        self.page_var = tk.StringVar(value=self.db.page_size())
+        cb = ttk.Combobox(left, textvariable=self.page_var, values=("A4", "Letter"), width=8,
+                          state="readonly")
+        cb.pack(anchor="w", pady=(2, 0))
+        cb.bind("<<ComboboxSelected>>", self.save_page)
+        tk.Label(left, text="Used whenever you print or save a PDF: recipes, cost cards, the "
+                 "count sheet and the order sheet. A4 is the default. Change it here only.",
+                 bg="#FFFFFF", fg=STEEL, font=(f, 9), wraplength=420, justify="left"
+                 ).pack(anchor="w", pady=(2, 12))
+        self.row_label(left, "Units on recipe and cost card pages")
+        tk.Label(left, text="Metric by default. Use the Show units box on a dish to view U.S. "
+                 "units. That only changes the display, never your numbers.", bg="#FFFFFF",
+                 fg=STEEL, font=(f, 9), wraplength=420, justify="left").pack(anchor="w", pady=(2, 0))
+        tk.Label(left, text="All changes save as you make them.", bg="#FFFFFF", fg=STEEL,
+                 font=(f, 9, "italic")).pack(anchor="w", pady=(14, 0))
+
+        # ---- Backup ------------------------------------------------------
+        right = self.card(body, "Backup", 1)
+        self.banner = tk.Label(right, text="", bg=LOW_BG, fg=LOW_FG, font=(f, 11),
+                               wraplength=420, justify="left", anchor="w", padx=10, pady=6)
+        self.last = tk.Label(right, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 12, "bold"),
+                             anchor="w")
+        self.last.pack(fill="x")
+        self.folder_lbl = tk.Label(right, text="", bg="#FFFFFF", fg=STEEL, font=(f, 10),
+                                   wraplength=420, justify="left", anchor="w")
+        self.folder_lbl.pack(fill="x", pady=(6, 8))
+        btns = tk.Frame(right, bg="#FFFFFF")
+        btns.pack(fill="x")
+        ttk.Button(btns, text="Back up now", command=self.back_up_now).pack(side="left")
+        ttk.Button(btns, text="Change folder…", command=self.change_folder).pack(side="left", padx=8)
+        ttk.Button(btns, text="Save to USB / folder…",
+                   command=self.back_up_elsewhere).pack(side="left")
+        tk.Label(right, text="A backup is a dated copy of your one data file. Nothing is sent "
+                 "anywhere: no cloud, no network.", bg="#FFFFFF", fg=STEEL, font=(f, 9),
+                 wraplength=420, justify="left").pack(anchor="w", pady=(8, 14))
+
+        self.row_label(right, "Restore")
+        rb = tk.Frame(right, bg="#FFFFFF")
+        rb.pack(fill="x", pady=(2, 0))
+        ttk.Button(rb, text="Restore from file…", command=self.restore_file).pack(side="left")
+        ttk.Button(rb, text="Restore point…",
+                   command=self.restore_snapshot).pack(side="left", padx=8)
+        tk.Label(right, text="Before anything is replaced you are asked to confirm, and a "
+                 "safety copy of your current data is saved first.", bg="#FFFFFF", fg=STEEL,
+                 font=(f, 9), wraplength=420, justify="left").pack(anchor="w", pady=(6, 0))
+        self.snap_lbl = tk.Label(right, text="", bg="#FFFFFF", fg=STEEL, font=(f, 9),
+                                 wraplength=420, justify="left", anchor="w")
+        self.snap_lbl.pack(fill="x", pady=(10, 0))
+
+        self.status = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), anchor="w",
+                               wraplength=1000, justify="left")
+        self.status.pack(fill="x", side="bottom")
+        self.refresh()
+
+    # ---- helpers --------------------------------------------------------
+    def card(self, parent, title, col):
+        f = self.app.family
+        box = tk.Frame(parent, bg="#FFFFFF", padx=18, pady=14, highlightthickness=1,
+                       highlightbackground="#D5D9DD")
+        box.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 10, 0))
+        tk.Label(box, text=title, bg="#FFFFFF", fg=CHARCOAL, font=(f, 15, "bold")).pack(
+            anchor="w", pady=(0, 10))
+        return box
+
+    def row_label(self, parent, text):
+        tk.Label(parent, text=text, bg="#FFFFFF", fg=CHARCOAL,
+                 font=(self.app.family, 11, "bold")).pack(anchor="w")
+
+    def say(self, text, bad=False):
+        self.status.config(text=text, fg=LOW_FG if bad else STEEL)
+
+    def refresh(self):
+        db = self.db
+        self.last.config(text="Last backup: " + backup.last_backup_text(db))
+        if db.path == ":memory:":
+            self.folder_lbl.config(text="This data is not saved in a file, so backup is off.")
+            self.snap_lbl.config(text="")
+        else:
+            self.folder_lbl.config(text="Back up now saves to: " + backup.backup_folder(db))
+            n = len(backup.list_snapshots(db))
+            self.snap_lbl.config(text=f"Automatic restore points: {n} saved (one a day, the "
+                                      f"newest {backup.KEEP_SNAPSHOTS} are kept) in "
+                                      f"{backup.snapshot_dir(db)}")
+        msg = backup.reminder(db)
+        if msg:
+            self.banner.config(text=msg)
+            self.banner.pack(fill="x", before=self.last, pady=(0, 10))
+        else:
+            self.banner.pack_forget()
+
+    # ---- settings -------------------------------------------------------
+    def save_name(self, _e=None):
+        if self.name_var.get().strip() != self.db.restaurant_name():
+            self.db.set_restaurant_name(self.name_var.get())
+            self.say("Restaurant name saved.")
+
+    def save_page(self, _e=None):
+        try:
+            self.db.set_page_size(self.page_var.get())
+            self.say(f"Page size saved: {self.page_var.get()}.")
+        except ValueError as e:
+            self.say(str(e), bad=True)
+
+    # ---- backup ---------------------------------------------------------
+    def back_up_now(self):
+        try:
+            path = backup.back_up_now(self.db)
+        except backup.BackupError as e:
+            self.say(str(e), bad=True)
+            messagebox.showerror("Backup", str(e), parent=self)
+            return
+        self.say(f"Backup saved: {path}")
+        self.refresh()
+
+    def change_folder(self):
+        start = backup.backup_folder(self.db)
+        folder = filedialog.askdirectory(parent=self, title="Pick the backup folder",
+                                         initialdir=start if os.path.isdir(start)
+                                         else os.path.dirname(start), mustexist=False)
+        if folder:
+            backup.set_backup_folder(self.db, folder)
+            self.say(f"Back up now will save to {folder}")
+            self.refresh()
+
+    def back_up_elsewhere(self):
+        folder = filedialog.askdirectory(parent=self, title="Pick a folder or USB stick")
+        if not folder:
+            return
+        try:
+            path = backup.back_up_now(self.db, folder)
+        except backup.BackupError as e:
+            self.say(str(e), bad=True)
+            messagebox.showerror("Backup", str(e), parent=self)
+            return
+        self.say(f"Backup saved: {path}")
+        self.refresh()
+
+    def restore_file(self):
+        folder = backup.backup_folder(self.db)
+        self.pick_and_restore(folder)
+
+    def restore_snapshot(self):
+        self.pick_and_restore(backup.snapshot_dir(self.db))
+
+    def pick_and_restore(self, start):
+        path = filedialog.askopenfilename(
+            parent=self, title="Pick a backup file", filetypes=[("BrigadeOS data", "*.db"),
+                                                                ("All files", "*.*")],
+            initialdir=start if os.path.isdir(start) else os.path.expanduser("~"))
+        if path:
+            self.restore_path(path)
+
+    def restore_path(self, path):
+        """Check the file, ask first, then restore. A safety copy is saved before anything
+        is replaced."""
+        try:
+            backup.check_backup_file(self.db, path)
+        except backup.BackupError as e:
+            self.say(str(e), bad=True)
+            messagebox.showerror("Restore", str(e), parent=self)
+            return
+        if not messagebox.askyesno(
+                "Restore from backup",
+                f"Replace ALL your current data with this backup?\n\n{os.path.basename(path)}\n\n"
+                "Anything you entered since that backup will be gone from the app. "
+                "A safety copy of your current data is saved first, so you can undo this.",
+                icon="warning", default="no", parent=self):
+            self.say("Restore cancelled. Nothing was changed.")
+            return
+        try:
+            safety = backup.restore(self.db, path)
+        except backup.BackupError as e:
+            self.say(str(e), bad=True)
+            messagebox.showerror("Restore", str(e), parent=self)
+            return
+        if self.db.currency() is None:
+            from .ui import SetupDialog
+            SetupDialog(self.app)
+        self.app.show(SettingsScreen)
+        self.app.current.say(f"Restored from {os.path.basename(path)}. "
+                             f"Your previous data was saved first as {safety}")

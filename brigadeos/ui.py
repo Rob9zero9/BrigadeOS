@@ -1,0 +1,489 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""Tkinter screens: home and inventory (step 1)."""
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import messagebox, ttk
+
+from . import __version__, backup, costing, rules
+from .db import Database
+from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
+                        modal)
+
+
+def pick_font(root):
+    """Inter or IBM Plex Sans if installed, else a plain sans-serif every OS has."""
+    have = set(tkfont.families(root))
+    for name in ("Inter", "IBM Plex Sans", "Segoe UI", "Helvetica Neue", "Arial",
+                 "DejaVu Sans", "Liberation Sans"):
+        if name in have:
+            return name
+    return "TkDefaultFont"
+
+
+def fmt_num(v):
+    if v is None:
+        return ""
+    return f"{v:.4f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v))
+
+
+class App(tk.Tk):
+    def __init__(self, db=None):
+        super().__init__()
+        self.db = db or Database()
+        self.title(f"BrigadeOS {__version__}")
+        self.geometry("1200x760")
+        self.minsize(900, 560)
+        self.configure(bg=BG)
+        self.family = pick_font(self)
+        self.setup_styles()
+        self.container = tk.Frame(self, bg=BG)
+        self.container.pack(fill="both", expand=True)
+        self.current = None
+        self.after(50, self.start)
+
+    # ------------------------------------------------------------------
+    def setup_styles(self):
+        f = self.family
+        st = ttk.Style(self)
+        st.theme_use("clam")
+        st.configure(".", font=(f, 11), background=BG, foreground=CHARCOAL)
+        st.configure("TLabel", background=BG)
+        st.configure("Menu.TButton", font=(f, 14), padding=(18, 12), anchor="w",
+                     background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
+                     relief="solid", bordercolor="#C9CDD2")
+        st.map("Menu.TButton",
+               background=[("disabled", "#ECEEF0"), ("active", "#E6E9EC")],
+               foreground=[("disabled", DISABLED_FG)])
+        st.configure("TButton", padding=(12, 6), background="#E6E9EC")
+        st.map("TButton", background=[("active", "#D8DCE0")])
+        st.configure("Small.TButton", padding=(5, 3), font=(f, 10))
+        st.map("Small.TButton", background=[("pressed", "#FFFFFF"), ("active", "#D8DCE0")])
+        st.configure("Treeview", font=(f, 11), rowheight=28, background="#FFFFFF",
+                     fieldbackground="#FFFFFF")
+        st.configure("Steps.Treeview", font=(f, 11), rowheight=56, background="#FFFFFF",
+                     fieldbackground="#FFFFFF")
+        st.configure("Treeview.Heading", font=(f, 10, "bold"), background="#E1E4E8",
+                     foreground=CHARCOAL, padding=6)
+        st.configure("TNotebook", background=BG)
+        st.configure("TNotebook.Tab", font=(f, 11), padding=(16, 7))
+        st.map("TNotebook.Tab", background=[("selected", "#FFFFFF")])
+
+    def show(self, frame_cls, *args):
+        if self.current is not None:
+            self.current.destroy()
+        self.current = frame_cls(self.container, self, *args)
+        self.current.pack(fill="both", expand=True)
+
+    def start(self):
+        if self.db.currency() is None:
+            SetupDialog(self)
+        backup.auto_snapshot(self.db)   # today's restore point (one a day, newest 10 kept)
+        self.show(HomeScreen)
+
+    def money(self, v):
+        return "" if v is None else f"{self.db.currency() or ''}{v:,.2f}"
+
+
+# ----------------------------------------------------------------------
+class Wordmark(tk.Frame):
+    """'BrigadeOS' as one name: dark charcoal 'Brigade', muted steel gray 'OS'."""
+    def __init__(self, parent, family, size=44):
+        super().__init__(parent, bg=BG)
+        font = (family, size, "bold")
+        tk.Label(self, text="Brigade", font=font, fg=CHARCOAL, bg=BG, bd=0,
+                 padx=0, pady=0).pack(side="left")
+        tk.Label(self, text="OS", font=font, fg=STEEL, bg=BG, bd=0,
+                 padx=0, pady=0).pack(side="left")
+
+
+class SetupDialog(tk.Toplevel):
+    """First run only. Currency is picked once and then locked (spec section 11)."""
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("Welcome to BrigadeOS")
+        self.configure(bg=BG, padx=24, pady=20)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", lambda: None)
+        f = app.family
+        ttk.Label(self, text="First-time setup", font=(f, 15, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        ttk.Label(self, text="Currency (pick once, it is locked after this):").grid(
+            row=1, column=0, columnspan=2, sticky="w")
+        self.cur = tk.StringVar(value=rules.CURRENCIES[0])
+        ttk.Combobox(self, textvariable=self.cur, values=rules.CURRENCIES, width=6,
+                     state="readonly").grid(row=2, column=0, sticky="w", pady=(2, 12))
+        ttk.Label(self, text="Restaurant or kitchen name (optional):").grid(
+            row=3, column=0, columnspan=2, sticky="w")
+        self.name = tk.StringVar()
+        ttk.Entry(self, textvariable=self.name, width=40).grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=(2, 16))
+        ttk.Button(self, text="Save and start", command=self.save).grid(
+            row=5, column=0, sticky="w")
+        self.transient(app)
+        self.wait_visibility()
+        self.grab_set()
+        app.wait_window(self)
+
+    def save(self):
+        self.app.db.set_currency_once(self.cur.get())
+        self.app.db.set_restaurant_name(self.name.get())
+        self.destroy()
+
+
+class HomeScreen(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=BG)
+        self.app = app
+        center = tk.Frame(self, bg=BG)
+        center.place(relx=0.5, rely=0.46, anchor="center")
+        Wordmark(center, app.family).pack(pady=(0, 4))
+        name = app.db.restaurant_name()
+        if name:
+            tk.Label(center, text=name, font=(app.family, 15), fg=CHARCOAL,
+                     bg=BG).pack(pady=(0, 2))
+        tk.Label(center, text="Recipes, costing and inventory for working kitchens",
+                 font=(app.family, 11), fg=STEEL, bg=BG).pack()
+        tk.Label(center, text=f"{__version__}", font=(app.family, 10), fg=STEEL,
+                 bg=BG).pack(pady=(2, 26))
+        for label, built in rules.MENU:
+            text = label if built else f"{label}   (not built yet)"
+            btn = ttk.Button(center, text=text, style="Menu.TButton", width=34,
+                             state="normal" if built else "disabled",
+                             command=(lambda l=label: self.open(l)) if built else None)
+            btn.pack(pady=4, fill="x")
+        msg = backup.reminder(app.db)
+        if msg:
+            note = tk.Label(center, text=msg, font=(app.family, 10), fg=LOW_FG, bg=BG,
+                            cursor="hand2", wraplength=420, justify="center")
+            note.pack(pady=(16, 0))
+            note.bind("<Button-1>", lambda e: app.show(self.settings_cls()))
+
+    @staticmethod
+    def settings_cls():
+        from .ui_settings import SettingsScreen
+        return SettingsScreen
+
+    def open(self, label):
+        from .ui_recipes import RecipeListScreen
+        if label == "Inventory":
+            self.app.show(InventoryScreen)
+        elif label == "Recipe Manager":
+            self.app.show(RecipeListScreen, "recipe")
+        elif label == "Cost Cards":
+            self.app.show(RecipeListScreen, "cost")
+        elif label == "Inventory Count":
+            from .ui_count import CountScreen
+            self.app.show(CountScreen)
+        elif label == "Order Sheet":
+            from .ui_count import OrderScreen
+            self.app.show(OrderScreen)
+        elif label == "Settings & Backup":
+            self.app.show(self.settings_cls())
+
+
+# ----------------------------------------------------------------------
+COLUMNS = [
+    ("description", "Description", 250, "w"),
+    ("vendor", "Vendor", 130, "w"),
+    ("on_hand", "On hand", 80, "e"),
+    ("unit", "Unit", 70, "w"),
+    ("par", "Par", 70, "e"),
+    ("case", "Vendor sells by", 110, "e"),
+    ("cost", "Price / cost", 130, "e"),
+    ("per_unit", "Price per unit", 120, "e"),
+    ("yield", "Yield %", 70, "e"),
+    ("status", "Status", 110, "w"),
+]
+
+
+class InventoryScreen(tk.Frame):
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=BG, padx=20, pady=14)
+        self.app = app
+        db = app.db
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
+        tk.Label(top, text="Inventory", font=(app.family, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=16)
+        tk.Label(top, text="Check the vendor label for allergens.", font=(app.family, 11),
+                 fg=ALLERGEN_FG, bg=BG).pack(side="right")
+
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, pady=(12, 8))
+        self.trees = {}
+        self.rows = {}
+        for area in rules.AREAS:
+            page = tk.Frame(self.nb, bg=BG)
+            self.nb.add(page, text=area)
+            tree = ttk.Treeview(page, columns=[c[0] for c in COLUMNS], show="headings",
+                                selectmode="browse")
+            for key, title, width, anchor in COLUMNS:
+                tree.heading(key, text=title)
+                tree.column(key, width=width, anchor=anchor, stretch=(key == "description"))
+            tree.tag_configure("low", background=LOW_BG, foreground=LOW_FG)
+            tree.tag_configure("allergen", foreground=ALLERGEN_FG)
+            sb = ttk.Scrollbar(page, orient="vertical", command=tree.yview)
+            tree.configure(yscrollcommand=sb.set)
+            tree.pack(side="left", fill="both", expand=True)
+            sb.pack(side="right", fill="y")
+            tree.bind("<Double-1>", lambda e: self.edit())
+            self.trees[area] = tree
+        self.nb.bind("<<NotebookTabChanged>>", lambda e: self.update_empty_hint())
+
+        bar = tk.Frame(self, bg=BG)
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Add item", command=self.add).pack(side="left")
+        ttk.Button(bar, text="Edit", command=self.edit).pack(side="left", padx=8)
+        ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
+        self.hint = tk.Label(bar, text="", font=(app.family, 10), fg=STEEL, bg=BG)
+        self.hint.pack(side="right")
+        self.refresh()
+
+    def current_area(self):
+        return rules.AREAS[self.nb.index(self.nb.select())]
+
+    def refresh(self):
+        db, app = self.app.db, self.app
+        for tree in self.trees.values():
+            tree.delete(*tree.get_children())
+        self.rows = {}
+        for item in db.list_items():
+            tree = self.trees[item["area"]]
+            tags = []
+            if rules.is_house_made(item["area"]):
+                c, b, linked = costing.effective_house_cost(db, item)
+                cost = "" if c is None else f"{app.money(c)}/{b}"
+                if linked:
+                    cost = (cost + " (recipe)") if cost else "set recipe yield"
+                per_unit, status = "", ""
+                if item["allergen"]:
+                    status = "Allergen"
+                    tags.append("allergen")
+                par = "—"
+                case = ""
+                vendor = ""
+                yld = ""
+            else:
+                cost = app.money(item["price"])
+                ppu = rules.price_per_unit(item)
+                per_unit = "" if ppu is None else f"{app.money(ppu)}/{item['weight_unit']}"
+                par = fmt_num(item["par"])
+                case = ("" if not item["vendor_case_amount"] else
+                        f"{fmt_num(item['vendor_case_amount'])} {item['vendor_case_unit']} case")
+                vendor = item["vendor"] or ""
+                yld = fmt_num(item["yield_pct"])
+                status = ""
+                if rules.is_low(item):
+                    status = "LOW"
+                    tags.append("low")
+            iid = tree.insert("", "end", iid=str(item["id"]), tags=tags, values=(
+                item["description"], vendor, fmt_num(item["on_hand"]), item["unit"],
+                par, case, cost, per_unit, yld, status))
+            self.rows[item["id"]] = item
+        self.update_empty_hint()
+
+    def update_empty_hint(self):
+        area = self.current_area()
+        n = len(self.trees[area].get_children())
+        self.hint.config(text="" if n else f"No items in {area} yet. Click Add item.")
+
+    def selected_id(self):
+        tree = self.trees[self.current_area()]
+        sel = tree.selection()
+        return int(sel[0]) if sel else None
+
+    def add(self):
+        ItemDialog(self.app, self.current_area(), None, self.refresh)
+
+    def edit(self):
+        item_id = self.selected_id()
+        if item_id is None:
+            messagebox.showinfo("Edit", "Click an item first.", parent=self)
+            return
+        ItemDialog(self.app, self.current_area(), self.app.db.get_item(item_id), self.refresh)
+
+    def delete(self):
+        item_id = self.selected_id()
+        if item_id is None:
+            messagebox.showinfo("Delete", "Click an item first.", parent=self)
+            return
+        item = self.app.db.get_item(item_id)
+        if messagebox.askyesno("Delete item", f"Delete '{item['description']}'?\nThis cannot be undone.",
+                               icon="warning", default="no", parent=self):
+            try:
+                self.app.db.delete_item(item_id)
+            except ValueError as e:
+                messagebox.showerror("Cannot delete", str(e), parent=self)
+                return
+            self.refresh()
+
+
+# ----------------------------------------------------------------------
+class ItemDialog(tk.Toplevel):
+    def __init__(self, app, area, item, on_saved):
+        super().__init__(app)
+        self.app, self.item, self.on_saved = app, item, on_saved
+        self.title("Edit item" if item else "Add item")
+        self.configure(bg=BG, padx=22, pady=18)
+        self.resizable(False, False)
+        v = lambda k, d="": tk.StringVar(value=fmt_num(item[k]) if item and isinstance(item.get(k), float)
+                                         else (item.get(k) if item and item.get(k) is not None else d))
+        self.v = {
+            "area": tk.StringVar(value=item["area"] if item else area),
+            "description": v("description"), "vendor": v("vendor"),
+            "on_hand": v("on_hand", "0"),
+            "unit": v("unit", "each" if not item else ""),
+            "pack_count": v("pack_count"), "pack_size": v("pack_size"),
+            "purchase_weight": v("purchase_weight"),
+            "weight_unit": v("weight_unit", "kg"),
+            "price": v("price"), "net_weight": v("net_weight"),
+            "drained_weight": v("drained_weight"), "par": v("par"),
+            "yield_pct": v("yield_pct"),
+            "vendor_case_amount": v("vendor_case_amount"),
+            "vendor_case_unit": v("vendor_case_unit"),
+            "cost_per": v("cost_per"), "cost_basis": v("cost_basis", "L"),
+        }
+        self.allergen = tk.BooleanVar(value=bool(item and item["allergen"]))
+
+        self.body = tk.Frame(self, bg=BG)
+        self.body.pack()
+        self.purchased_rows, self.house_rows = [], []
+        self.row = 0
+        self.field("Storage area", self.combo("area", rules.AREAS))
+        self.field("Description", ttk.Entry(self.body, textvariable=self.v["description"], width=38))
+        self.field("On hand", self.pair("on_hand", "unit", rules.UNITS, "Unit"))
+        # purchased-only
+        self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
+        self.field("Pack count", ttk.Entry(self.body, textvariable=self.v["pack_count"], width=10), "p")
+        self.field("Pack size", ttk.Entry(self.body, textvariable=self.v["pack_size"], width=24), "p")
+        self.field("Purchase weight", self.pair("purchase_weight", "weight_unit",
+                                                rules.WEIGHT_UNITS, None), "p")
+        self.field("Price", ttk.Entry(self.body, textvariable=self.v["price"], width=12), "p")
+        self.field("Can net weight", ttk.Entry(self.body, textvariable=self.v["net_weight"], width=12), "p")
+        self.field("Can drained weight", ttk.Entry(self.body, textvariable=self.v["drained_weight"], width=12), "p")
+        self.par_label = self.field("Par (in vendor's unit)",
+                                    ttk.Entry(self.body, textvariable=self.v["par"], width=12), "p")
+        self.case_row = tk.Frame(self.body, bg=BG)
+        ttk.Entry(self.case_row, textvariable=self.v["vendor_case_amount"],
+                  width=12).pack(side="left")
+        self.case_cb = ttk.Combobox(self.case_row, textvariable=self.v["vendor_case_unit"],
+                                    values=[], width=8, state="readonly")
+        self.case_cb.pack(side="left", padx=(8, 0))
+        tk.Label(self.case_row, text="  (a case the vendor will not break; optional)", bg=BG,
+                 fg=STEEL, font=(app.family, 10)).pack(side="left")
+        self.field("Vendor sells by", self.case_row, "p")
+        self.v["unit"].trace_add("write", lambda *a: self.update_case_units())
+        self.update_case_units()
+        self.field("Yield %", ttk.Entry(self.body, textvariable=self.v["yield_pct"], width=12), "p")
+        # house-made-only
+        self.recipes = app.db.list_recipes()
+        self.recipe_labels = ["(none, type the cost)"] + [r["name"] for r in self.recipes]
+        cur = 0
+        if item and item.get("recipe_id"):
+            cur = 1 + [r["id"] for r in self.recipes].index(item["recipe_id"])
+        self.link_var = tk.StringVar(value=self.recipe_labels[cur])
+        self.field("Linked recipe", ttk.Combobox(self.body, textvariable=self.link_var,
+                                                 values=self.recipe_labels, width=30,
+                                                 state="readonly"), "h")
+        self.link_var.trace_add("write", lambda *a: self.toggle())
+        self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None)
+        self.field("Cost per", self.cost_row, "h")
+        self.field("Allergen", ttk.Checkbutton(self.body, text="This item contains an allergen",
+                                               variable=self.allergen), "h")
+        self.note = tk.Label(self.body, bg=BG, fg=STEEL, font=(app.family, 10), justify="left")
+        self.note.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.row += 1
+
+        btns = tk.Frame(self, bg=BG)
+        btns.pack(fill="x", pady=(14, 0))
+        ttk.Button(btns, text="Save", command=self.save).pack(side="left")
+        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="left", padx=8)
+        self.v["area"].trace_add("write", lambda *a: self.toggle())
+        self.toggle()
+        modal(self, app)
+
+    def combo(self, key, values, width=14):
+        return ttk.Combobox(self.body, textvariable=self.v[key], values=values,
+                            width=width, state="readonly")
+
+    def pair(self, num_key, combo_key, values, label):
+        fr = tk.Frame(self.body, bg=BG)
+        ttk.Entry(fr, textvariable=self.v[num_key], width=12).pack(side="left")
+        self.combo_in(fr, combo_key, values)
+        return fr
+
+    def combo_in(self, fr, key, values):
+        ttk.Combobox(fr, textvariable=self.v[key], values=values, width=8,
+                     state="readonly").pack(side="left", padx=(8, 0))
+
+    def field(self, label, widget, group=None):
+        lab = tk.Label(self.body, text=label, bg=BG, fg=CHARCOAL, font=(self.app.family, 11))
+        lab.grid(row=self.row, column=0, sticky="w", pady=3, padx=(0, 14))
+        widget.grid(row=self.row, column=1, sticky="w", pady=3)
+        if group == "p":
+            self.purchased_rows.append((lab, widget))
+        elif group == "h":
+            self.house_rows.append((lab, widget))
+        self.row += 1
+        return lab
+
+    def toggle(self):
+        house = rules.is_house_made(self.v["area"].get())
+        for lab, w in self.purchased_rows:
+            (lab.grid_remove if house else lab.grid)()
+            (w.grid_remove if house else w.grid)()
+        for lab, w in self.house_rows:
+            (lab.grid if house else lab.grid_remove)()
+            (w.grid if house else w.grid_remove)()
+        linked = house and self.linked_recipe_id() is not None
+        for w in self.cost_row.winfo_children():
+            w.configure(state=("disabled" if linked else
+                               ("readonly" if isinstance(w, ttk.Combobox) else "normal")))
+        self.note.config(text=(
+            ("House-Made items have no par. The cost per L or kg comes from the\n"
+             "linked recipe: its food total ÷ its batch yield." if linked else
+             "House-Made items have no par. Link a recipe to work out the cost,\n"
+             "or type the cost per L or kg.") if house else
+            "Par is optional. Leave it blank for no par. An item is flagged LOW\n"
+            "only when a par is set and on hand is below it."))
+
+    def update_case_units(self):
+        """Case-size units that convert to the item's unit (weight with weight, etc.)."""
+        from . import units
+        unit = self.v["unit"].get()
+        try:
+            dim = units.dimension(unit, 1)   # 'case' counts as a count when it has a pack
+        except units.UnitError:
+            dim = None
+        pools = {"weight": rules.WEIGHT_UNITS, "volume": rules.VOLUME_UNITS,
+                 "count": ["each", "dozen", "case"]}
+        values = pools.get(dim, [])
+        self.case_cb.configure(values=values)
+        if self.v["vendor_case_unit"].get() not in values:
+            self.v["vendor_case_unit"].set(values[0] if values and
+                                           self.v["vendor_case_amount"].get().strip() else "")
+
+    def linked_recipe_id(self):
+        lab = self.link_var.get()
+        if lab in self.recipe_labels[1:]:
+            return self.recipes[self.recipe_labels.index(lab) - 1]["id"]
+        return None
+
+    def save(self):
+        data = {k: var.get() for k, var in self.v.items()}
+        data["allergen"] = self.allergen.get()
+        data["recipe_id"] = self.linked_recipe_id()
+        try:
+            if self.item:
+                self.app.db.update_item(self.item["id"], data)
+            else:
+                self.app.db.add_item(data)
+        except ValueError as e:
+            messagebox.showerror("Cannot save", str(e), parent=self)
+            return
+        self.destroy()
+        self.on_saved()

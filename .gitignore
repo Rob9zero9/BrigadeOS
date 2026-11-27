@@ -1,0 +1,12 @@
+# Kitchen data never belongs in the source folder
+*.db
+
+# Python leftovers
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Backups and automatic restore points (if a data file is kept nearby)
+backups/
+snapshots/

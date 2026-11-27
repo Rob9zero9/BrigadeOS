@@ -1,0 +1,422 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""A tiny PDF writer (no extra packages) and the two print layouts."""
+import datetime
+
+from . import units
+
+# PDF points: 1 inch = 72 pt.
+PAGE_SIZES = {
+    "A4": (595.28, 841.89),       # 210 x 297 mm
+    "Letter": (612.0, 792.0),     # 8.5 x 11 in
+}
+MARGIN = 50
+CHARCOAL = (0.17, 0.18, 0.2)
+STEEL = (0.48, 0.53, 0.58)
+RULE = (0.78, 0.8, 0.82)
+FLAG = (0.54, 0.11, 0.07)
+
+# Approximate Helvetica widths (per 1000 em) for wrapping and right-aligning.
+_NARROW = set("ijlI.,:;'!|() ")
+_WIDE = set("mwMW@%")
+
+
+def text_width(s, size, bold=False):
+    w = 0
+    for ch in s:
+        if ch in _NARROW:
+            w += 278
+        elif ch in _WIDE:
+            w += 833
+        elif ch.isupper():
+            w += 667
+        elif ch.isdigit() or ch in "$£€":
+            w += 556
+        else:
+            w += 530
+    return w * size / 1000.0 * (1.06 if bold else 1.0)
+
+
+def wrap(s, size, width, bold=False):
+    out = []
+    for para in (s or "").split("\n"):
+        line = ""
+        for word in para.split(" "):
+            trial = (line + " " + word) if line else word
+            if text_width(trial, size, bold) <= width or not line:
+                line = trial
+            else:
+                out.append(line)
+                line = word
+        out.append(line)
+    return out
+
+
+def _esc(s):
+    b = s.encode("cp1252", "replace")
+    return b.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+
+
+def page_size(name="A4"):
+    return PAGE_SIZES.get(name, PAGE_SIZES["A4"])
+
+
+class PDF:
+    def __init__(self, size="A4"):
+        self.size = page_size(size)
+        self.pages = []
+        self.new_page()
+
+    def new_page(self):
+        self.ops = []
+        self.pages.append(self.ops)
+        self.y = self.size[1] - MARGIN
+
+    def text(self, x, y, s, size=10, bold=False, color=CHARCOAL, align="left"):
+        if align == "right":
+            x -= text_width(s, size, bold)
+        elif align == "center":
+            x -= text_width(s, size, bold) / 2
+        font = "/F2" if bold else "/F1"
+        self.ops.append(b"%.3f %.3f %.3f rg BT %s %.1f Tf %.2f %.2f Td (" %
+                        (*color, font.encode(), size, x, y) + _esc(s) + b") Tj ET")
+
+    def line(self, x1, y1, x2, y2, color=RULE, width=0.7):
+        self.ops.append(b"%.3f %.3f %.3f RG %.2f w %.2f %.2f m %.2f %.2f l S" %
+                        (*color, width, x1, y1, x2, y2))
+
+    def rect(self, x, y, w, h, color):
+        self.ops.append(b"%.3f %.3f %.3f rg %.2f %.2f %.2f %.2f re f" % (*color, x, y, w, h))
+
+    def need(self, height):
+        if self.y - height < MARGIN:
+            self.new_page()
+
+    def save(self, path):
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>", None,
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
+        kids = []
+        for ops in self.pages:
+            stream = b"\n".join(ops)
+            objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+            content_no = len(objs)
+            objs.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
+                        b"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>"
+                        % (self.size[0], self.size[1], content_no))
+            kids.append(len(objs))
+        objs[1] = (b"<< /Type /Pages /Kids [" + b" ".join(b"%d 0 R" % k for k in kids) +
+                   b"] /Count %d >>" % len(kids))
+        out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+        offsets = []
+        for i, o in enumerate(objs, 1):
+            offsets.append(len(out))
+            out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+        xref = len(out)
+        out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+        for off in offsets:
+            out += b"%010d 00000 n \n" % off
+        out += (b"trailer\n<< /Size %d /Root 1 0 R /Producer (BrigadeOS) >>\nstartxref\n%d\n%%%%EOF\n"
+                % (len(objs) + 1, xref))
+        with open(path, "wb") as f:
+            f.write(bytes(out))
+
+
+# ----------------------------------------------------------------------
+def _money(cur, v, small=False):
+    if v is None:
+        return "—"
+    if small and abs(v) < 1:
+        return f"{cur}{v:,.4f}"
+    return f"{cur}{v:,.2f}"
+
+
+def _header(pdf, db, title, subtitle):
+    W = pdf.size[0]
+    name = db.restaurant_name()
+    if name:
+        pdf.text(MARGIN, pdf.y, name, 11, color=STEEL)
+        pdf.y -= 22
+    pdf.text(MARGIN, pdf.y, title, 20, bold=True)
+    pdf.y -= 16
+    pdf.text(MARGIN, pdf.y, subtitle, 9, color=STEEL)
+    pdf.y -= 8
+    pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y, color=CHARCOAL, width=1.2)
+    pdf.y -= 20
+
+
+def _flag(pdf, allergens):
+    if not allergens:
+        return
+    W = pdf.size[0]
+    msg = ("ALLERGEN FLAG: contains a flagged House-Made item (" + ", ".join(allergens) +
+           "). See the notes for details.")
+    lines = wrap(msg, 10, W - 2 * MARGIN - 16, True)
+    h = 14 * len(lines) + 10
+    pdf.need(h + 10)
+    pdf.rect(MARGIN, pdf.y - h + 12, W - 2 * MARGIN, h, (0.97, 0.86, 0.84))
+    for ln in lines:
+        pdf.text(MARGIN + 8, pdf.y, ln, 10, bold=True, color=FLAG)
+        pdf.y -= 14
+    pdf.y -= 14
+
+
+def _scaled_note(card):
+    if card["factor"] == 1:
+        return ""
+    batch = ""
+    if card["yield_amount"]:
+        batch = f"  ·  batch {units.fmt(card['yield_amount'])} {card['yield_unit']}"
+    return (f"Scaled copy  ·  factor {units.fmt(card['factor'])}{batch}  ·  "
+            f"printed {datetime.date.today().isoformat()}  ·  the saved dish is unchanged")
+
+
+def _shown(amount, unit, system, pack_count=None):
+    v, u = units.display(amount, unit, system, pack_count)
+    return f"{units.fmt(v)} {u}"
+
+
+def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
+    from .costing import cost_card
+    card = cost_card(db, recipe_id, factor)
+    r = card["recipe"]
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    sub = ["Recipe"]
+    if r.get("station"):
+        sub.append(f"Station: {r['station']}")
+    if card["yield_amount"]:
+        sub.append(f"Yield: {_shown(card['yield_amount'], card['yield_unit'], system)}")
+    sub.append(f"Portions: {units.fmt(card['portions'])}")
+    if r.get("serving_size"):
+        sub.append(f"Serving: {_shown(r['serving_size'], r['serving_unit'], system)}")
+    _header(pdf, db, r["name"], "   ·   ".join(sub))
+    note = _scaled_note(card)
+    if note:
+        pdf.text(MARGIN, pdf.y, note, 9, bold=True, color=STEEL)
+        pdf.y -= 26
+    _flag(pdf, card["allergens"])
+
+    pdf.text(MARGIN, pdf.y, "INGREDIENTS", 10, bold=True, color=STEEL)
+    pdf.y -= 16
+    costed = {c["line"]["id"]: c for c in card["lines"]}
+    for ln in db.list_lines(recipe_id):
+        pdf.need(16)
+        if ln["kind"] == "costed":
+            c = costed[ln["id"]]
+            pdf.text(MARGIN + 110, pdf.y, c["name"], 10.5)
+            pdf.text(MARGIN + 95, pdf.y, _shown(c["amount"], c["unit"], system, c["pack_count"]),
+                     10.5, bold=True, align="right")
+        else:
+            pdf.text(MARGIN + 110, pdf.y, ln["text"], 10.5, color=STEEL)
+        pdf.y -= 15
+    pdf.y -= 12
+
+    steps = db.list_steps(recipe_id)
+    if steps:
+        pdf.need(40)
+        pdf.text(MARGIN, pdf.y, "METHOD", 10, bold=True, color=STEEL)
+        pdf.y -= 16
+        for i, st in enumerate(steps, 1):
+            extra = "   ".join(x for x in (units.both_temps(st["temp"], st["temp_unit"]),
+                                           units.time_text(st["time"], st["time_unit"])) if x)
+            lines = wrap(st["text"], 10.5, W - 2 * MARGIN - 30)
+            pdf.need(15 * len(lines) + (14 if extra else 0) + 6)
+            pdf.text(MARGIN, pdf.y, f"{i}.", 10.5, bold=True)
+            for t in lines:
+                pdf.text(MARGIN + 24, pdf.y, t, 10.5)
+                pdf.y -= 15
+            if extra:
+                pdf.text(MARGIN + 24, pdf.y, extra, 9.5, bold=True, color=STEEL)
+                pdf.y -= 14
+            pdf.y -= 5
+        pdf.y -= 8
+
+    if r.get("holding_temp") is not None:
+        pdf.need(30)
+        pdf.text(MARGIN, pdf.y, "HOLDING", 10, bold=True, color=STEEL)
+        pdf.text(MARGIN + 80, pdf.y, "Hold at " + units.both_temps(r["holding_temp"],
+                                                                     r["holding_temp_unit"]), 10.5)
+        pdf.y -= 22
+
+    if r.get("notes"):
+        pdf.need(40)
+        pdf.text(MARGIN, pdf.y, "NOTES", 10, bold=True, color=STEEL)
+        pdf.y -= 16
+        for t in wrap(r["notes"], 10.5, W - 2 * MARGIN):
+            pdf.need(15)
+            pdf.text(MARGIN, pdf.y, t, 10.5)
+            pdf.y -= 15
+    pdf.save(path)
+
+
+def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
+    from .costing import cost_card
+    card = cost_card(db, recipe_id, factor)
+    r = card["recipe"]
+    cur = db.currency() or ""
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    sub = ["Cost Card", f"Portions: {units.fmt(card['portions'])}"]
+    if r.get("serving_size"):
+        sub.append(f"Serving size: {_shown(r['serving_size'], r['serving_unit'], system)}")
+    if r.get("prepared_by"):
+        sub.append(f"Prepared by: {r['prepared_by']}")
+    _header(pdf, db, r["name"], "   ·   ".join(sub))
+    note = _scaled_note(card)
+    if note:
+        pdf.text(MARGIN, pdf.y, note, 9, bold=True, color=STEEL)
+        pdf.y -= 26
+    _flag(pdf, card["allergens"])
+
+    cols = [("Ingredient", MARGIN, "left"), ("Unit qty", MARGIN + 300, "right"),
+            ("Unit size", MARGIN + 310, "left"), ("Unit cost", MARGIN + 425, "right"),
+            ("Total cost", W - MARGIN, "right")]
+    for title, x, al in cols:
+        pdf.text(x, pdf.y, title, 9, bold=True, color=STEEL, align=al)
+    pdf.y -= 6
+    pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y)
+    pdf.y -= 15
+    for c in card["lines"]:
+        pdf.need(16)
+        v, u = units.display(c["amount"], c["unit"], system, c["pack_count"])
+        uc = None
+        if c["unit_cost"] is not None:
+            uc = c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"])
+        pdf.text(MARGIN, pdf.y, c["name"], 10)
+        pdf.text(MARGIN + 300, pdf.y, units.fmt(v), 10, align="right")
+        pdf.text(MARGIN + 310, pdf.y, u, 10)
+        pdf.text(MARGIN + 425, pdf.y, _money(cur, uc, True) + (f"/{u}" if uc else ""), 10,
+                 align="right")
+        pdf.text(W - MARGIN, pdf.y, _money(cur, c["total"]), 10, align="right")
+        pdf.y -= 15
+    pdf.line(MARGIN, pdf.y + 5, W - MARGIN, pdf.y + 5)
+    pdf.y -= 12
+
+    rows = [("Food total", _money(cur, card["food_total"]), True),
+            (f"Q-factor {units.fmt(card['q_pct'])}%", _money(cur, card["q_money"]), False),
+            ("Total after Q-factor", _money(cur, card["total_after_q"]), True),
+            (f"Portion cost (÷ {units.fmt(card['portions'])} "
+             f"portion{'' if card['portions'] == 1 else 's'})",
+             _money(cur, card["portion_cost"]), True),
+            (f"COGS {units.fmt(card['cogs_pct'])}%", "", False),
+            (f"Suggested selling price (at {units.fmt(card['cogs_pct'])}% COGS)",
+             _money(cur, card["selling_price"]), True),
+            ("Gross Profit (at suggested price)", _money(cur, card["gross_profit"]), True)]
+    if card["menu_price"] is not None:
+        rows += [
+            (f"Menu price", _money(cur, card["menu_price"]), True),
+            (f"Food cost at menu price", f"{units.fmt(card['actual_food_cost_pct'])}%", True),
+            ("Gross Profit (at menu price)", _money(cur, card["actual_gross_profit"]), True),
+        ]
+    pdf.need(18 * len(rows))
+    for label, val, bold in rows:
+        pdf.text(W - MARGIN - 230, pdf.y, label, 10.5, bold=bold)
+        pdf.text(W - MARGIN, pdf.y, val, 10.5, bold=bold, align="right")
+        pdf.y -= 17
+    if card["errors"]:
+        pdf.y -= 8
+        for e in card["errors"]:
+            pdf.text(MARGIN, pdf.y, "Not costed: " + e, 9, color=FLAG)
+            pdf.y -= 12
+    pdf.y -= 10
+    pdf.text(MARGIN, pdf.y, "Seasonings and uncosted recipe lines are covered by the Q-factor.",
+             8.5, color=STEEL)
+    pdf.save(path)
+
+
+# ----------------------------------------------------------------------
+def _today():
+    return datetime.date.today().isoformat()
+
+
+def order_sheet_pdf(db, path, size=None):
+    """Order Sheet (spec section 10): item, par, quantity to order, grouped by vendor.
+    Quantities are whole pack units. The app only makes the file; it never emails it."""
+    from .orders import order_lines
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    groups = order_lines(db)
+    _header(pdf, db, "Order Sheet", f"{_today()}   ·   quantity = par - on hand, rounded up "
+                                    "to whole units or whole cases")
+    if not groups:
+        pdf.text(MARGIN, pdf.y, "Nothing to order. Every item with a par is at or above its par.",
+                 11)
+    qx = W - MARGIN
+    parx = W - MARGIN - 175
+    for vendor, lines in groups:
+        pdf.need(30 + 18 * min(len(lines), 3))
+        pdf.text(MARGIN, pdf.y, vendor.upper(), 10.5, bold=True, color=STEEL)
+        pdf.text(parx, pdf.y, "Par", 9, bold=True, color=STEEL, align="right")
+        pdf.text(qx, pdf.y, "Order", 9, bold=True, color=STEEL, align="right")
+        pdf.y -= 6
+        pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y)
+        pdf.y -= 16
+        for ln in lines:
+            pdf.need(18)
+            pdf.text(MARGIN, pdf.y, ln["description"], 10.5)
+            pdf.text(parx, pdf.y, f"{units.fmt(ln['par'])} {ln['unit']}", 10.5, align="right")
+            pdf.text(qx, pdf.y, ln["qty_text"], 10.5, bold=True, align="right")
+            pdf.y -= 17
+        pdf.y -= 14
+    pdf.save(path)
+
+
+def count_sheet_pdf(db, path, size=None):
+    """Count sheet by storage area (spec section 9): walk the shelves and write what is
+    there. Items below a set par are shaded and marked LOW."""
+    from .orders import count_sheet
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    first = True
+    any_rows = False
+    for area, rows in count_sheet(db):
+        if not rows:
+            continue
+        any_rows = True
+        if not first:
+            pdf.new_page()
+        first = False
+        _header(pdf, db, f"Inventory Count: {area}", f"{_today()}   ·   counted by: "
+                                                     "______________________")
+        if area == "Chemical":
+            pdf.text(MARGIN, pdf.y + 4, "Keep the SDS (safety data sheets) binder with these.",
+                     9, color=STEEL)
+            pdf.y -= 12
+        x_unit, x_par, x_last, x_count, x_order = (MARGIN + 175, MARGIN + 240, MARGIN + 305,
+                                                   MARGIN + 320, W - MARGIN)
+        def heads():
+            for t, x, al in (("Item", MARGIN, "left"), ("Unit", x_unit, "left"),
+                             ("Par", x_par, "right"), ("Last count", x_last, "right"),
+                             ("Counted", x_count, "left"), ("Order", x_order, "right")):
+                pdf.text(x, pdf.y, t, 9, bold=True, color=STEEL, align=al)
+            pdf.y -= 6
+            pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y)
+            pdf.y -= 17
+        heads()
+        for r in rows:
+            if pdf.y - 24 < MARGIN:
+                pdf.new_page()
+                pdf.y -= 0
+                heads()
+            if r["low"]:
+                pdf.rect(MARGIN - 4, pdf.y - 6, W - 2 * MARGIN + 8, 20, (0.97, 0.86, 0.84))
+            name = r["description"] + ("  (allergen)" if r["allergen"] else "") + ("  LOW" if r["low"] else "")
+            while text_width(name, 10.5) > 165 and len(name) > 4:
+                name = name[:-2]
+            pdf.text(MARGIN, pdf.y, name, 10.5, color=FLAG if r["low"] else CHARCOAL,
+                     bold=r["low"])
+            pdf.text(x_unit, pdf.y, r["unit"], 10.5)
+            pdf.text(x_par, pdf.y, units.fmt(r["par"]) if r["par"] is not None else "",
+                     10.5, align="right")
+            pdf.text(x_last, pdf.y, units.fmt(r["on_hand"]), 10.5, align="right")
+            pdf.line(x_count, pdf.y - 2, x_count + 42, pdf.y - 2, color=(0.5, 0.5, 0.5))
+            if r["low"]:
+                pdf.text(x_order, pdf.y, f"Order {r['order_text']}", 9.5, bold=True,
+                         color=FLAG, align="right")
+            pdf.y -= 24
+    if not any_rows:
+        _header(pdf, db, "Inventory Count", _today())
+        pdf.text(MARGIN, pdf.y, "No inventory items yet.", 11)
+    pdf.save(path)

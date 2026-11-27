@@ -1,0 +1,226 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""Inventory Count and Order Sheet screens (step 3)."""
+import os
+import tempfile
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from . import orders, pdf, rules, units
+from .ui_common import ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL
+from .ui_recipes import open_file
+
+
+class _PrintMixin:
+    """Print and Save PDF, shared by both screens. Page size comes from Settings."""
+    title_text = ""
+    file_stem = ""
+
+    def print_bar(self, top):
+        ttk.Button(top, text="Save PDF…", command=self.save_pdf,
+                   style="Small.TButton").pack(side="right")
+        ttk.Button(top, text="Print", command=self.print_view,
+                   style="Small.TButton").pack(side="right", padx=6)
+
+    def write_pdf(self, path):
+        raise NotImplementedError
+
+    def save_pdf(self):
+        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+        path = filedialog.asksaveasfilename(
+            parent=self, defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+            initialdir=downloads if os.path.isdir(downloads) else os.path.expanduser("~"),
+            initialfile=self.file_stem + ".pdf")
+        if path:
+            self.write_pdf(path)
+            self.status.config(text=f"Saved {path}", fg=STEEL)
+
+    def print_view(self):
+        path = os.path.join(tempfile.gettempdir(), self.file_stem + ".pdf")
+        self.write_pdf(path)
+        try:
+            open_file(path)  # opens in the PDF viewer, where you press Print
+        except OSError as e:
+            messagebox.showerror("Print", f"Saved {path} but could not open it: {e}", parent=self)
+
+
+def _home(app):
+    from .ui import HomeScreen
+    app.show(HomeScreen)
+
+
+class CountScreen(_PrintMixin, tk.Frame):
+    """Walk the shelves one storage area at a time and type what is there."""
+    file_stem = "Inventory Count"
+
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=BG, padx=20, pady=14)
+        self.app = app
+        f = app.family
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        ttk.Button(top, text="‹ Home", command=lambda: _home(app)).pack(side="left")
+        tk.Label(top, text="Inventory Count", font=(f, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=16)
+        self.print_bar(top)
+
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, pady=(12, 8))
+        cols = [("description", "Item", 330, "w"), ("unit", "Unit", 80, "w"),
+                ("par", "Par", 90, "e"), ("on_hand", "On hand", 100, "e"),
+                ("order", "To order", 190, "e"), ("status", "Status", 110, "w")]
+        self.trees = {}
+        for area in rules.AREAS:
+            page = tk.Frame(self.nb, bg=BG)
+            self.nb.add(page, text=area)
+            tree = ttk.Treeview(page, columns=[c[0] for c in cols], show="headings",
+                                selectmode="browse")
+            for k, t, w, a in cols:
+                tree.heading(k, text=t)
+                tree.column(k, width=w, anchor=a, stretch=(k == "description"))
+            tree.tag_configure("low", background=LOW_BG, foreground=LOW_FG)
+            sb = ttk.Scrollbar(page, orient="vertical", command=tree.yview)
+            tree.configure(yscrollcommand=sb.set)
+            tree.pack(side="left", fill="both", expand=True)
+            sb.pack(side="right", fill="y")
+            tree.bind("<<TreeviewSelect>>", lambda e: self.on_select())
+            self.trees[area] = tree
+        self.nb.bind("<<NotebookTabChanged>>", lambda e: self.on_tab())
+
+        bar = tk.Frame(self, bg=BG)
+        bar.pack(fill="x")
+        tk.Label(bar, text="On hand:", bg=BG, fg=CHARCOAL, font=(f, 12, "bold")).pack(side="left")
+        self.count_var = tk.StringVar()
+        self.entry = ttk.Entry(bar, textvariable=self.count_var, width=10, font=(f, 12))
+        self.entry.pack(side="left", padx=8)
+        self.unit_lbl = tk.Label(bar, text="", bg=BG, fg=CHARCOAL, font=(f, 12))
+        self.unit_lbl.pack(side="left")
+        ttk.Button(bar, text="Save and next", command=self.save_next).pack(side="left", padx=12)
+        self.hint = tk.Label(bar, text="Click an item, type the amount, press Enter.",
+                             bg=BG, fg=STEEL, font=(f, 10))
+        self.hint.pack(side="left", padx=8)
+        self.entry.bind("<Return>", lambda e: self.save_next())
+        self.status = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(f, 10), anchor="w")
+        self.status.pack(fill="x", pady=(6, 0))
+        self.refresh()
+
+    def current_area(self):
+        return rules.AREAS[self.nb.index(self.nb.select())]
+
+    def current_tree(self):
+        return self.trees[self.current_area()]
+
+    def refresh(self, keep=None):
+        for area, rows in orders.count_sheet(self.app.db):
+            tree = self.trees[area]
+            tree.delete(*tree.get_children())
+            for r in rows:
+                par = "—" if area == rules.HOUSE_MADE else units.fmt(r["par"])
+                oq = r["order_text"] if r["low"] else ""
+                tree.insert("", "end", iid=str(r["id"]), tags=("low",) if r["low"] else (),
+                            values=(r["description"], r["unit"], par, units.fmt(r["on_hand"]),
+                                    oq, "LOW" if r["low"] else ""))
+        if keep and self.current_tree().exists(str(keep)):
+            self.current_tree().selection_set(str(keep))
+        self.on_select()
+
+    def on_tab(self):
+        kids = self.current_tree().get_children()
+        if kids and not self.current_tree().selection():
+            self.current_tree().selection_set(kids[0])
+        self.on_select()
+
+    def selected_id(self):
+        sel = self.current_tree().selection()
+        return int(sel[0]) if sel else None
+
+    def on_select(self):
+        item_id = self.selected_id()
+        if item_id is None:
+            self.count_var.set("")
+            self.unit_lbl.config(text="")
+            return
+        item = self.app.db.get_item(item_id)
+        self.count_var.set(units.fmt(item["on_hand"]).replace(",", ""))
+        self.unit_lbl.config(text=item["unit"])
+        self.entry.focus_set()
+        self.entry.select_range(0, "end")
+
+    def save_next(self):
+        item_id = self.selected_id()
+        if item_id is None:
+            self.status.config(text="Click an item first.")
+            return
+        try:
+            self.app.db.set_on_hand(item_id, self.count_var.get())
+        except ValueError as e:
+            self.status.config(text=str(e))
+            return
+        self.status.config(text="")
+        tree = self.current_tree()
+        kids = list(tree.get_children())
+        nxt = kids[kids.index(str(item_id)) + 1] if kids.index(str(item_id)) + 1 < len(kids) else None
+        self.refresh(keep=item_id)
+        if nxt:
+            tree.selection_set(nxt)
+            tree.see(nxt)
+        else:
+            self.status.config(text=f"End of {self.current_area()}. Pick the next tab.", fg=STEEL)
+
+    def write_pdf(self, path):
+        pdf.count_sheet_pdf(self.app.db, path)
+
+
+class OrderScreen(_PrintMixin, tk.Frame):
+    """Simple order list: item, par, quantity to order, grouped by vendor."""
+    file_stem = "Order Sheet"
+
+    def __init__(self, parent, app):
+        super().__init__(parent, bg=BG, padx=20, pady=14)
+        self.app = app
+        f = app.family
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        ttk.Button(top, text="‹ Home", command=lambda: _home(app)).pack(side="left")
+        tk.Label(top, text="Order Sheet", font=(f, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=16)
+        self.print_bar(top)
+        tk.Label(self, text="Items with a par that are below it. Quantity = par − on hand, "
+                 "rounded up to a whole unit, or to whole cases when the vendor "
+                 "sells by the case. Save the PDF and email it yourself; "
+                 "BrigadeOS never sends email.", bg=BG, fg=STEEL, font=(f, 10),
+                 wraplength=1000, justify="left").pack(anchor="w", pady=(8, 0))
+        cols = [("item", "Item", 420, "w"), ("par", "Par", 140, "e"), ("qty", "Order", 220, "e")]
+        frame = tk.Frame(self, bg=BG)
+        frame.pack(fill="both", expand=True, pady=10)
+        self.tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
+                                 selectmode="browse")
+        for k, t, w, a in cols:
+            self.tree.heading(k, text=t)
+            self.tree.column(k, width=w, anchor=a, stretch=(k == "item"))
+        self.tree.tag_configure("vendor", background="#E1E4E8", foreground=CHARCOAL)
+        sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.status = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), anchor="w")
+        self.status.pack(fill="x")
+        self.refresh()
+
+    def refresh(self):
+        self.tree.delete(*self.tree.get_children())
+        groups = orders.order_lines(self.app.db)
+        if not groups:
+            self.tree.insert("", "end", values=("Nothing to order. Every item with a par is "
+                                                "at or above its par.", "", ""))
+            return
+        for vendor, lines in groups:
+            self.tree.insert("", "end", tags=("vendor",), values=(vendor, "", ""))
+            for ln in lines:
+                self.tree.insert("", "end", values=(
+                    "    " + ln["description"], f"{units.fmt(ln['par'])} {ln['unit']}",
+                    ln["qty_text"]))
+
+    def write_pdf(self, path):
+        pdf.order_sheet_pdf(self.app.db, path)
