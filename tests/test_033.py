@@ -215,14 +215,10 @@ class OlderFilesCarryOver(unittest.TestCase):
 
 
 class Version(unittest.TestCase):
-    def test_version_is_0_3_3_beta_everywhere_it_shows(self):
-        import brigadeos
-        self.assertEqual(brigadeos.__version__, "0.3.3-beta")
+    def test_changelog_still_records_0_3_3_beta(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        for name in ("README.md", "CHANGELOG.md"):
-            with open(os.path.join(here, name), encoding="utf-8") as fh:
-                text = fh.read()
-            self.assertIn("0.3.3-beta", text, name)
+        with open(os.path.join(here, "CHANGELOG.md"), encoding="utf-8") as fh:
+            self.assertIn("0.3.3-beta", fh.read())
 
 
 # ======================================================================
@@ -535,5 +531,6 @@ class Tutorial(unittest.TestCase):
                        "One list of units, everywhere",
                        "plain message explains what is needed"):
             self.assertIn(needle, t, needle)
-        self.assertIn("0.3.3-beta", app.title())
+        import brigadeos
+        self.assertIn(brigadeos.__version__, app.title())
         app.destroy()

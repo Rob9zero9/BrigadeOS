@@ -13,7 +13,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from . import costing, pdf, rules, units
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm,
                         focus_list, modal, money_text, release_grab, restore_grab,
-                        unit_combo)
+                        searchable_combo, unit_combo)
 
 # Batch yield is a weight or a volume (a House-Made item is costed per kg or per L).
 YIELD_UNITS = units.WEIGHT_UNITS + units.VOLUME_UNITS
@@ -917,10 +917,14 @@ class IngredientDialog(tk.Toplevel):
         self.item_var = tk.StringVar()
         self.amount = tk.StringVar(value=units.fmt(line["amount"]) if line else "")
         self.unit = tk.StringVar(value=line["unit"] if line else "")
-        tk.Label(self, text="Inventory item", bg=BG, font=(f, 11)).grid(row=0, column=0, sticky="w")
-        self.item_cb = ttk.Combobox(self, textvariable=self.item_var, values=self.labels,
-                                    width=40, state="readonly")
-        self.item_cb.grid(row=0, column=1, columnspan=2, sticky="w", pady=4)
+        tk.Label(self, text="Inventory item", bg=BG, font=(f, 11)).grid(row=0, column=0, sticky="nw",
+                                                                       pady=(6, 0))
+        item_fr = tk.Frame(self, bg=BG)
+        item_fr.grid(row=0, column=1, columnspan=2, sticky="w", pady=4)
+        self.item_cb = searchable_combo(item_fr, self.item_var, self.labels, width=40)
+        self.item_cb.pack(side="top", anchor="w")
+        tk.Label(item_fr, text="Type to search. Esc clears.", bg=BG, fg=STEEL,
+                 font=(f, 9)).pack(anchor="w")
         tk.Label(self, text="Amount", bg=BG, font=(f, 11)).grid(row=1, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.amount, width=12).grid(row=1, column=1, sticky="w")
         self.unit_cb = unit_combo(self, self.unit, [], width=8)
@@ -989,7 +993,13 @@ class IngredientDialog(tk.Toplevel):
     def save(self):
         item = self.current_item()
         if not item:
-            messagebox.showerror("Cannot save", "Pick an inventory item.", parent=self)
+            typed = (self.item_var.get() or "").strip()
+            messagebox.showerror(
+                "Cannot save",
+                (f"There is no inventory item called '{typed}'. Type a name to search, "
+                 "then pick one from the list." if typed else
+                 "Pick an inventory item. Type a name to search, then pick one from the list."),
+                parent=self)
             return
         why = costing.why_unit_does_not_fit(self.db, item, self.unit.get(), "ingredient")
         if why:
@@ -1156,9 +1166,7 @@ class ScaleDialog(tk.Toplevel):
         self.unit = tk.StringVar()
         tk.Label(self, text="Main item (the ingredient you size the batch on)", bg=BG,
                  font=(f, 11)).grid(row=0, column=0, columnspan=3, sticky="w")
-        self.main_cb = ttk.Combobox(self, textvariable=self.main_var, values=self.labels,
-                                    width=46, state="readonly",
-                                    height=max(min(len(self.labels), 12), 1))
+        self.main_cb = searchable_combo(self, self.main_var, self.labels, width=46)
         self.main_cb.grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
         self.main_note = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), justify="left")
         self.main_note.grid(row=2, column=0, columnspan=3, sticky="w")

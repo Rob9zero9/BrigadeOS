@@ -71,6 +71,11 @@ UNITS_HELP = [
     ("Prices have the currency in front and two decimals.",
      "Type just the number, like 45 or 45.50, with no currency sign. The sign you chose in "
      "Settings is shown beside the box."),
+    ("Type to find an item.",
+     "In Add ingredient, and when you link a House-Made item to a recipe, type the start of "
+     "a name — t or T for tomato. It is not case-sensitive. Items that start with what you "
+     "typed come first, then names that contain those letters. Type more letters to narrow "
+     "the list (tom). Esc clears the search. Down and Enter pick from the list."),
 ]
 
 SCALE_INTRO = ("Open a dish and press Scale…. Pick the main item (the ingredient you size the "

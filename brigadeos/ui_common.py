@@ -17,10 +17,12 @@ def modal(win, app):
     separate windows, and a grab would block them and could crash the Scale box)."""
     win.transient(app)
     install_dialog_keys(win)
-    if HEADLESS_DIALOGS:
-        return
-    win.wait_visibility()
-    win.grab_set()
+    if not HEADLESS_DIALOGS:
+        win.wait_visibility()
+        win.grab_set()
+    # Real keypresses go to the focused widget. Without this, focus stays on the
+    # parent list and Up/Down in the popup do nothing (the 0.3.3 miss).
+    focus_first_field(win)
 
 CONFIRM_ANSWER = True     # what confirm() answers while HEADLESS_DIALOGS is on (tests set it)
 CONFIRM_LOG = []          # (title, message) of every confirm() asked, for tests
@@ -56,6 +58,268 @@ def unit_combo(parent, variable, values=None, width=8, **kw):
     cb = ttk.Combobox(parent, textvariable=variable, values=values, width=width,
                       state="readonly", height=max(len(values), 1), **kw)
     _bind_combo_grab(cb)
+    return cb
+
+
+def filter_labels(labels, query):
+    """Narrow a list of names. Case-insensitive: items that start with the typed
+    letters first, then items where a word starts with them, then matches anywhere."""
+    import re
+    q = (query or "").strip().lower()
+    if not q:
+        return list(labels)
+    starts, words, contains = [], [], []
+    for lab in labels:
+        name = lab.lower()
+        if name.startswith(q):
+            starts.append(lab)
+            continue
+        parts = [w for w in re.split(r"[^a-z0-9]+", name) if w]
+        if any(w.startswith(q) for w in parts):
+            words.append(lab)
+        elif q in name:
+            contains.append(lab)
+    return starts + words + contains
+
+
+def searchable_combo(parent, variable, labels, width=40, **kw):
+    """A drop-down you can type in to find an item or a recipe in a long list."""
+    from tkinter import ttk
+    labels = list(labels)
+    cb = ttk.Combobox(parent, textvariable=variable, values=labels, width=width,
+                      state="normal", height=max(min(len(labels), 14), 1), **kw)
+    cb._all_labels = labels
+    _bind_combo_grab(cb)
+    _bind_searchable(cb)
+    return cb
+
+
+def focus_first_field(win):
+    """Put the cursor in the first typeable box so typing and arrows work at once."""
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    for w in walk(win):
+        try:
+            cls = w.winfo_class()
+        except Exception:
+            continue
+        if cls not in ("TCombobox", "TEntry", "Entry"):
+            continue
+        try:
+            if str(w.cget("state")) == "disabled":
+                continue
+        except Exception:
+            pass
+        try:
+            w.focus_set()
+        except Exception:
+            continue
+        return w
+    return None
+
+
+def _post_combo(cb):
+    """Open a drop-down list, releasing the dialog grab so the list can receive keys."""
+    if getattr(cb, "_held_grab", None) is None:
+        cb._held_grab = release_grab(cb)
+    try:
+        cb.tk.call("ttk::combobox::Post", str(cb))
+    except Exception:
+        return
+    _bind_popdown_keys(cb)
+    # ttk moves focus to the list window; put it back so the person can keep typing.
+    def refocus():
+        try:
+            cb.focus_set()
+        except Exception:
+            pass
+    try:
+        cb.after_idle(refocus)
+    except Exception:
+        refocus()
+
+
+def _popdown_step(cb, delta):
+    pop, lb = _combo_popdown(cb)
+    if not pop or not lb:
+        return
+    try:
+        if not int(cb.tk.call("winfo", "ismapped", pop)):
+            return
+    except Exception:
+        return
+    values = list(cb.cget("values") or ())
+    if not values:
+        return
+    cur = cb.tk.call(lb, "curselection")
+    current = cb.get()
+    i = int(cur[0]) if cur else (values.index(current) if current in values else -1)
+    i = max(0, min(len(values) - 1, i + delta))
+    cb.tk.call(lb, "selection", "clear", 0, "end")
+    cb.tk.call(lb, "selection", "set", i)
+    cb.tk.call(lb, "activate", i)
+    cb.tk.call(lb, "see", i)
+
+
+def _bind_popdown_keys(cb):
+    """Up/Down/Enter on the open list itself (a separate window; class binds on
+    TCombobox do not see real keypresses sent to the list)."""
+    pop, lb = _combo_popdown(cb)
+    if not pop or not lb:
+        return
+    if getattr(cb, "_popdown_keys_on", None) == lb:
+        return
+    cb._popdown_keys_on = lb
+    up = cb.register(lambda: (_popdown_step(cb, -1), "break")[1])
+    down = cb.register(lambda: (_popdown_step(cb, 1), "break")[1])
+    enter = cb.register(lambda: (_pick_popdown(cb), "break")[1])
+    def typed(char, keysym):
+        if keysym in ("BackSpace", "Delete"):
+            try:
+                cb.focus_set()
+                if keysym == "BackSpace":
+                    i = cb.index("insert")
+                    if i:
+                        cb.delete(i - 1, i)
+                else:
+                    i = cb.index("insert")
+                    cb.delete(i, i + 1)
+                fn = getattr(cb, "_refresh_filter", None)
+                if fn:
+                    fn()
+            except Exception:
+                pass
+            return "break"
+        if not char or char < " " or char > "~":
+            return
+        try:
+            cb.focus_set()
+            cb.insert("insert", char)
+            fn = getattr(cb, "_refresh_filter", None)
+            if fn:
+                fn()
+        except Exception:
+            pass
+        return "break"
+    typ = cb.register(typed)
+    for seq, cmd in (("<Up>", up), ("<Down>", down), ("<Return>", enter), ("<KP_Enter>", enter)):
+        try:
+            cb.tk.call("bind", lb, seq, cmd)
+        except Exception:
+            pass
+    try:
+        cb.tk.call("bind", lb, "<KeyPress>", typ + " %A %K")
+        cb.tk.call("bind", lb, "<BackSpace>", typ + " {} BackSpace")
+        cb.tk.call("bind", lb, "<Delete>", typ + " {} Delete")
+    except Exception:
+        pass
+
+
+def _pick_popdown(cb):
+    pop, lb = _combo_popdown(cb)
+    values = list(cb.cget("values") or ())
+    if pop and lb:
+        try:
+            cur = cb.tk.call(lb, "curselection")
+            if cur and values:
+                cb.set(values[int(cur[0])])
+            cb.tk.call("ttk::combobox::Unpost", str(cb))
+        except Exception:
+            pass
+    cb.event_generate("<<ComboboxSelected>>")
+
+
+def _bind_searchable(cb):
+    nav = {"Up", "Down", "Return", "KP_Enter", "Escape", "Tab", "ISO_Left_Tab",
+           "Left", "Right", "Home", "End", "Prior", "Next",
+           "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
+           "Caps_Lock"}
+
+    def refresh_filter():
+        typed = cb.get()
+        pos = 0
+        try:
+            pos = cb.index("insert")
+        except Exception:
+            pass
+        filtered = filter_labels(cb._all_labels, typed)
+        cb.configure(values=filtered, height=max(min(len(filtered), 14), 1))
+        if cb.get() != typed:
+            cb.delete(0, "end")
+            cb.insert(0, typed)
+        try:
+            cb.icursor(pos)
+        except Exception:
+            pass
+        if typed.strip():
+            _post_combo(cb)
+            try:
+                cb.icursor(pos)
+            except Exception:
+                pass
+        else:
+            pop, _lb = _combo_popdown(cb)
+            if pop:
+                try:
+                    if int(cb.tk.call("winfo", "ismapped", pop)):
+                        cb.tk.call("ttk::combobox::Unpost", str(cb))
+                except Exception:
+                    pass
+
+    def on_release(e):
+        if e.keysym in nav:
+            return None
+        refresh_filter()
+        return None
+
+    def on_down(e):
+        pop, lb = _combo_popdown(cb)
+        mapped = False
+        try:
+            mapped = bool(pop and int(cb.tk.call("winfo", "ismapped", pop)))
+        except Exception:
+            pass
+        if not mapped:
+            refresh_filter()
+            _post_combo(cb)
+            _popdown_step(cb, 0)  # highlight current or first
+            # step 0 with i=-1+0=0 if empty selection and value not in list
+            return "break"
+        _popdown_step(cb, 1)
+        return "break"
+
+    def on_up(e):
+        pop, _lb = _combo_popdown(cb)
+        try:
+            if pop and int(cb.tk.call("winfo", "ismapped", pop)):
+                _popdown_step(cb, -1)
+                return "break"
+        except Exception:
+            pass
+        return "break"
+
+    def on_escape(e):
+        pop, _lb = _combo_popdown(cb)
+        try:
+            if pop and int(cb.tk.call("winfo", "ismapped", pop)):
+                cb.tk.call("ttk::combobox::Unpost", str(cb))
+                return "break"
+        except Exception:
+            pass
+        if cb.get():
+            cb.set("")
+            cb.configure(values=list(cb._all_labels),
+                         height=max(min(len(cb._all_labels), 14), 1))
+            return "break"
+        return None
+
+    cb._refresh_filter = refresh_filter
+    cb.bind("<KeyRelease>", on_release, add="+")
+    cb.bind("<Down>", on_down)
+    cb.bind("<Up>", on_up)
+    cb.bind("<Escape>", on_escape)
     return cb
 
 
@@ -116,6 +380,7 @@ def _bind_combo_grab(cb):
         if pop:
             cb.tk.call("bind", pop, "<Unmap>", cb.register(restore))
             cb.tk.call("bind", pop, "<Map>", cb.register(prepare))
+            _bind_popdown_keys(cb)
     cb.bind("<ButtonPress-1>", after_post, add="+")
     cb.bind("<Alt-Down>", after_post, add="+")
     cb.bind("<F4>", after_post, add="+")
@@ -182,13 +447,23 @@ def _combo_step(event, delta):
 def _combo_enter(event):
     cb = event.widget
     pop, lb = _combo_popdown(cb)
-    if pop and cb.tk.call("winfo", "ismapped", pop):
-        cur = cb.tk.call(lb, "curselection")
-        values = list(cb.cget("values") or ())
-        if cur:
-            cb.set(values[int(cur[0])])
-        cb.tk.call("ttk::combobox::Unpost", str(cb))
-        cb.event_generate("<<ComboboxSelected>>")
+    mapped = False
+    try:
+        mapped = bool(pop and int(cb.tk.call("winfo", "ismapped", pop)))
+    except Exception:
+        pass
+    if mapped:
+        _pick_popdown(cb)
+        return "break"
+    labels = getattr(cb, "_all_labels", None)
+    if labels is not None:
+        typed = cb.get()
+        if typed in labels:
+            return None          # a real pick: let Enter save the dialog
+        filtered = filter_labels(labels, typed)
+        if filtered:
+            cb.set(filtered[0])
+            cb.event_generate("<<ComboboxSelected>>")
         return "break"
     return None
 

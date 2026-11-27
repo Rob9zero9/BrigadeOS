@@ -10,7 +10,7 @@ from . import __version__, backup, costing, rules, units
 from .db import Database
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, modal, money_text, release_grab,
-                        restore_grab, unit_combo)
+                        restore_grab, searchable_combo, unit_combo)
 
 
 def pick_font(root):
@@ -448,9 +448,8 @@ class ItemDialog(tk.Toplevel):
         if item and item.get("recipe_id"):
             cur = 1 + [r["id"] for r in self.recipes].index(item["recipe_id"])
         self.link_var = tk.StringVar(value=self.recipe_labels[cur])
-        self.field("Linked recipe", ttk.Combobox(self.body, textvariable=self.link_var,
-                                                 values=self.recipe_labels, width=30,
-                                                 state="readonly"), "h")
+        self.link_cb = searchable_combo(self.body, self.link_var, self.recipe_labels, width=30)
+        self.field("Linked recipe", self.link_cb, "h")
         self.link_var.trace_add("write", lambda *a: self.toggle())
         self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None,
                                   money=True)
@@ -561,6 +560,13 @@ class ItemDialog(tk.Toplevel):
         return None
 
     def save(self):
+        lab = (self.link_var.get() or "").strip()
+        if lab and lab not in self.recipe_labels:
+            messagebox.showerror(
+                "Cannot save",
+                f"There is no recipe called '{lab}'. Type a name to search, "
+                "then pick one from the list.", parent=self)
+            return
         data = {k: var.get() for k, var in self.v.items()}
         data["allergen"] = self.allergen.get()
         data["recipe_id"] = self.linked_recipe_id()

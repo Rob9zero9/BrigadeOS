@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.3-beta
+# BrigadeOS 0.3.4-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.3 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.4 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -31,9 +31,9 @@ windows.
 ### 2. Unzip BrigadeOS
 
 1. In the **Files** app, go to the folder where you downloaded
-   `BrigadeOS-0.3.3-beta.zip` (often Downloads).
+   `BrigadeOS-0.3.4-beta.zip` (often Downloads).
 2. Right-click the zip file and choose **Extract Here**.
-3. Open the new folder, named `BrigadeOS-0.3.3-beta`. Leave this folder where
+3. Open the new folder, named `BrigadeOS-0.3.4-beta`. Leave this folder where
    you can find it; the app runs from it.
 
 ### 3. Start the app
@@ -56,7 +56,7 @@ add or change it later in Settings.
 
 You can start BrigadeOS from the Ubuntu applications menu:
 
-1. In the unzipped `BrigadeOS-0.3.3-beta` folder, right-click an empty spot
+1. In the unzipped `BrigadeOS-0.3.4-beta` folder, right-click an empty spot
    and choose **Open in Terminal**.
 2. Type this and press Enter:
 
@@ -77,7 +77,7 @@ first time, Ubuntu 24.04 may require you to right-click it and choose
 1. Install Python from [https://www.python.org/downloads/](https://www.python.org/downloads/).
    On the first installer screen, tick **Add python.exe to PATH**. Leave the
    **tcl/tk** option ticked (it is included by default).
-2. Right-click `BrigadeOS-0.3.3-beta.zip` and choose **Extract All…**. Open the
+2. Right-click `BrigadeOS-0.3.4-beta.zip` and choose **Extract All…**. Open the
    new folder.
 3. Double-click `run_brigadeos.pyw`. A console window should not appear; the
    BrigadeOS window opens on its own.
@@ -133,9 +133,16 @@ your Settings currency sign and two decimals (45 shows as 45.00).
 **Keyboard.** Up and Down move through every list (inventory, dishes and recipes,
 ingredients, method steps, count, order sheet) and through the home menu. In a
 drop-down box Up and Down change the choice one step, including drop-downs inside
-popups such as Add/Edit item; Alt+Down or F4 opens the list, where Up, Down and
-Enter pick. In a popup, Tab moves, Enter saves (except in a multi-line text box)
-and Escape closes. Enter opens or edits the selected row on a list.
+popups such as Add ingredient and Add/Edit item; Alt+Down or F4 opens the list,
+where Up, Down and Enter pick. A popup's first box is focused when it opens, so
+arrows work immediately. In a popup, Tab moves, Enter saves (except in a multi-line
+text box) and Escape closes. Enter opens or edits the selected row on a list.
+
+**Type to find an item.** In Add ingredient, and when linking a House-Made item to a
+recipe, type the start of a name (t or T for tomato; it is not case-sensitive).
+Items that start with what you typed come first, then names that contain those
+letters. More letters narrow the list (tom). Esc clears. Down and Enter pick from
+the list. A name that is not in the inventory cannot be saved.
 
 **Vendor sells by.** On a purchased item you can type the case the vendor
 sells, as an amount and a unit (for example 40 lb, or 20 kg). The unit may

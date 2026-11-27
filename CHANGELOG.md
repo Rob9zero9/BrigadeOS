@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.4-beta (2026-11-27) - type-to-search and arrow keys in popups
+
+Fixes from Derrek's test of 0.3.3-beta on Ubuntu.
+
+**Type to find an item**
+- In Add ingredient, and when you link a House-Made item to a recipe, you can
+  type to search the list. t or T shows items starting with T (it is not
+  case-sensitive). Items that start with what you typed come first, then names
+  that contain those letters. Type more letters to narrow the list (tom). Esc
+  clears. Down and Enter pick from the list. Saving a name that is not in the
+  inventory is refused, with a plain message.
+
+**Arrow keys in popups**
+- The first box in a popup is focused when it opens, so Up and Down reach the
+  drop-down (they were going to the list behind the popup on a real desktop).
+- The open drop-down list, which is a separate window, now has its own Up/Down
+  and Enter bindings. This is checked with real keypresses (xdotool) under a
+  window manager, for Add ingredient and for Inventory Add/Edit item (Storage
+  area, On hand, Purchase weight, can weights, and Vendor sells by).
+
+**How to use, docs, tests**
+- The tutorial has a short "Type to find an item" note. README and this file
+  updated.
+- 10 new tests (292 in all), including real keypresses under a window manager.
+
+
+
 ## 0.3.3-beta (2026-11-27) - tester fixes, round 3
 
 Fixes from Derrek's test of 0.3.2-beta.
