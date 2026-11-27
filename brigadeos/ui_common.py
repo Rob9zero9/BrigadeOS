@@ -12,7 +12,11 @@ HEADLESS_DIALOGS = False  # tests set this so dialogs don't wait for the window 
 
 
 def modal(win, app):
+    """Make a box a dialog of the main window. The grab keeps clicks in the box, so we
+    briefly release it when a drop-down list or a file box needs to open (those are
+    separate windows, and a grab would block them and could crash the Scale box)."""
     win.transient(app)
+    install_dialog_keys(win)
     if HEADLESS_DIALOGS:
         return
     win.wait_visibility()
@@ -43,13 +47,78 @@ def money_text(v):
     return f"{v:.4f}".rstrip("0")
 
 
-def unit_combo(parent, variable, values, width=8, **kw):
-    """A unit drop-down. Its list is as tall as the list itself, so the whole master unit list
-    shows without scrolling."""
+def unit_combo(parent, variable, values=None, width=8, **kw):
+    """A unit drop-down from the one master list. The list opens tall enough to show every
+    unit, and the dialog's grab is released while it is open so Up/Down and clicks work."""
     from tkinter import ttk
-    values = list(values)
-    return ttk.Combobox(parent, textvariable=variable, values=values, width=width,
-                        state="readonly", height=max(len(values), 1), **kw)
+    from . import units as _units
+    values = list(values if values is not None else _units.MASTER_UNITS)
+    cb = ttk.Combobox(parent, textvariable=variable, values=values, width=width,
+                      state="readonly", height=max(len(values), 1), **kw)
+    _bind_combo_grab(cb)
+    return cb
+
+
+def release_grab(widget):
+    """Release a modal grab, remembering it so restore_grab can put it back.
+
+    Uses the Tcl ``grab`` command directly. tkinter's grab_current() calls
+    nametowidget, which raises KeyError when the grab is on a ttk combobox
+    popdown (that window is not in the Tk children dict) and would show the
+    generic 'BrigadeOS could not finish that' box.
+    """
+    try:
+        raw = widget.tk.call("grab", "current", ".")
+    except Exception:
+        return None
+    path = str(raw) if raw else ""
+    if not path:
+        return None
+    try:
+        widget.tk.call("grab", "release", path)
+    except Exception:
+        return None
+    return widget, path
+
+
+def restore_grab(held):
+    if not held:
+        return
+    if isinstance(held, tuple):
+        widget, path = held
+    else:
+        widget, path = held, str(held)
+    try:
+        if int(widget.tk.call("winfo", "exists", path)):
+            widget.tk.call("grab", "set", path)
+    except Exception:
+        pass
+
+
+def _bind_combo_grab(cb):
+    """While a drop-down list is open, the dialog must not hold a grab."""
+    if getattr(cb, "_grab_bound", False):
+        return
+    cb._grab_bound = True
+    def prepare(_e=None):
+        # Remember only the first (dialog) grab. A later Map of the popdown
+        # list must not replace it with the list's own grab.
+        if getattr(cb, "_held_grab", None):
+            return
+        cb._held_grab = release_grab(cb)
+    def restore(_e=None):
+        restore_grab(getattr(cb, "_held_grab", None))
+        cb._held_grab = None
+    for seq in ("<ButtonPress-1>", "<Alt-Down>", "<F4>", "<space>"):
+        cb.bind(seq, prepare, add="+")
+    def after_post(_e=None):
+        pop, _lb = _combo_popdown(cb)
+        if pop:
+            cb.tk.call("bind", pop, "<Unmap>", cb.register(restore))
+            cb.tk.call("bind", pop, "<Map>", cb.register(prepare))
+    cb.bind("<ButtonPress-1>", after_post, add="+")
+    cb.bind("<Alt-Down>", after_post, add="+")
+    cb.bind("<F4>", after_post, add="+")
 
 
 def focus_list(tree):
@@ -145,3 +214,59 @@ def install_keys(root):
     for seq in ("<Alt-Down>", "<F4>"):
         root.bind_class("TCombobox", seq,
                         lambda e: e.widget.tk.call("ttk::combobox::Post", str(e.widget)))
+
+
+def install_dialog_keys(win):
+    """Tab, Enter and Escape in a popup: Tab moves, Enter saves (except in a multi-line
+    text box, where it starts a new line), Escape closes. Up/Down in drop-downs are
+    already handled by install_keys on the app."""
+    def is_text(w):
+        return w.winfo_class() in ("Text",)
+    def is_entry(w):
+        return w.winfo_class() in ("TEntry", "Entry")
+    def find_save():
+        def walk(w):
+            yield w
+            for c in w.winfo_children():
+                yield from walk(c)
+        for w in walk(win):
+            try:
+                if w.winfo_class() == "TButton" and str(w.cget("text")).strip().lower() in (
+                        "save", "ok", "save and start"):
+                    return w
+            except Exception:
+                pass
+        return None
+    def on_return(e):
+        w = e.widget
+        if is_text(w):
+            return None
+        if w.winfo_class() == "TCombobox":
+            # let the combobox handler pick a highlighted unit first
+            return None
+        btn = find_save()
+        if btn is not None:
+            btn.invoke()
+            return "break"
+        return None
+    def on_escape(e):
+        try:
+            if hasattr(win, "cancel"):
+                win.cancel()
+            else:
+                win.destroy()
+        except Exception:
+            try:
+                win.destroy()
+            except Exception:
+                pass
+        return "break"
+    def walk(w):
+        yield w
+        for c in w.winfo_children():
+            yield from walk(c)
+    for w in walk(win):
+        if w.winfo_class() == "TCombobox":
+            _bind_combo_grab(w)
+    win.bind("<Return>", on_return, add="+")
+    win.bind("<Escape>", on_escape, add="+")

@@ -39,11 +39,16 @@ def linked_cost_per_base(db, item, _seen=None):
     recipe = db.get_recipe(item["recipe_id"])
     if recipe is None:
         raise CostError(f"{item['description']}: linked recipe is missing.")
-    if not recipe.get("yield_amount") or not recipe.get("yield_unit"):
-        raise CostError(f"{item['description']}: set the yield on '{recipe['name']}'.")
-    dim, base = units.to_base(recipe["yield_amount"], recipe["yield_unit"])
-    if dim not in ("weight", "volume"):
+    amt, unit, _src = effective_yield(db, recipe["id"])
+    if not amt or not unit:
+        raise CostError(f"{item['description']}: set the batch yield on '{recipe['name']}' "
+                        "(or add ingredients with a weight or a volume so it can be worked out).")
+    try:
+        dim, base = units.to_base(amt, unit)
+    except units.UnitError:
         raise CostError(f"'{recipe['name']}' yield must be a weight or a volume.")
+    if dim not in ("weight", "volume"):
+        raise CostError(f"'{recipe['name']}' yield must be a weight or a volume (not {unit}).")
     total = food_total(db, recipe["id"], _seen)
     return dim, total / base
 
@@ -189,8 +194,12 @@ def parse_new_amount(raw):
     text = "" if raw is None else str(raw).strip()
     if not text:
         raise CostError("Type the new amount in the New amount box, like 5.")
+    import re
+    compact = text.replace(" ", "")
+    if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", compact):
+        compact = compact.replace(",", "")
     try:
-        v = float(text.replace(",", ""))
+        v = float(compact)
         if v != v or v in (float("inf"), float("-inf")):
             raise ValueError
     except ValueError:
@@ -290,16 +299,93 @@ def scaled_lines(db, recipe_id, factor):
             for c in scalable_lines(db, recipe_id)]
 
 
+def auto_yield(db, recipe_id, to_unit=None):
+    """The automatic batch yield: the sum of every ingredient (costed or uncosted) whose
+    amount converts to the yield unit. Weight adds to weight, volume to volume. Counts are
+    skipped (they are not a batch weight). Returns (amount, unit) or (None, unit-or-None)."""
+    recipe = db.get_recipe(recipe_id)
+    unit = to_unit or (recipe.get("yield_unit") if recipe else None)
+    lines = scalable_lines(db, recipe_id)
+    if not unit:
+        for group, default in ((units.WEIGHT_UNITS, "g"), (units.VOLUME_UNITS, "ml")):
+            if any(c["unit"] in group for c in lines):
+                unit = default
+                break
+    if not unit:
+        return None, None
+    total, ok = 0.0, False
+    for c in lines:
+        try:
+            total += convert_for_scale(c["amount"], c["unit"], unit, c["item"], c["name"])
+            ok = True
+        except (CostError, units.UnitError):
+            continue
+    return (total, unit) if ok else (None, unit)
+
+
+def effective_yield(db, recipe_id):
+    """The batch yield the program uses: the typed amount when the user has overridden it,
+    otherwise the automatic sum. Returns (amount, unit, 'typed' or 'auto' or None)."""
+    r = db.get_recipe(recipe_id)
+    if r and r.get("yield_is_manual") and r.get("yield_amount") and r.get("yield_unit"):
+        return r["yield_amount"], r["yield_unit"], "typed"
+    amt, unit = auto_yield(db, recipe_id, r.get("yield_unit") if r else None)
+    if amt and unit:
+        return amt, unit, "auto"
+    if r and r.get("yield_amount") and r.get("yield_unit"):
+        return r["yield_amount"], r["yield_unit"], "typed"
+    return None, (r.get("yield_unit") if r else None), None
+
+
+def why_unit_does_not_fit(db, item, unit, role="ingredient"):
+    """None if this unit can be used for the role, else a plain message of what's needed."""
+    if not unit or unit not in units.MASTER_UNITS:
+        return "Pick a unit from the list."
+    if role in ("purchase_weight", "can_weight"):
+        if unit not in units.WEIGHT_UNITS:
+            return (f"A {'purchase' if role == 'purchase_weight' else 'can'} weight needs a "
+                    f"weight (g, kg, oz or lb), not '{unit}'. BrigadeOS doesn't know how to "
+                    "turn a volume or a count into a weight.")
+        return None
+    if role == "vendor_case":
+        try:
+            units.convert(1.0, unit, item["unit"], item.get("pack_count"))
+            return None
+        except units.UnitError:
+            return (f"The vendor case size ({unit}) has to convert to this item's unit "
+                    f"({item['unit']}). Pick a unit of the same kind (weight with weight, "
+                    "volume with volume, counts with counts).")
+    # ingredient / scale
+    try:
+        line_cost(db, dict(item_id=item["id"], amount=1.0, unit=unit), 1.0)
+        return None
+    except CostError as e:
+        return str(e)
+    except units.UnitError as e:
+        return str(e)
+
+
 def cost_card(db, recipe_id, factor=1.0):
     """Everything the Cost Card shows. factor != 1 gives a scaled (print-only) copy."""
     r = db.get_recipe(recipe_id)
     lines, errors, food = [], [], 0.0
-    for ln in db.list_lines(recipe_id, "costed"):
+    for ln in db.list_lines(recipe_id):
+        if ln["kind"] != "costed":
+            # Uncosted lines (for example Water) still show on the Cost Card so you can see
+            # they are in the dish. They cost $0.00 and are covered by the Q-factor.
+            amt = (ln["amount"] * factor) if ln.get("amount") else None
+            lines.append({
+                "line": ln, "name": ln["text"], "amount": amt, "unit": ln.get("unit"),
+                "unit_cost": 0.0 if amt else None, "total": 0.0 if amt else 0.0,
+                "pack_count": None, "main": False, "costed": False,
+                "note": "covered by Q-factor",
+            })
+            continue
         item = db.get_item(ln["item_id"])
         row = {"line": ln, "name": item["description"], "amount": ln["amount"] * factor,
                "unit": ln["unit"], "unit_cost": None, "total": None,
                "pack_count": item.get("pack_count"),
-               "main": ln["id"] == r.get("main_line_id")}
+               "main": ln["id"] == r.get("main_line_id"), "costed": True, "note": ""}
         try:
             c = line_cost(db, ln, factor, {recipe_id})
             row["unit_cost"], row["total"] = c["unit_cost"], c["total"]
@@ -317,6 +403,7 @@ def cost_card(db, recipe_id, factor=1.0):
     if menu is not None:
         actual_pct = portion_cost / menu * 100.0
         actual_gp = menu - portion_cost
+    ey = effective_yield(db, recipe_id)
     return {
         "recipe": r, "lines": lines, "errors": errors, "factor": factor,
         "food_total": food, "q_pct": r["q_factor_pct"], "q_money": q_money,
@@ -326,7 +413,8 @@ def cost_card(db, recipe_id, factor=1.0):
         "menu_price": menu,
         "actual_food_cost_pct": actual_pct,
         "actual_gross_profit": actual_gp,
-        "yield_amount": (r["yield_amount"] * factor) if r.get("yield_amount") else None,
-        "yield_unit": r.get("yield_unit"),
+        "yield_amount": (ey[0] * factor) if ey[0] else None,
+        "yield_unit": ey[1],
+        "yield_source": ey[2],
         "allergens": sorted(allergen_items(db, recipe_id)),
     }

@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.3.3-beta (2026-11-27) - tester fixes, round 3
+
+Fixes from Derrek's test of 0.3.2-beta.
+
+**Scale dish (crash and batch yield)**
+- Saving a scaled recipe or cost card PDF no longer trips over the Scale box's
+  modal grab (that was the likely cause of the generic "BrigadeOS could not finish
+  that" box after the preview filled). The file box is parented to the Scale box
+  and the grab is released while it is open.
+- The scaled batch yield is the dish's yield multiplied by the exact factor
+  (1,085 g of ciabatta scaled 600 g → 1,000 g is 1,808 g, not 1,250 g). The base
+  recipe is never changed: Save PDF prints a copy for the binder.
+- Amounts such as 1,085 are accepted (thousands separators) and entry boxes no
+  longer insert commas, so a re-save cannot reject a shown yield.
+
+**Uncosted lines on the Cost Card**
+- Lines such as Water now show on the Cost Card (and the cost-card PDF) with the
+  amount and unit, $0.00, and the note "covered by Q-factor". They are not added
+  to the food total.
+
+**Batch yield, automatic**
+- The default batch yield is the sum of every ingredient amount (costed or
+  uncosted) that converts to the yield unit: weight with weight, volume with
+  volume. You can type a different number (for example after baking loss). The
+  box says "automatic" or "typed", and Back to automatic restores the sum. Same
+  on the Cost Card and the Recipe. Existing dishes that already had a typed yield
+  keep it; new or blank yields use the automatic sum.
+
+**One unit list, everywhere**
+- Every unit drop-down uses the full master list from Inventory > Add/Edit item >
+  On hand: g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen,
+  case, can. That includes Vendor sells by and Add ingredient (which now offers
+  each). A unit that cannot convert for costing can still be chosen; on Save a
+  plain message explains what is needed. Costing math is unchanged.
+
+**Arrow keys in popups**
+- Up and Down work in drop-downs while a popup (Add/Edit item, and the other
+  boxes) is open. Tab moves, Enter saves (except in a multi-line text box), and
+  Escape closes. Opening a drop-down no longer hits a KeyError on the list
+  window (that also showed the generic "could not finish that" box).
+
+**House-Made from a dish**
+- Make House-Made item on a dish such as Ciabatta uses the automatic batch yield
+  if needed, will not create a second item for the same dish, and needs a weight
+  or a volume so the cost per kg or per L can be worked out. The How to use page
+  explains using the bread as a House-Made ingredient in a sandwich.
+
+**How to use, data, tests**
+- The tutorial says scaling prints a binder copy and never changes the base
+  recipe, that batch yield is automatic, and how to use house-made bread in a
+  sandwich.
+- Files from 0.3.2 and earlier are upgraded when opened (schema 7: a flag for
+  typed vs automatic yield). Existing typed yields are kept.
+- 21 new tests (282 in all) for the ciabatta scale case and the rest of this round.
+
+
+
 ## 0.3.2-beta (2026-11-27) - tester fixes, round 2
 
 Fixes from Derrek's test of 0.3.1-beta.

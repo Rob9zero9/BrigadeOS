@@ -52,18 +52,25 @@ class SharedRecord(unittest.TestCase):
         db.update_line(lid, amount=300, unit="g")                    # edited on the Cost Card
         self.assertEqual(db.list_lines(r)[0]["amount"], 300.0)
 
-    def test_uncosted_lines_stay_off_the_cost_card(self):
+    def test_uncosted_lines_show_on_the_cost_card_at_zero_and_are_not_added_to_food_total(self):
         db, ids = kitchen()
         r = db.add_recipe("Salad")
         db.add_costed_line(r, ids["lettuce"], 1, "kg")
         before = costing.cost_card(db, r)["food_total"]
-        for t in ("salt and pepper to taste", "pinch of paprika", "one bay leaf"):
-            db.add_text_line(r, t)
+        db.add_text_line(r, "Water", 450, "g")
+        db.add_text_line(r, "salt and pepper to taste")
         card = costing.cost_card(db, r)
         self.assertEqual(card["food_total"], before)
-        self.assertEqual(len(card["lines"]), 1)
-        self.assertEqual(len(db.list_lines(r)), 4)
-        self.assertEqual(len(db.list_lines(r, "text")), 3)
+        self.assertEqual(len(card["lines"]), 3)
+        water, salt = card["lines"][1], card["lines"][2]
+        self.assertEqual((water["name"], water["amount"], water["unit"], water["total"]),
+                         ("Water", 450.0, "g", 0.0))
+        self.assertEqual(water["note"], "covered by Q-factor")
+        self.assertFalse(water["costed"])
+        self.assertEqual((salt["name"], salt["amount"], salt["total"]),
+                         ("salt and pepper to taste", None, 0.0))
+        self.assertEqual(len(db.list_lines(r)), 3)
+        self.assertEqual(len(db.list_lines(r, "text")), 2)
 
     def test_saved_to_disk_and_reloaded(self):
         path = os.path.join(tempfile.mkdtemp(), "t.db")

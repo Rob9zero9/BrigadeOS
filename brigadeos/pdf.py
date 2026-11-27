@@ -285,11 +285,27 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     pdf.y -= 15
     for c in card["lines"]:
         pdf.need(16)
+        name = c["name"]
+        if not c.get("costed", True):
+            name = c["name"] + "  (covered by Q-factor)"
+            if c["amount"] is not None and c["unit"]:
+                v, u = units.display(c["amount"], c["unit"], system)
+                qty = (units.fmt_amount if card["factor"] != 1 else units.fmt)(v)
+            else:
+                v, u, qty = None, "", ""
+            pdf.text(MARGIN, pdf.y, name, 10, color=STEEL)
+            pdf.text(MARGIN + 300, pdf.y, qty, 10, align="right")
+            pdf.text(MARGIN + 310, pdf.y, u, 10)
+            pdf.text(MARGIN + 425, pdf.y, _money(cur, 0) + (f"/{u}" if u else ""), 10,
+                     align="right")
+            pdf.text(W - MARGIN, pdf.y, _money(cur, 0), 10, align="right")
+            pdf.y -= 15
+            continue
         v, u = units.display(c["amount"], c["unit"], system, c["pack_count"])
         uc = None
         if c["unit_cost"] is not None:
             uc = c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"])
-        pdf.text(MARGIN, pdf.y, c["name"], 10)
+        pdf.text(MARGIN, pdf.y, name, 10)
         pdf.text(MARGIN + 300, pdf.y, (units.fmt_amount if card["factor"] != 1 else units.fmt)(v),
                  10, align="right")
         pdf.text(MARGIN + 310, pdf.y, u, 10)

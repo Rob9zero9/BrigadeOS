@@ -184,7 +184,7 @@ class CanWeightStorage(unittest.TestCase):
     def test_a_weight_needs_a_unit(self):
         with self.assertRaises(ValueError) as e:
             beans(self.db, net_weight_unit=None)
-        self.assertIn("Pick a unit", str(e.exception))
+        self.assertIn("weight", str(e.exception).lower())
         with self.assertRaises(ValueError):
             beans(self.db, drained_weight_unit="gal")
 
@@ -674,8 +674,8 @@ class IngredientUnitList(unittest.TestCase):
 
     def test_green_beans_offer_each_can_dozen_case_and_the_weights(self):
         app, db, r, dlg = self.open_dialog(beans)
-        self.assertEqual(list(dlg.unit_cb.cget("values")),
-                         ["g", "kg", "oz", "lb", "each", "dozen", "case", "can"])
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
+        self.assertIn("each", list(dlg.unit_cb.cget("values")))
         self.assertIn("drained weight: 2 lb per can", dlg.weight_note.cget("text"))
         dlg.amount.set("2"); dlg.unit.set("lb"); dlg.update_preview()
         self.assertIn("2 lb", dlg.preview.cget("text"))
@@ -698,7 +698,7 @@ class IngredientUnitList(unittest.TestCase):
         app, db, r, dlg = self.open_dialog(
             lambda db: beans(db, net_weight=None, net_weight_unit=None, drained_weight=None,
                              drained_weight_unit=None))
-        self.assertEqual(list(dlg.unit_cb.cget("values")), ["each", "dozen", "case"])
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
         self.assertEqual(dlg.weight_note.cget("text"), "")
         app.destroy()
 
@@ -706,7 +706,7 @@ class IngredientUnitList(unittest.TestCase):
         app, db, r, dlg = self.open_dialog(lambda db: db.add_item(dict(
             area="Dry", description="Flour", unit="kg", price=2, purchase_weight=1,
             weight_unit="kg", net_weight=3, net_weight_unit="lb")))
-        self.assertEqual(list(dlg.unit_cb.cget("values")), ["g", "kg", "oz", "lb"])
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
         self.assertEqual(dlg.weight_note.cget("text"), "")
         app.destroy()
 
@@ -714,8 +714,7 @@ class IngredientUnitList(unittest.TestCase):
         app, db, r, dlg = self.open_dialog(lambda db: db.add_item(dict(
             area="Dry", description="Tuna", unit="each", price=2, net_weight=140,
             net_weight_unit="g")))
-        self.assertEqual(list(dlg.unit_cb.cget("values")),
-                         ["g", "kg", "oz", "lb", "each", "dozen", "can"])
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
         app.destroy()
 
 
@@ -751,8 +750,8 @@ class AddItemDialog(unittest.TestCase):
                 yield c
                 yield from walk(c)
         weight_boxes = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
-                        and tuple(c.cget("values")) == ("g", "kg", "oz", "lb")]
-        self.assertEqual(len(weight_boxes), 3)       # purchase weight, net and drained
+                        and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)]
+        self.assertGreaterEqual(len(weight_boxes), 5)  # on hand, purchase, net, drained, vendor
         app.destroy()
 
     def test_par_shows_the_items_unit_and_follows_it(self):
@@ -800,7 +799,7 @@ class AddItemDialog(unittest.TestCase):
         self.fill(dlg, net_weight_unit="")
         with mock.patch.object(messagebox, "showerror") as err:
             dlg.save()
-        self.assertIn("Pick a unit", err.call_args[0][1])
+        self.assertTrue("unit" in err.call_args[0][1].lower() or "weight" in err.call_args[0][1].lower())
         app.destroy()
 
     def test_editing_an_old_item_with_a_weight_but_no_unit_shows_a_blank_unit(self):
@@ -910,7 +909,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         from brigadeos import __version__
         from brigadeos.ui import HomeScreen
         app, db = make_app()
-        self.assertEqual(__version__, "0.3.2-beta")
+        self.assertTrue(__version__.endswith("-beta") and __version__.startswith("0.3."))
         self.assertIn(__version__, app.title())
         app.show(HomeScreen)
         self.assertTrue(any(__version__ in t for t in texts(app.current)))

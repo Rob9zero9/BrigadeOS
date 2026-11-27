@@ -12,7 +12,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import costing, pdf, rules, units
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm,
-                        focus_list, modal, money_text, unit_combo)
+                        focus_list, modal, money_text, release_grab, restore_grab,
+                        unit_combo)
 
 # Batch yield is a weight or a volume (a House-Made item is costed per kg or per L).
 YIELD_UNITS = units.WEIGHT_UNITS + units.VOLUME_UNITS
@@ -202,7 +203,7 @@ class DishScreen(tk.Frame):
         if money:
             var = tk.StringVar(value=money_text(v))
         else:
-            var = tk.StringVar(value=units.fmt(v) if numeric and v is not None else (v or ""))
+            var = tk.StringVar(value=units.fmt_input(v) if numeric and v is not None else (v or ""))
         e = ttk.Entry(parent, textvariable=var, width=width)
         e.grid(row=row, column=col + 1, sticky="w", padx=(0, 14), pady=2)
         self.bind_save(e, field, var, numeric)
@@ -214,6 +215,118 @@ class DishScreen(tk.Frame):
         cb.grid(row=row, column=col, sticky="w", padx=(0, 14))
         self.bind_save(cb, field, var)
         return cb
+
+    def yield_row(self, parent, row, col):
+        """Batch yield amount + unit + automatic/typed indicator, same on both views."""
+        tk.Label(parent, text="Batch yield", bg=BG, fg=CHARCOAL,
+                 font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
+                                                  padx=(0, 4), pady=2)
+        fr = tk.Frame(parent, bg=BG)
+        fr.grid(row=row, column=col + 1, columnspan=2, sticky="w", pady=2)
+        amt, unit, src = costing.effective_yield(self.app.db, self.rid)
+        self.yield_var = tk.StringVar(value=units.fmt_input(amt) if amt else "")
+        self.yield_unit_var = tk.StringVar(value=unit or "g")
+        top = tk.Frame(fr, bg=BG)
+        top.pack(anchor="w")
+        e = ttk.Entry(top, textvariable=self.yield_var, width=8)
+        e.pack(side="left")
+        cb = unit_combo(top, self.yield_unit_var, units.MASTER_UNITS, width=6)
+        cb.pack(side="left", padx=(4, 6))
+        self.yield_mode_row = tk.Frame(fr, bg=BG)
+        self.yield_mode_row.pack(anchor="w", pady=(1, 0))
+        self.yield_mode = tk.Label(self.yield_mode_row, text="", bg=BG, fg=STEEL,
+                                   font=(self.app.family, 10))
+        self.yield_mode.pack(side="left")
+        self.yield_btn_host = self.yield_mode_row
+        self.yield_auto_btn = None
+        e.bind("<FocusOut>", self.save_yield)
+        e.bind("<Return>", self.save_yield)
+        cb.bind("<<ComboboxSelected>>", self.on_yield_unit)
+        self.show_yield_mode(src)
+        self._yield_entry = e
+
+    def show_yield_mode(self, src):
+        if not hasattr(self, "yield_mode"):
+            return
+        if self.yield_auto_btn is not None:
+            self.yield_auto_btn.destroy()
+            self.yield_auto_btn = None
+        if src == "auto":
+            self.yield_mode.config(text="automatic (sum of the ingredients)")
+        elif src == "typed":
+            self.yield_mode.config(text="typed")
+            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="Back to automatic",
+                                             command=self.use_auto_yield, style="Small.TButton")
+            self.yield_auto_btn.pack(side="left", padx=(8, 0))
+        else:
+            self.yield_mode.config(text="automatic")
+
+    def use_auto_yield(self):
+        unit = self.yield_unit_var.get() or "g"
+        self.app.db.update_recipe(self.rid, yield_amount="", yield_unit=unit, yield_is_manual=0)
+        self.status.config(text="")
+        self.refresh()
+
+    def refresh_yield(self):
+        if not hasattr(self, "yield_var"):
+            return
+        # Don't overwrite the box the person is still typing in.
+        try:
+            if self.focus_get() is self._yield_entry:
+                return
+        except tk.TclError:
+            pass
+        amt, unit, src = costing.effective_yield(self.app.db, self.rid)
+        shown = units.fmt_input(amt) if amt else ""
+        if self.yield_var.get() != shown:
+            self.yield_var.set(shown)
+        if unit and self.yield_unit_var.get() != unit:
+            self.yield_unit_var.set(unit)
+        self.show_yield_mode(src)
+
+    def save_yield(self, _e=None):
+        from .db import friendly_number
+        typed = self.yield_var.get().strip()
+        unit = self.yield_unit_var.get() or "g"
+        if not typed:
+            self.app.db.update_recipe(self.rid, yield_amount="", yield_unit=unit,
+                                      yield_is_manual=0)
+            self.status.config(text="")
+            self.refresh()
+            return "break"
+        try:
+            v = friendly_number("yield_amount", typed)
+        except ValueError as e:
+            self.status.config(text=str(e))
+            return "break"
+        if v <= 0:
+            self.status.config(text="Batch yield must be more than 0.")
+            return "break"
+        auto_amt, auto_unit = costing.auto_yield(self.app.db, self.rid, unit)
+        if auto_amt is not None and auto_unit == unit and abs(v - auto_amt) < 1e-6:
+            self.app.db.update_recipe(self.rid, yield_amount="", yield_unit=unit,
+                                      yield_is_manual=0)
+        else:
+            self.app.db.update_recipe(self.rid, yield_amount=v, yield_unit=unit,
+                                      yield_is_manual=1)
+        self.status.config(text="")
+        self.refresh()
+        return "break"
+
+    def on_yield_unit(self, _e=None):
+        unit = self.yield_unit_var.get() or "g"
+        r = self.recipe
+        if r.get("yield_is_manual") and r.get("yield_amount") and r.get("yield_unit"):
+            try:
+                v = units.convert(r["yield_amount"], r["yield_unit"], unit)
+                self.app.db.update_recipe(self.rid, yield_amount=v, yield_unit=unit,
+                                          yield_is_manual=1)
+            except units.UnitError:
+                # Keep the typed number, just change the unit (user is correcting it).
+                self.app.db.update_recipe(self.rid, yield_unit=unit, yield_is_manual=1)
+        else:
+            self.app.db.update_recipe(self.rid, yield_unit=unit, yield_is_manual=0)
+        self.refresh()
 
     # -- views ------------------------------------------------------------
     def switch(self, view):
@@ -234,13 +347,12 @@ class DishScreen(tk.Frame):
         fields.pack(fill="x")
         self.entry(fields, "Portions", "portions", row=0, col=0)
         self.entry(fields, "Serving size", "serving_size", row=0, col=2)
-        self.combo(fields, "serving_unit", rules.UNITS, 0, 4, "g")
+        self.combo(fields, "serving_unit", units.MASTER_UNITS, 0, 4, "g")
         self.entry(fields, "Prepared by", "prepared_by", width=18, numeric=False, row=0, col=5)
         self.entry(fields, "Q-factor %", "q_factor_pct", row=1, col=0)
         self.entry(fields, "COGS %", "cogs_pct", row=1, col=2)
         self.entry(fields, "Menu price", "menu_price", row=1, col=4, money=True)
-        self.entry(fields, "Batch yield", "yield_amount", row=1, col=6)
-        self.combo(fields, "yield_unit", YIELD_UNITS, 1, 8, "L")
+        self.yield_row(fields, row=1, col=6)
 
         mid = tk.Frame(self.body, bg=BG)
         mid.pack(fill="both", expand=True, pady=(10, 0))
@@ -253,6 +365,7 @@ class DishScreen(tk.Frame):
         bar = tk.Frame(left, bg=BG)
         bar.pack(side="bottom", fill="x", pady=(6, 0))
         self.lines = self.make_tree(left, cols, height=4)
+        self.lines.tag_configure("text", foreground=STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
         for text, cmd in (("Add ingredient", self.add_costed), ("Edit", self.edit_line),
@@ -305,8 +418,7 @@ class DishScreen(tk.Frame):
         fields.pack(fill="x")
         self.entry(fields, "Station", "station", width=16, numeric=False, row=0, col=0)
         self.entry(fields, "Portions", "portions", row=0, col=2)
-        self.entry(fields, "Batch yield", "yield_amount", row=0, col=4)
-        self.combo(fields, "yield_unit", YIELD_UNITS, 0, 6, "L")
+        self.yield_row(fields, row=0, col=4)
         self.entry(fields, "Hold at", "holding_temp", row=0, col=7)
         self.combo(fields, "holding_temp_unit", units.TEMP_UNITS, 0, 9, "°C")
 
@@ -423,6 +535,17 @@ class DishScreen(tk.Frame):
         self.lines.delete(*self.lines.get_children())
         if self.view == "cost":
             for c in card["lines"]:
+                if not c.get("costed", True):
+                    if c["amount"] is not None and c["unit"]:
+                        v, u = self.shown(c["amount"], c["unit"])
+                        qty, size = units.fmt(v), u
+                    else:
+                        qty, size = "", ""
+                    self.lines.insert("", "end", iid=str(c["line"]["id"]), tags=("text",),
+                                      values=(c["name"] + "  (covered by Q-factor)",
+                                              qty, size, money(self.app, 0),
+                                              money(self.app, 0), ""))
+                    continue
                 v, u = self.shown(c["amount"], c["unit"], c["pack_count"])
                 uc = (None if c["unit_cost"] is None else
                       c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"]))
@@ -453,7 +576,7 @@ class DishScreen(tk.Frame):
                 self.actuals.pack_forget()
             self.refresh_link()
         else:
-            costed = {c["line"]["id"]: c for c in card["lines"]}
+            costed = {c["line"]["id"]: c for c in card["lines"] if c.get("costed", True)}
             for ln in db.list_lines(self.rid):
                 if ln["kind"] == "costed":
                     c = costed[ln["id"]]
@@ -481,6 +604,7 @@ class DishScreen(tk.Frame):
             style.configure("Steps.Treeview", rowheight=20 * lines_max + 10)
             self.reselect(self.steps, ssel)
         self.reselect(self.lines, sel)
+        self.refresh_yield()
 
     @staticmethod
     def reselect(tree, sel):
@@ -688,11 +812,34 @@ class DishScreen(tk.Frame):
 
     def make_house_item(self):
         r = self.recipe
-        if not r.get("yield_amount") or not r.get("yield_unit"):
+        amt, unit, src = costing.effective_yield(self.app.db, self.rid)
+        if not amt or not unit:
             messagebox.showinfo("House-Made item", "Set the batch yield first (for example "
-                                "5 L), so the cost per L or kg can be worked out.", parent=self)
+                                "1 kg), so the cost per L or kg can be worked out. If the "
+                                "yield box says Automatic, add ingredients with a weight or "
+                                "a volume first.", parent=self)
             return
-        basis = "L" if units.dimension(r["yield_unit"]) == "volume" else "kg"
+        try:
+            dim = units.dimension(unit)
+        except units.UnitError:
+            dim = None
+        if dim not in ("weight", "volume"):
+            messagebox.showinfo("House-Made item", "The batch yield needs to be a weight or "
+                                "a volume (for example 1,085 g or 5 L), not a count, so the "
+                                "cost per kg or per L can be worked out.", parent=self)
+            return
+        basis = "L" if dim == "volume" else "kg"
+        # Persist the automatic yield so the House-Made cost has a number to use.
+        if not r.get("yield_amount") or not r.get("yield_unit"):
+            self.app.db.update_recipe(self.rid, yield_amount=amt, yield_unit=unit,
+                                      yield_is_manual=0)
+        existing = self.app.db.house_item_for_recipe(self.rid)
+        if existing:
+            messagebox.showinfo("House-Made item",
+                                f"'{existing['description']}' is already the House-Made item "
+                                "for this dish. Open it in Inventory to change it.",
+                                parent=self)
+            return
         try:
             self.app.db.add_item(dict(area=rules.HOUSE_MADE, description=r["name"], on_hand=0,
                                       unit=basis, recipe_id=self.rid))
@@ -711,19 +858,29 @@ class DishScreen(tk.Frame):
         safe = "".join(ch for ch in self.recipe["name"] if ch not in '\\/:*?"<>|').strip()
         return f"{safe} - {label}" + (f" x{units.fmt(factor)}" if factor != 1 else "") + ".pdf"
 
-    def save_pdf(self, factor=1.0, view=None):
+    def save_pdf(self, factor=1.0, view=None, parent=None):
+        parent = parent or self
         downloads = os.path.join(os.path.expanduser("~"), "Downloads")
-        path = filedialog.asksaveasfilename(
-            parent=self, defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
-            initialdir=downloads if os.path.isdir(downloads) else os.path.expanduser("~"),
-            initialfile=self.default_name(view, factor))
+        held = release_grab(parent)
+        try:
+            path = filedialog.asksaveasfilename(
+                parent=parent, defaultextension=".pdf", filetypes=[("PDF", "*.pdf")],
+                initialdir=downloads if os.path.isdir(downloads) else os.path.expanduser("~"),
+                initialfile=self.default_name(view, factor))
+        finally:
+            restore_grab(held)
         if path:
             try:
                 self.write_pdf(path, factor, view)
             except OSError as e:
                 messagebox.showerror("Save PDF", "Could not save the PDF there "
                                      f"({e.strerror or 'the file cannot be written'}). "
-                                     "Pick another folder.", parent=self)
+                                     "Pick another folder.", parent=parent)
+                return
+            except Exception:
+                messagebox.showerror("Save PDF", "Sorry, BrigadeOS could not write that PDF. "
+                                     "The saved dish is unchanged. Try again, or pick another "
+                                     "folder.", parent=parent)
                 return
             self.status.config(text=f"Saved {path}", fg=STEEL)
 
@@ -740,7 +897,8 @@ class DishScreen(tk.Frame):
 
 def _same(a, b):
     try:
-        return abs(float(a) - float(b)) < 1e-9
+        return abs(float(str(a).replace(",", "").replace(" ", "")) -
+                   float(str(b).replace(",", "").replace(" ", ""))) < 1e-9
     except ValueError:
         return False
 
@@ -791,9 +949,9 @@ class IngredientDialog(tk.Toplevel):
         return self.items[self.labels.index(lab)] if lab in self.labels else None
 
     def allowed_units(self, item):
-        """Units offered for this item, all from the master unit list. A counted item that has
-        a can weight entered can also be used by 'can' (one pack unit) and g, kg, oz, lb."""
-        return costing.line_unit_choices(self.db, item)
+        """Every unit box shows the one master list. A unit that cannot be costed is still
+        offered; Save explains what is needed."""
+        return list(units.MASTER_UNITS)
 
     def on_item(self, keep_unit=False):
         item = self.current_item()
@@ -802,9 +960,16 @@ class IngredientDialog(tk.Toplevel):
         allowed = self.allowed_units(item)
         self.unit_cb.configure(values=allowed, height=len(allowed))
         if not keep_unit or self.unit.get() not in allowed:
-            self.unit.set("each" if "each" in allowed else allowed[0])
-        self.weight_note.config(text=costing.weight_note(item)
-                                if "can" in allowed and "lb" in allowed else "")
+            # Start on a unit that can actually be costed, if there is one; otherwise the item's unit.
+            fits = costing.line_unit_choices(self.db, item)
+            default = item.get("unit") if item.get("unit") in allowed else None
+            self.unit.set((fits[0] if fits else default) or allowed[0])
+        counted = False
+        try:
+            counted = units.dimension(item["unit"], item.get("pack_count")) == "count"
+        except units.UnitError:
+            pass
+        self.weight_note.config(text=costing.weight_note(item) if counted else "")
         self.update_preview()
 
     def update_preview(self):
@@ -825,6 +990,10 @@ class IngredientDialog(tk.Toplevel):
         item = self.current_item()
         if not item:
             messagebox.showerror("Cannot save", "Pick an inventory item.", parent=self)
+            return
+        why = costing.why_unit_does_not_fit(self.db, item, self.unit.get(), "ingredient")
+        if why:
+            messagebox.showerror("Cannot save", why, parent=self)
             return
         try:
             if self.line:
@@ -1054,10 +1223,10 @@ class ScaleDialog(tk.Toplevel):
         chosen_is_saved = m["line"]["id"] == self.screen.recipe["main_line_id"]
         self.main_note.config(text="" if chosen_is_saved or not m["costed"] else
                               "This becomes the dish's main item when you save a PDF.")
-        choices = costing.scale_choices(self.db, m)
+        choices = list(units.MASTER_UNITS)
         self.unit_cb.configure(values=choices, height=len(choices))
-        self.unit.set(m["unit"])
-        self.amount.set(units.fmt(m["amount"]).replace(",", ""))
+        self.unit.set(m["unit"] if m["unit"] in choices else choices[0])
+        self.amount.set(units.fmt_input(m["amount"]))
         self.update_math()
 
     def factor(self):
@@ -1083,7 +1252,7 @@ class ScaleDialog(tk.Toplevel):
         new_in_orig = k * m["amount"]
         same = self.unit.get() == m["unit"]
         self.math.config(text=(
-            f"Scale factor = new ÷ original = {units.fmt(float(self.amount.get().replace(',', '')))} "
+            f"Scale factor = new ÷ original = {units.fmt(costing.parse_new_amount(self.amount.get()))} "
             f"{self.unit.get()}"
             + ("" if same else f" ({units.fmt(new_in_orig)} {m['unit']})")
             + f" ÷ {units.fmt(m['amount'])} {m['unit']} = {units.fmt(k)}"))
@@ -1113,4 +1282,4 @@ class ScaleDialog(tk.Toplevel):
         if m["costed"] and not self.screen.recipe["main_line_id"]:
             self.db.set_main_line(self.screen.rid, m["line"]["id"])   # remember the pick
             self.screen.refresh()
-        self.screen.save_pdf(factor=k, view=view)
+        self.screen.save_pdf(factor=k, view=view, parent=self)

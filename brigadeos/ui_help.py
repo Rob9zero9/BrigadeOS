@@ -60,16 +60,14 @@ RULES = [
 
 UNITS_HELP = [
     ("One list of units, everywhere.",
-     "Every unit box offers units from the same list. Weight: g, kg, oz, lb. Volume: ml, L, "
-     "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case. And can, which is one "
-     "pack unit (the same as each) and shows up only for a counted item that has a can weight. "
-     "A box that has to match something else shows only the units that fit: Vendor sells by "
-     "matches the item's unit, and Purchase weight and the can weights are weight only."),
+     "Every unit box uses the same full list. Weight: g, kg, oz, lb. Volume: ml, L, "
+     "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case, and can. "
+     "If you pick a unit that cannot be costed (cups of flour, or each without a pack or can "
+     "weight), you can still choose it; on Save, a plain message explains what is needed."),
     ("Weight and volume do not mix.",
      "BrigadeOS does not know how heavy a cup of flour is. An item you count in kg can go in a "
-     "recipe as g, kg, oz or lb but not as cups. Pick a unit of the same kind as the item. "
-     "A counted item with a can weight is the one exception: it can be used by the can or by "
-     "weight."),
+     "recipe as g, kg, oz or lb. A counted item with a can weight can be used by the can or by "
+     "weight. Costing itself only runs when the units can convert."),
     ("Prices have the currency in front and two decimals.",
      "Type just the number, like 45 or 45.50, with no currency sign. The sign you chose in "
      "Settings is shown beside the box."),
@@ -87,10 +85,26 @@ SCALE_STEPS = [
     "too). Amounts are rounded the way a cook reads them.",
     "An uncosted line that has an amount (like 750 ml water) scales too. A line with no amount, "
     "like salt and pepper to taste, stays as written.",
-    "The box shows a preview of every line before and after. Then save the scaled recipe or "
-    "cost card as a PDF. Your saved dish is never changed.",
+    "Save PDF prints a scaled recipe or cost card for the binder. The base recipe is never "
+    "changed.",
+    "Batch yield is worked out automatically as the sum of the ingredient amounts (weight "
+    "with weight, volume with volume, including uncosted lines such as water). You can type a "
+    "different number, for example after baking loss, and press Back to automatic to return.",
     "A weight cannot be scaled to a volume (5 kg of chicken to 3 cups): BrigadeOS does not "
     "know the density, so it asks you to pick the same kind of unit.",
+]
+
+HOUSE_INTRO = ("A dish you make in-house, such as a loaf of ciabatta, can become a "
+               "House-Made item so other dishes can use it at its real cost.")
+HOUSE_STEPS = [
+    "Open the bread's Cost Card or Recipe and press Make House-Made item. The loaf appears "
+    "under the House-Made tab in Inventory, costed from the recipe: food total ÷ batch yield.",
+    "In a sandwich recipe, add that House-Made bread as an ingredient (for example 80 g of "
+    "the ciabatta). The sandwich's cost card then uses the real cost of the loaf, not a "
+    "guessed purchased price.",
+    "If the bread is already a House-Made item, the button tells you so rather than making a "
+    "second one. The batch yield needs to be a weight or a volume so the cost per kg or per L "
+    "can be worked out; the automatic yield is enough.",
 ]
 
 EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the Dry tab, click "
@@ -229,6 +243,11 @@ class HowToScreen(tk.Frame):
         heading("Scaling a recipe up or down")
         para(SCALE_INTRO)
         for line in SCALE_STEPS:
+            para("•  " + line, indent=8)
+
+        heading("House-Made items, such as bread in a sandwich")
+        para(HOUSE_INTRO)
+        for line in HOUSE_STEPS:
             para("•  " + line, indent=8)
 
         heading("Example: green beans, from the shelf to the Order Sheet")

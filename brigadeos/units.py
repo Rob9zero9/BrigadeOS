@@ -121,6 +121,12 @@ def fmt(v):
     return "0" if s in ("-0", "") else s
 
 
+def fmt_input(v):
+    """What a typing box should show: the same rounding as fmt, but no thousands commas,
+    so typing '1085' never comes back as '1,085' (which used to fail when saved again)."""
+    return fmt(v).replace(",", "")
+
+
 def c_to_f(c):
     return c * 9.0 / 5.0 + 32.0
 

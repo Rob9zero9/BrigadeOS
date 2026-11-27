@@ -8,7 +8,7 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS recipes (
     menu_price REAL,
     yield_amount REAL,
     yield_unit TEXT,
+    yield_is_manual INTEGER NOT NULL DEFAULT 0,
     holding_temp REAL,
     holding_temp_unit TEXT,
     main_line_id INTEGER
@@ -123,8 +124,14 @@ def friendly_number(key, raw, allow_negative=False):
     import math
     label, example = FIELD_LABELS.get(key, (key.replace("_", " ").capitalize(), "5"))
     text = str(raw).strip()
+    # Accept 1,085 or 1 085 (thousands separators). "1,5" is not a thousands group and is
+    # refused, so a typo is not silently turned into 15.
+    import re
+    compact = text.replace(" ", "")
+    if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", compact):
+        compact = compact.replace(",", "")
     try:
-        v = float(text)
+        v = float(compact)
         if not math.isfinite(v):
             raise ValueError
     except (TypeError, ValueError):
@@ -151,7 +158,7 @@ def clean_item(data):
         raise ValueError("Please enter a description.")
     if item["area"] not in rules.AREAS:
         raise ValueError("Pick a storage area from the list.")
-    if item["unit"] not in rules.UNITS:
+    if item["unit"] not in rules.LINE_UNITS:
         raise ValueError("Pick a unit from the list.")
     for k in NUMERIC:
         v = item[k]
@@ -173,7 +180,9 @@ def clean_item(data):
         if item[k] is None:
             item[k + "_unit"] = None
         elif item[k + "_unit"] not in rules.WEIGHT_UNITS:
-            raise ValueError(f"Pick a unit (g, kg, oz or lb) for the {label.lower()}.")
+            raise ValueError(f"{label} needs a weight (g, kg, oz or lb), not "
+                             f"'{item[k + '_unit']}'. BrigadeOS doesn't convert a volume or "
+                             "a count into a weight without knowing how heavy it is.")
     if item["net_weight"] is not None and item["drained_weight"] is not None:
         from . import units
         if (units.convert(item["drained_weight"], item["drained_weight_unit"], "g") >
@@ -187,7 +196,7 @@ def clean_item(data):
         from . import units
         if item["vendor_case_amount"] <= 0:
             raise ValueError("The vendor case size must be more than 0.")
-        if item["vendor_case_unit"] not in rules.UNITS:
+        if item["vendor_case_unit"] not in rules.LINE_UNITS:
             raise ValueError("Pick a unit for the vendor case size.")
         try:
             units.convert(1.0, item["vendor_case_unit"], item["unit"], item["pack_count"])
@@ -196,12 +205,12 @@ def clean_item(data):
                              f"to this item's unit ({item['unit']}). Pick a matching unit.")
     for k in ("vendor", "pack_size"):
         item[k] = (item[k] or "").strip() or None
-    if item["weight_unit"] not in rules.WEIGHT_UNITS:
-        item["weight_unit"] = None
     if item["purchase_weight"] is None:
         item["weight_unit"] = None
-    elif item["weight_unit"] is None:
-        raise ValueError("Pick a unit for the purchase weight.")
+    elif item["weight_unit"] not in rules.WEIGHT_UNITS:
+        raise ValueError("Purchase weight needs a weight (g, kg, oz or lb), not "
+                         f"'{item['weight_unit'] or 'a blank unit'}'. BrigadeOS doesn't convert "
+                         "a volume or a count into a weight without knowing how heavy it is.")
     if rules.is_house_made(item["area"]):
         # House-Made: no vendor/pack/price/par/yield. Never a par (spec section 5).
         for k in PURCHASED_ONLY:
@@ -250,6 +259,11 @@ class Database:
         rcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")]
         if rcols and "menu_price" not in rcols:  # upgrade a step-2 file in place
             self.conn.execute("ALTER TABLE recipes ADD COLUMN menu_price REAL")
+        if rcols and "yield_is_manual" not in rcols:  # 0.3.3: auto vs typed batch yield
+            self.conn.execute("ALTER TABLE recipes ADD COLUMN yield_is_manual INTEGER "
+                              "NOT NULL DEFAULT 0")
+            # Keep a yield that was already typed: do not overwrite it with a new automatic sum.
+            self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
         self.rebuild_items_if_old()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
@@ -401,7 +415,8 @@ class Database:
     # ---- recipes (one record, two views) ---------------------------------
     RECIPE_FIELDS = ["name", "station", "notes", "portions", "serving_size", "serving_unit",
                      "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
-                     "yield_unit", "holding_temp", "holding_temp_unit", "main_line_id"]
+                     "yield_unit", "yield_is_manual", "holding_temp", "holding_temp_unit",
+                     "main_line_id"]
 
     def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
@@ -438,11 +453,17 @@ class Database:
                 v = v if (v or "").strip() else None
             elif k in ("serving_unit", "yield_unit"):
                 v = v or None
-                if v is not None and v not in rules.UNITS:
+                if v is not None and v not in rules.LINE_UNITS:
                     raise ValueError("Pick a unit from the list.")
+            elif k == "yield_is_manual":
+                v = 1 if v else 0
             clean[k] = v
         if not clean:
             return
+        # A yield amount typed through older callers (or the API) is a typed yield, unless
+        # this same call set yield_is_manual itself (the screens always pass both).
+        if "yield_amount" in clean and "yield_is_manual" not in clean:
+            clean["yield_is_manual"] = 0 if clean["yield_amount"] is None else 1
         sets = ",".join(f"{k}=?" for k in clean)
         self.conn.execute(f"UPDATE recipes SET {sets} WHERE id=?",
                           list(clean.values()) + [recipe_id])

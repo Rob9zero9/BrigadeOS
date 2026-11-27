@@ -104,7 +104,7 @@ class DishScreenSmoke(unittest.TestCase):
         self.assertEqual(len(scr.lines.get_children()), 2)        # costed + uncosted
         db.update_line(lid, amount=800)                            # as the Edit dialog does
         scr.switch("cost")
-        self.assertEqual(len(scr.lines.get_children()), 1)        # uncosted line not on card
+        self.assertEqual(len(scr.lines.get_children()), 2)        # uncosted line also shows ($0)
         vals = scr.lines.item(str(lid), "values")
         self.assertEqual((vals[1], vals[2], vals[4]), ("800", "g", "$3.00"))
         self.assertEqual(scr.totals["food"][1].cget("text"), "$3.00")

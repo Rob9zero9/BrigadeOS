@@ -9,7 +9,8 @@ from tkinter import messagebox, ttk
 from . import __version__, backup, costing, rules, units
 from .db import Database
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
-                        focus_list, install_keys, modal, money_text, unit_combo)
+                        focus_list, install_keys, modal, money_text, release_grab,
+                        restore_grab, unit_combo)
 
 
 def pick_font(root):
@@ -406,7 +407,7 @@ class ItemDialog(tk.Toplevel):
         self.row = 0
         self.field("Storage area", self.combo("area", rules.AREAS))
         self.field("Description", ttk.Entry(self.body, textvariable=self.v["description"], width=38))
-        self.field("On hand", self.pair("on_hand", "unit", rules.UNITS, "Unit"))
+        self.field("On hand", self.pair("on_hand", "unit", units.MASTER_UNITS, "Unit"))
         # purchased-only
         self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
         self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
@@ -414,13 +415,13 @@ class ItemDialog(tk.Toplevel):
         self.field("Pack size", self.hinted(ttk.Entry, "pack_size", 24,
                                             "label only, e.g. #10 can"), "p")
         self.field("Purchase weight", self.pair("purchase_weight", "weight_unit",
-                                                rules.WEIGHT_UNITS, None,
+                                                units.MASTER_UNITS, None,
                                                 "only if you buy it by weight"), "p")
         self.field("Price", self.money_box("price"), "p")
         self.field("Can net weight", self.pair("net_weight", "net_weight_unit",
-                                               units.WEIGHT_PICK, None), "p")
+                                               units.MASTER_UNITS, None), "p")
         self.field("Can drained weight", self.pair("drained_weight", "drained_weight_unit",
-                                                   units.WEIGHT_PICK, None), "p")
+                                                   units.MASTER_UNITS, None), "p")
         par_row = tk.Frame(self.body, bg=BG)
         ttk.Entry(par_row, textvariable=self.v["par"], width=12).pack(side="left")
         self.par_unit = tk.Label(par_row, text="", bg=BG, fg=CHARCOAL,
@@ -548,18 +549,10 @@ class ItemDialog(tk.Toplevel):
             "only when a par is set and on hand is below it."))
 
     def update_case_units(self):
-        """Case-size units that convert to the item's unit (weight with weight, etc.)."""
-        from . import units
-        unit = self.v["unit"].get()
-        try:
-            dim = units.dimension(unit, 1)   # 'case' counts as a count when it has a pack
-        except units.UnitError:
-            dim = None
-        values = units.family_units(unit, 1) if dim else []   # from the master list
-        self.case_cb.configure(values=values, height=max(len(values), 1))
-        if self.v["vendor_case_unit"].get() not in values:
-            self.v["vendor_case_unit"].set(values[0] if values and
-                                           self.v["vendor_case_amount"].get().strip() else "")
+        """Every unit box uses the same master list. A unit that cannot convert is caught
+        on Save, with a plain message, rather than hidden."""
+        values = list(units.MASTER_UNITS)
+        self.case_cb.configure(values=values, height=len(values))
 
     def linked_recipe_id(self):
         lab = self.link_var.get()

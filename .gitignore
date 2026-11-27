@@ -10,3 +10,6 @@ __pycache__/
 # Backups and automatic restore points (if a data file is kept nearby)
 backups/
 snapshots/
+
+# Crash details written next to a data file, never ship them
+error-log.txt

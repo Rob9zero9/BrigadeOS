@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.2-beta
+# BrigadeOS 0.3.3-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.2 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.3 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -31,9 +31,9 @@ windows.
 ### 2. Unzip BrigadeOS
 
 1. In the **Files** app, go to the folder where you downloaded
-   `BrigadeOS-0.3.2-beta.zip` (often Downloads).
+   `BrigadeOS-0.3.3-beta.zip` (often Downloads).
 2. Right-click the zip file and choose **Extract Here**.
-3. Open the new folder, named `BrigadeOS-0.3.2-beta`. Leave this folder where
+3. Open the new folder, named `BrigadeOS-0.3.3-beta`. Leave this folder where
    you can find it; the app runs from it.
 
 ### 3. Start the app
@@ -56,7 +56,7 @@ add or change it later in Settings.
 
 You can start BrigadeOS from the Ubuntu applications menu:
 
-1. In the unzipped `BrigadeOS-0.3.2-beta` folder, right-click an empty spot
+1. In the unzipped `BrigadeOS-0.3.3-beta` folder, right-click an empty spot
    and choose **Open in Terminal**.
 2. Type this and press Enter:
 
@@ -77,7 +77,7 @@ first time, Ubuntu 24.04 may require you to right-click it and choose
 1. Install Python from [https://www.python.org/downloads/](https://www.python.org/downloads/).
    On the first installer screen, tick **Add python.exe to PATH**. Leave the
    **tcl/tk** option ticked (it is included by default).
-2. Right-click `BrigadeOS-0.3.2-beta.zip` and choose **Extract All…**. Open the
+2. Right-click `BrigadeOS-0.3.3-beta.zip` and choose **Extract All…**. Open the
    new folder.
 3. Double-click `run_brigadeos.pyw`. A console window should not appear; the
    BrigadeOS window opens on its own.
@@ -121,23 +121,21 @@ case of 6 #10 cans at $45.00 is $7.50 a can; with a 2 lb drained weight that is
 $3.75 per lb.
 
 **One list of units.** Every unit box draws from one master list, in this order:
-g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, can.
-U.S. volumes use the exact legal sizes (1 fl oz = 29.5735295625 ml; a tsp is 1/6 fl
-oz, a tbsp 1/2, a cup 8, a pint 16, a quart 32, a gallon 128). Boxes that must match
-something show only the part of the list that fits: *On hand*, *Serving size* and
-*Batch yield* (weight or volume) use the list without `can`; *Vendor sells by*
-shows units of the same kind as the item's unit; *Purchase weight* and the can
-weights are weight only (g, kg, oz, lb); *Add ingredient* shows the units that fit the
-item (a weight item: g, kg, oz, lb; a volume item: ml to gal; a counted item: each,
-dozen, case, plus can and the weights when it has a can weight); *Add uncosted line*
-takes the whole list. Weight and volume never convert to each other (BrigadeOS does
-not know the density). Price boxes show your Settings currency sign and two
-decimals (45 shows as 45.00).
+g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, can
+(the same list as Inventory > Add/Edit item > On hand). U.S. volumes use the exact
+legal sizes (1 fl oz = 29.5735295625 ml; a tsp is 1/6 fl oz, a tbsp 1/2, a cup 8, a
+pint 16, a quart 32, a gallon 128). A unit that cannot convert for costing (weight
+vs volume, or each without a pack or can weight) can still be chosen; on Save a
+plain message explains what is needed. Costing math is unchanged: weight and volume
+never convert to each other (BrigadeOS does not know the density). Price boxes show
+your Settings currency sign and two decimals (45 shows as 45.00).
 
 **Keyboard.** Up and Down move through every list (inventory, dishes and recipes,
 ingredients, method steps, count, order sheet) and through the home menu. In a
-drop-down box Up and Down change the choice one step; Alt+Down or F4 opens the
-list, where Up, Down and Enter pick. Enter opens or edits the selected row.
+drop-down box Up and Down change the choice one step, including drop-downs inside
+popups such as Add/Edit item; Alt+Down or F4 opens the list, where Up, Down and
+Enter pick. In a popup, Tab moves, Enter saves (except in a multi-line text box)
+and Escape closes. Enter opens or edits the selected row on a list.
 
 **Vendor sells by.** On a purchased item you can type the case the vendor
 sells, as an amount and a unit (for example 40 lb, or 20 kg). The unit may
@@ -152,8 +150,12 @@ it.
 Switch with the Cost Card / Recipe buttons. Costed ingredients come from
 inventory and show in both views; change an amount in either view and both
 update. The Recipe view also takes uncosted lines (“salt and pepper to
-taste”, or “Water” with an optional amount and unit such as 750 ml). They never enter
-the food total; the Q-factor covers them. In the Recipe Manager the buttons say
+taste”, or “Water” with an optional amount and unit such as 450 g). They also appear
+on the Cost Card as a line with the amount, $0.00 and the note “covered by Q-factor”;
+they never enter the food total. Batch yield is worked out automatically as the sum
+of ingredient amounts that convert to the yield unit (including uncosted lines). You
+can type a different number (for example after baking loss) and press Back to
+automatic. In the Recipe Manager the buttons say
 *New recipe* and *Recipe name*; on Cost Cards they say *New dish* and *Dish name*.
 
 Cost card math: line total = unit qty × unit cost; food total = sum of lines;
@@ -176,7 +178,10 @@ Press **+ Add step** (always visible), double-click a step to edit it, or
 right-click a step for Edit, Delete, Insert step above, Insert step below,
 Move up and Move down. Cancel always just closes the box.
 An allergen flag appears on both views when a dish uses a House-Made item
-with its box ticked. **Scale…** works from the main item only: pick the main item (right in the box if
+with its box ticked. A baked item such as ciabatta can be turned into a House-Made
+inventory item with **Make House-Made item**, then added as an ingredient in a
+sandwich so the sandwich is costed from the loaf. **Scale…** works from the main
+item only: pick the main item (right in the box if
 the dish has none), type the new amount and a unit of the same kind (weight with
 weight, volume with volume, counts with counts), and factor = new ÷ original.
 Both U.S. and metric work and they mix: 2 lb scaled to 5 kg is a factor of 5.51.
@@ -184,8 +189,8 @@ Every ingredient is multiplied by the factor and stays in its own unit, rounded
 the way a cook reads it (counted items scale by the factor too, uncosted lines with
 an amount scale, lines with no amount stay as written). A preview in the box shows
 every line before and after. A weight cannot scale to a volume: the box says so in
-plain words. The scaled copy prints as its own PDF with the factor and date; the
-saved dish is unchanged. Print opens a PDF in your PDF
+plain words. Save PDF prints a scaled recipe or cost card for the binder; the
+saved (base) dish is unchanged. Print opens a PDF in your PDF
 viewer; Save PDF… saves it (Downloads by default). “Show units” switches the
 screen and printout between Metric and U.S. It only changes the display,
 never the numbers you typed.

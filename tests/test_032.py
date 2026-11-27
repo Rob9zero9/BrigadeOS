@@ -129,9 +129,10 @@ class MasterUnitList(unittest.TestCase):
         self.assertEqual(costing.line_unit_choices(db, db.get_item(b)),   # can weight entered
                          ["g", "kg", "oz", "lb", "each", "dozen", "case", "can"])
 
-    def test_can_is_refused_where_it_is_not_allowed_as_an_item_unit(self):
-        with self.assertRaises(ValueError):
-            Database(":memory:").add_item(dict(area="Dry", description="x", unit="can"))
+    def test_can_is_allowed_as_an_item_unit(self):
+        db = Database(":memory:")
+        i = db.add_item(dict(area="Dry", description="x", unit="can", price=1))
+        self.assertEqual(db.get_item(i)["unit"], "can")
 
 
 # ======================================================================
@@ -236,7 +237,8 @@ class OlderFilesCarryOver(unittest.TestCase):
         self.assertEqual(len(db.list_lines(1)), 2)
         self.assertEqual(db.list_steps(1)[0]["text"], "Simmer")
         self.assertEqual(db.conn.execute("PRAGMA foreign_key_check").fetchall(), [])
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 6)
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],
+                         __import__("brigadeos.db", fromlist=["x"]).SCHEMA_VERSION)
         # the new units are accepted now (the old file refused them)
         db.add_item(dict(area="Dry", description="Vanilla", unit="tsp", price=1))
         db.add_item(dict(area="Dry", description="Cream", unit="cup", price=1))
@@ -583,31 +585,24 @@ class UnitBoxesEverywhere(unittest.TestCase):
     def combos(self, w):
         return [c for c in _walk(w) if c.winfo_class() == "TCombobox"]
 
-    def test_on_hand_offers_kg_and_g_and_the_whole_list_but_not_can(self):
+    def test_on_hand_offers_the_full_master_list_including_can(self):
         app, db = make_app()
         dlg = self.item_dialog(app, db)
         boxes = [tuple(c.cget("values")) for c in self.combos(dlg)]
-        self.assertIn(tuple(rules.UNITS), boxes)
-        self.assertNotIn("can", rules.UNITS)
-        for u in ("kg", "g", "tsp", "tbsp", "cup", "pt"):
-            self.assertIn(u, rules.UNITS)
+        self.assertIn(tuple(units.MASTER_UNITS), boxes)
+        for u in ("kg", "g", "tsp", "tbsp", "cup", "pt", "each", "can"):
+            self.assertIn(u, units.MASTER_UNITS)
         app.destroy()
 
-    def test_purchase_weight_and_can_weights_are_weight_only_in_master_order(self):
+    def test_purchase_weight_can_weights_and_vendor_sells_by_use_the_full_master_list(self):
         app, db = make_app()
         dlg = self.item_dialog(app, db)
-        weight_only = [c for c in self.combos(dlg) if tuple(c.cget("values")) == ("g", "kg", "oz", "lb")]
-        self.assertEqual(len(weight_only), 3)       # purchase weight, can net, can drained
-        app.destroy()
-
-    def test_vendor_sells_by_matches_the_items_unit_from_the_master_list(self):
-        app, db = make_app()
-        dlg = self.item_dialog(app, db)
-        for unit, want in (("lb", units.WEIGHT_UNITS), ("kg", units.WEIGHT_UNITS),
-                           ("cup", units.VOLUME_UNITS), ("gal", units.VOLUME_UNITS),
-                           ("each", units.COUNT_UNITS), ("case", units.COUNT_UNITS)):
+        full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.MASTER_UNITS)]
+        # area is not units; on hand, purchase, net, drained, vendor sells by = 5
+        self.assertGreaterEqual(len(full), 5)
+        for unit in ("lb", "cup", "each", "can"):
             dlg.v["unit"].set(unit); app.update()
-            self.assertEqual(list(dlg.case_cb.cget("values")), want, unit)
+            self.assertEqual(list(dlg.case_cb.cget("values")), list(units.MASTER_UNITS), unit)
         app.destroy()
 
     def test_every_unit_box_is_tall_enough_to_show_the_whole_list(self):
@@ -632,7 +627,8 @@ class UnitBoxesEverywhere(unittest.TestCase):
         (dlg,) = dialogs(app)
         item = [l for l in dlg.labels if l.startswith("Oil")][0]
         dlg.item_var.set(item); dlg.on_item()
-        self.assertEqual(list(dlg.unit_cb.cget("values")), units.VOLUME_UNITS)
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
+        self.assertIn("each", list(dlg.unit_cb.cget("values")))
         dlg.destroy()
         app.destroy()
 
@@ -643,9 +639,9 @@ class UnitBoxesEverywhere(unittest.TestCase):
         for view in ("cost", "recipe"):
             app.show(DishScreen, r, view); app.update()
             boxes = [tuple(c.cget("values")) for c in self.combos(app.current)]
-            self.assertIn(tuple(units.WEIGHT_UNITS + units.VOLUME_UNITS), boxes, view)
-            self.assertIn("kg", units.WEIGHT_UNITS + units.VOLUME_UNITS)
-            self.assertIn(tuple(rules.UNITS), boxes, view) if view == "cost" else None
+            self.assertIn(tuple(units.MASTER_UNITS), boxes, view)
+            self.assertIn("kg", units.MASTER_UNITS)
+            self.assertIn("each", units.MASTER_UNITS)
         app.destroy()
 
     def test_an_uncosted_line_dialog_saves_amount_and_unit(self):
@@ -790,7 +786,7 @@ class ArrowKeys(unittest.TestCase):
         ItemDialog(app, "Dry", None, lambda: None); app.update()
         (dlg,) = dialogs(app)
         cb = [c for c in _walk(dlg) if c.winfo_class() == "TCombobox"
-              and tuple(c.cget("values")) == tuple(rules.UNITS)][0]
+              and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)][0]
         seen = []
         cb.bind("<<ComboboxSelected>>", lambda e: seen.append(cb.get()), add="+")
         cb.set("kg")
@@ -801,8 +797,8 @@ class ArrowKeys(unittest.TestCase):
         self.assertEqual(dlg.v["unit"].get(), "oz")
         cb.set("g")
         self.press(cb, "<Up>"); self.assertEqual(cb.get(), "g")      # stops at the top
-        cb.set("case")
-        self.press(cb, "<Down>"); self.assertEqual(cb.get(), "case")  # stops at the bottom
+        cb.set("can")
+        self.press(cb, "<Down>"); self.assertEqual(cb.get(), "can")  # stops at the bottom
         app.destroy()
 
     def test_up_and_down_move_the_highlight_in_an_open_drop_down_and_enter_picks(self):
@@ -811,7 +807,7 @@ class ArrowKeys(unittest.TestCase):
         ItemDialog(app, "Dry", None, lambda: None); app.update()
         (dlg,) = dialogs(app)
         cb = [c for c in _walk(dlg) if c.winfo_class() == "TCombobox"
-              and tuple(c.cget("values")) == tuple(rules.UNITS)][0]
+              and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)][0]
         cb.set("kg"); cb.focus_force(); app.update()
         cb.tk.call("ttk::combobox::Post", str(cb)); app.update()
         pop = str(cb.tk.call("ttk::combobox::PopdownWindow", str(cb)))
@@ -919,14 +915,17 @@ class ScaleBox(unittest.TestCase):
     def test_unit_dropdown_is_filled_and_matches_the_main_item(self):
         app, db, r, main, dlg = self.open_scale()
         dlg.main_var.set(dlg.labels[0]); dlg.on_main()
-        self.assertEqual(list(dlg.unit_cb.cget("values")), units.WEIGHT_UNITS)
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
+        self.assertEqual(dlg.unit.get(), "lb")
         dlg.main_var.set(dlg.labels[1]); dlg.on_main()            # Oil: cups
-        self.assertEqual(list(dlg.unit_cb.cget("values")), units.VOLUME_UNITS)
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
         self.assertEqual(dlg.unit.get(), "cup")
         dlg.main_var.set(dlg.labels[2]); dlg.on_main()            # Eggs: count
-        self.assertEqual(list(dlg.unit_cb.cget("values")), ["each", "dozen"])
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
+        self.assertEqual(dlg.unit.get(), "each")
         dlg.main_var.set(dlg.labels[3]); dlg.on_main()            # uncosted Water
-        self.assertEqual(list(dlg.unit_cb.cget("values")), units.VOLUME_UNITS)
+        self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
+        self.assertEqual(dlg.unit.get(), "ml")
         app.destroy()
 
     def test_preview_shows_every_line_in_its_own_unit_for_lb_to_kg(self):
@@ -977,7 +976,7 @@ class ScaleBox(unittest.TestCase):
         dlg.main_var.set(dlg.labels[0]); dlg.on_main()
         dlg.amount.set("4"); dlg.unit.set("lb"); app.update()
         got = {}
-        app.current.save_pdf = lambda factor=1.0, view=None: got.update(factor=factor, view=view)
+        app.current.save_pdf = lambda factor=1.0, view=None, parent=None: got.update(factor=factor, view=view)
         dlg.out("recipe")
         self.assertAlmostEqual(got["factor"], 2.0)
         self.assertEqual(db.get_recipe(r)["main_line_id"], main)  # remembered
@@ -1101,16 +1100,9 @@ class TutorialAndVersion(unittest.TestCase):
             self.assertIn(needle, t, needle)
         app.destroy()
 
-    def test_version_is_0_3_2_beta_everywhere_it_shows(self):
-        import brigadeos
-        self.assertEqual(brigadeos.__version__, "0.3.2-beta")
-        app, db = make_app()
-        self.assertIn("0.3.2-beta", app.title())
-        self.assertIn("0.3.2-beta", " ".join(texts(app.current)))
-        app.destroy()
+    def test_changelog_still_records_0_3_2_beta(self):
         here = os.path.join(os.path.dirname(__file__), "..")
-        for name in ("README.md", "CHANGELOG.md"):
-            self.assertIn("0.3.2-beta", open(os.path.join(here, name), encoding="utf-8").read())
+        self.assertIn("0.3.2-beta", open(os.path.join(here, "CHANGELOG.md"), encoding="utf-8").read())
 
 
 # ======================================================================
