@@ -13,6 +13,7 @@ Name=BrigadeOS
 Comment=Chef recipe, inventory and costing
 Exec=python3 "$DIR/run_brigadeos.pyw"
 Path=$DIR
+Icon=$DIR/brigadeos/assets/icon/brigadeos-256.png
 Terminal=false
 Categories=Office;
 StartupNotify=true

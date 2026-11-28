@@ -417,9 +417,9 @@ class PageSize(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "c.pdf")
         pdf.cost_card_pdf(db, r, path)
         data = open(path, "rb").read()
-        self.assertIn(b"Menu price", data)
+        self.assertIn(b"Menu Price", data)
         self.assertIn(b"$9.00", data)
-        self.assertIn(b"Food cost at menu price", data)
+        self.assertIn(b"Food Cost at Menu Price", data)
 
 
 if __name__ == "__main__":

@@ -2,12 +2,15 @@
 # Copyright (C) 2026 Brigade Open Source contributors.
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """Tkinter screens: home and inventory (step 1)."""
+import os
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import messagebox, ttk
 
 from . import __version__, backup, costing, rules, units
 from .db import Database
+from .labels import title_case  # noqa: F401
+from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, modal, money_text, release_grab,
                         restore_grab, searchable_combo, unit_combo)
@@ -45,6 +48,7 @@ class App(tk.Tk):
         self.geometry(f"{w}x{h}")
         self.minsize(min(900, w), min(560, h))
         self.configure(bg=BG)
+        self.set_icon()
         self.family = pick_font(self)
         self.setup_styles()
         install_keys(self)            # Up/Down in every drop-down (lists use their own)
@@ -52,6 +56,20 @@ class App(tk.Tk):
         self.container.pack(fill="both", expand=True)
         self.current = None
         self.after(50, self.start)
+
+    def set_icon(self):
+        """0.3.6: the toque app icon on the window and taskbar (every size, so it stays sharp)."""
+        import os
+        import sys
+        folder = os.path.join(os.path.dirname(__file__), "assets", "icon")
+        try:
+            self._icons = [tk.PhotoImage(master=self, file=os.path.join(
+                folder, f"brigadeos-{s}.png")) for s in (256, 128, 64, 48, 32, 16)]
+            self.iconphoto(True, *self._icons)
+            if sys.platform.startswith("win"):
+                self.iconbitmap(default=os.path.join(folder, "brigadeos.ico"))
+        except (tk.TclError, OSError):
+            self._icons = []          # no icon is not worth stopping the app for
 
     def report_callback_exception(self, exc, val, tb):
         """Anything unexpected: say so in plain words (no Python wording), keep the details in
@@ -220,6 +238,9 @@ class HomeScreen(tk.Frame):
         elif label == "Order Sheet":
             from .ui_count import OrderScreen
             self.app.show(OrderScreen)
+        elif label == "Baker's Percentage":
+            from .ui_bakers import BakersScreen
+            self.app.show(BakersScreen)
         elif label == "Settings & Backup":
             self.app.show(self.settings_cls())
         elif label == "How to use BrigadeOS":
@@ -228,18 +249,26 @@ class HomeScreen(tk.Frame):
 
 
 # ----------------------------------------------------------------------
-COLUMNS = [
-    ("description", "Description", 250, "w"),
-    ("vendor", "Vendor", 130, "w"),
+COLUMNS = [            # 0.3.6: sized so every tab, Bar included, fits a 1200 px window
+    ("description", "Description", 170, "w"),
+    ("vendor", "Vendor", 90, "w"),
     ("on_hand", "On hand", 80, "e"),
     ("unit", "Unit", 70, "w"),
-    ("par", "Par", 70, "e"),
+    ("par", "Par", 55, "e"),
     ("case", "Vendor sells by", 110, "e"),
-    ("cost", "Price / cost", 130, "e"),
-    ("per_unit", "Price per unit", 120, "e"),
+    ("cost", "Price / cost", 100, "e"),
+    ("per_unit", "Price per unit", 110, "e"),
     ("yield", "Yield %", 70, "e"),
-    ("status", "Status", 110, "w"),
+    ("pour", "Cost per Pour", 142, "e"),       # Bar tab only (0.3.6)
+    ("sds", "SDS", 60, "center"),               # Chemical tab only (0.3.6)
+    ("status", "Status", 72, "w"),
 ]
+
+
+def area_columns(area):
+    """The columns one storage-area tab shows: Bar adds Cost per Pour, Chemical adds SDS."""
+    return [c[0] for c in COLUMNS
+            if (c[0] != "pour" or area == "Bar") and (c[0] != "sds" or area == "Chemical")]
 
 
 class InventoryScreen(tk.Frame):
@@ -252,6 +281,7 @@ class InventoryScreen(tk.Frame):
         ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
         tk.Label(top, text="Inventory", font=(app.family, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
+        ttk.Button(top, text="Yields", command=self.open_yields).pack(side="left")
         tk.Label(top, text="Check the vendor label for allergens.", font=(app.family, 11),
                  fg=ALLERGEN_FG, bg=BG).pack(side="right")
 
@@ -265,8 +295,8 @@ class InventoryScreen(tk.Frame):
             tree = ttk.Treeview(page, columns=[c[0] for c in COLUMNS], show="headings",
                                 selectmode="browse")
             for key, title, width, anchor in COLUMNS:
-                tree.heading(key, text=title)
-                tree.column(key, width=width, anchor=anchor, stretch=(key == "description"))
+                set_heading(tree, key, title, width, anchor, stretch=(key == "description"))
+            tree.configure(displaycolumns=area_columns(area))
             tree.tag_configure("low", background=LOW_BG, foreground=LOW_FG)
             tree.tag_configure("allergen", foreground=ALLERGEN_FG)
             sb = ttk.Scrollbar(page, orient="vertical", command=tree.yview)
@@ -292,6 +322,11 @@ class InventoryScreen(tk.Frame):
     def current_area(self):
         return rules.AREAS[self.nb.index(self.nb.select())]
 
+    def open_yields(self):
+        """0.3.6: Inventory > Yields, the trim and cooked yield reference list."""
+        from .ui_yields import YieldsScreen
+        self.app.show(YieldsScreen)
+
     def refresh(self):
         db, app = self.app.db, self.app
         for tree in self.trees.values():
@@ -313,6 +348,7 @@ class InventoryScreen(tk.Frame):
                 case = ""
                 vendor = ""
                 yld = ""
+                pour = sds_txt = ""
             else:
                 cost = app.money(item["price"])
                 ppu = rules.price_per_unit(item)
@@ -322,13 +358,17 @@ class InventoryScreen(tk.Frame):
                         f"{fmt_num(item['vendor_case_amount'])} {item['vendor_case_unit']} case")
                 vendor = item["vendor"] or ""
                 yld = fmt_num(item["yield_pct"])
+                pour = (costing.pour_text(db, item, app.money)
+                        if item["area"] == "Bar" else "")
+                from . import sds as _sds
+                sds_txt = _sds.describe(item.get("sds"))
                 status = ""
                 if rules.is_low(item):
                     status = "LOW"
                     tags.append("low")
             iid = tree.insert("", "end", iid=str(item["id"]), tags=tags, values=(
                 item["description"], vendor, fmt_num(item["on_hand"]), item["unit"],
-                par, case, cost, per_unit, yld, status))
+                par, case, cost, per_unit, yld, pour, sds_txt, status))
             self.rows[item["id"]] = item
         self.update_empty_hint()
         focus_list(self.trees[self.current_area()])
@@ -398,12 +438,16 @@ class ItemDialog(tk.Toplevel):
             "vendor_case_amount": v("vendor_case_amount"),
             "vendor_case_unit": v("vendor_case_unit"),
             "cost_per": v("cost_per"), "cost_basis": v("cost_basis", "L"),
+            # 0.3.6: bar pours and chemical SDS
+            "pour_size": v("pour_size"), "pour_unit": v("pour_unit", "fl oz"),
+            "sds": v("sds"),
         }
         self.allergen = tk.BooleanVar(value=bool(item and item["allergen"]))
 
         self.body = tk.Frame(self, bg=BG)
         self.body.pack()
         self.purchased_rows, self.house_rows = [], []
+        self.bar_rows, self.chem_rows = [], []
         self.row = 0
         self.field("Storage area", self.combo("area", rules.AREAS))
         self.field("Description", ttk.Entry(self.body, textvariable=self.v["description"], width=38))
@@ -412,11 +456,10 @@ class ItemDialog(tk.Toplevel):
         self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
         self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
                                              "number of units in the case, e.g. 6"), "p")
-        self.field("Pack size", self.hinted(ttk.Entry, "pack_size", 24,
-                                            "label only, e.g. #10 can"), "p")
-        self.field("Purchase weight", self.pair("purchase_weight", "weight_unit",
-                                                units.MASTER_UNITS, None,
-                                                "only if you buy it by weight"), "p")
+        self.field("Pack size", self.pack_size_box(), "p")
+        self.field("Purchase weight or volume", self.pair(
+            "purchase_weight", "weight_unit", units.MASTER_UNITS, None,
+            "what the price buys, e.g. 18 kg, 750 ml, 1 gal"), "p")
         self.field("Price", self.money_box("price"), "p")
         self.field("Can net weight", self.pair("net_weight", "net_weight_unit",
                                                units.MASTER_UNITS, None), "p")
@@ -441,6 +484,22 @@ class ItemDialog(tk.Toplevel):
         self.v["unit"].trace_add("write", lambda *a: self.update_case_units())
         self.update_case_units()
         self.field("Yield %", self.hinted(ttk.Entry, "yield_pct", 12, "type 80 for 80%"), "p")
+        # Bar only: pour size, with the cost of one pour worked out as you type.
+        pour = tk.Frame(self.body, bg=BG)
+        ttk.Entry(pour, textvariable=self.v["pour_size"], width=12).pack(side="left")
+        unit_combo(pour, self.v["pour_unit"], units.POUR_UNITS, width=8).pack(side="left",
+                                                                            padx=(8, 0))
+        self.pour_info = tk.Label(pour, text="", bg=BG, fg=STEEL, font=(app.family, 10))
+        self.pour_info.pack(side="left", padx=(8, 0))
+        self.field("Pour size", pour, "bar")
+        for k in ("pour_size", "pour_unit", "price", "purchase_weight", "weight_unit",
+                  "yield_pct", "unit", "pack_count"):
+            self.v[k].trace_add("write", lambda *a: self.show_pour())
+        # Chemical only: the SDS (safety data sheet), a web link or a copied file. Its row is
+        # built only while the area is Chemical (see toggle), so other items stay short.
+        self.sds_row_at = self.row
+        self.sds_widgets = None
+        self.row += 1
         # house-made-only
         self.recipes = app.db.list_recipes()
         self.recipe_labels = ["(none, type the cost)"] + [r["name"] for r in self.recipes]
@@ -509,6 +568,115 @@ class ItemDialog(tk.Toplevel):
                  font=(self.app.family, 10)).pack(side="left")
         return fr
 
+    # ---- 0.3.6 ---------------------------------------------------------------
+    def pack_size_box(self):
+        """Pack size: pick a common size or type your own. Picking one with an amount fills
+        Purchase Weight or Volume when that box is still empty."""
+        fr = tk.Frame(self.body, bg=BG)
+        cb = ttk.Combobox(fr, textvariable=self.v["pack_size"], values=rules.PACK_SIZE_LABELS,
+                          width=24, height=len(rules.PACK_SIZE_LABELS))
+        cb.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self.fill_from_pack_size())
+        self.pack_cb = cb
+        tk.Label(fr, text="  pick one, or type your own", bg=BG, fg=STEEL,
+                 font=(self.app.family, 10)).pack(side="left")
+        return fr
+
+    def fill_from_pack_size(self):
+        if (self.v["purchase_weight"].get() or "").strip():
+            return
+        try:
+            pc = float(self.v["pack_count"].get())
+        except (TypeError, ValueError):
+            pc = None
+        got = rules.pack_size_amount(self.v["pack_size"].get(), self.v["unit"].get(), pc)
+        if got:
+            self.v["purchase_weight"].set(fmt_num(got[0]))
+            self.v["weight_unit"].set(got[1])
+
+    def show_pour(self):
+        """Live 'Cost per Pour' on a Bar item, worked out from what is typed (not saved yet)."""
+        if not hasattr(self, "pour_info"):
+            return
+        if self.v["area"].get() != "Bar":
+            self.pour_info.config(text="")
+            return
+        from .db import clean_item
+        data = {k: var.get() for k, var in self.v.items()}
+        data["description"] = (data.get("description") or "").strip() or "This item"
+        try:
+            item = clean_item(data)
+            p = costing.pour_cost(self.app.db, item)
+        except (ValueError, costing.CostError, units.UnitError):
+            self.pour_info.config(text="needs a price and a volume bought")
+            return
+        txt = f"= {self.app.money(p['cost'])} a pour"
+        if p["pours"]:
+            txt += f", {units.fmt(round(p['pours'], 1))} pours"
+        self.pour_info.config(text=txt)
+
+    def build_sds_row(self, show):
+        """Make the SDS row when the item is a Chemical; remove it for any other area."""
+        if show and self.sds_widgets is None:
+            lab = tk.Label(self.body, text=title_case("SDS sheet"), bg=BG, fg=CHARCOAL,
+                           font=(self.app.family, 11))
+            lab.grid(row=self.sds_row_at, column=0, sticky="nw", pady=3, padx=(0, 14))
+            fr = tk.Frame(self.body, bg=BG)
+            fr.grid(row=self.sds_row_at, column=1, sticky="w", pady=3)
+            line = tk.Frame(fr, bg=BG)
+            line.pack(anchor="w")
+            ttk.Entry(line, textvariable=self.v["sds"], width=26).pack(side="left")
+            ttk.Button(line, text="Attach File…", style="Small.TButton",
+                       command=self.attach_sds).pack(side="left", padx=(6, 0))
+            ttk.Button(line, text="Open / Print", style="Small.TButton",
+                       command=self.open_sds).pack(side="left", padx=(6, 0))
+            tk.Label(fr, text="Paste a web link, or attach the PDF (it is copied into your "
+                     "BrigadeOS folder, under sds).", bg=BG, fg=STEEL,
+                     font=(self.app.family, 9)).pack(anchor="w")
+            self.sds_widgets = (lab, fr)
+        elif not show and self.sds_widgets is not None:
+            for w in self.sds_widgets:
+                w.destroy()
+            self.sds_widgets = None
+
+    def attach_sds(self):
+        from tkinter import filedialog
+        from . import sds
+        from .ui_common import release_grab, restore_grab
+        held = release_grab(self)
+        try:
+            path = filedialog.askopenfilename(
+                parent=self, title="Pick the SDS file",
+                filetypes=[("PDF or picture", "*.pdf *.png *.jpg *.jpeg"), ("All files", "*")])
+        finally:
+            restore_grab(held)
+        if not path:
+            return
+        try:
+            self.v["sds"].set(sds.attach_file(self.app.db, path))
+        except sds.SDSError as e:
+            messagebox.showerror("SDS", str(e), parent=self)
+
+    def open_sds(self):
+        """Open the sheet in the PDF viewer or web browser, where you press Print."""
+        from . import sds
+        target = sds.resolve(self.app.db, self.v["sds"].get())
+        if not target:
+            messagebox.showinfo("SDS", "Paste a link or attach the SDS file first.", parent=self)
+            return
+        try:
+            if sds.is_link(target):
+                import webbrowser
+                webbrowser.open(target)
+            else:
+                if not os.path.exists(target):
+                    raise OSError(2, "the file is missing")
+                from .ui_recipes import open_file
+                open_file(target)
+        except OSError as e:
+            messagebox.showerror("SDS", f"Could not open the SDS ({e.strerror or e}).",
+                                 parent=self)
+
     def show_par_unit(self):
         unit = self.v["unit"].get()
         self.par_unit.config(text=f"{unit}  (the item's unit)" if unit else "")
@@ -517,13 +685,17 @@ class ItemDialog(tk.Toplevel):
         unit_combo(fr, self.v[key], values, width=8).pack(side="left", padx=(8, 0))
 
     def field(self, label, widget, group=None):
-        lab = tk.Label(self.body, text=label, bg=BG, fg=CHARCOAL, font=(self.app.family, 11))
+        lab = tk.Label(self.body, text=title_case(label), bg=BG, fg=CHARCOAL, font=(self.app.family, 11))
         lab.grid(row=self.row, column=0, sticky="w", pady=3, padx=(0, 14))
         widget.grid(row=self.row, column=1, sticky="w", pady=3)
         if group == "p":
             self.purchased_rows.append((lab, widget))
         elif group == "h":
             self.house_rows.append((lab, widget))
+        elif group == "bar":
+            self.bar_rows.append((lab, widget))
+        elif group == "chem":
+            self.chem_rows.append((lab, widget))
         self.row += 1
         return lab
 
@@ -535,6 +707,12 @@ class ItemDialog(tk.Toplevel):
         for lab, w in self.house_rows:
             (lab.grid if house else lab.grid_remove)()
             (w.grid if house else w.grid_remove)()
+        area = self.v["area"].get()
+        for lab, w in self.bar_rows:
+            (lab.grid if area == "Bar" else lab.grid_remove)()
+            (w.grid if area == "Bar" else w.grid_remove)()
+        self.build_sds_row(area == "Chemical")
+        self.show_pour()
         linked = house and self.linked_recipe_id() is not None
         for w in self.cost_row.winfo_children():
             w.configure(state=("disabled" if linked else

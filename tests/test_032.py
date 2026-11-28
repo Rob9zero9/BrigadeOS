@@ -17,7 +17,7 @@ from brigadeos.db import Database  # noqa: E402
 from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, texts  # noqa: E402
 
 MASTER = ["g", "kg", "oz", "lb", "ml", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
-          "each", "dozen", "case", "can"]
+          "each", "dozen", "case", "btl", "keg", "half keg", "can"]   # 0.3.6: btl, keg, half keg
 
 
 def _fresh_tk(case):
@@ -85,8 +85,8 @@ class MasterUnitList(unittest.TestCase):
     def test_family_lists_come_from_the_master_list(self):
         self.assertEqual(units.family_units("kg"), ["g", "kg", "oz", "lb"])
         self.assertEqual(units.family_units("cup"), units.VOLUME_UNITS)
-        self.assertEqual(units.family_units("case", 6), ["each", "dozen", "case"])
-        self.assertEqual(units.family_units("each"), ["each", "dozen", "case"])
+        self.assertEqual(units.family_units("case", 6), ["each", "dozen", "case", "btl", "keg", "half keg"])
+        self.assertEqual(units.family_units("each"), ["each", "dozen", "case", "btl", "keg", "half keg"])
 
     def test_new_volume_units_cost_correctly(self):
         db = Database(":memory:")
@@ -552,7 +552,7 @@ class PriceBoxes(unittest.TestCase):
         db.set_currency("£")
         r = db.add_recipe("Dish", menu_price=9)
         app.show(DishScreen, r, "cost"); app.update()
-        self.assertIn("Menu price (£)", texts(app.current))
+        self.assertIn("Menu Price (£)", texts(app.current))  # 0.3.6 Title Case
         self.assertTrue([w for w in _walk(app.current) if w.winfo_class() == "TEntry"
                          and w.get() == "9.00"])
         app.destroy()

@@ -12,6 +12,8 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import costing, pdf, rules, units
+from .labels import title_case  # noqa: F401
+from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm,
                         focus_list, modal, money_text, release_grab, restore_grab,
                         searchable_combo, unit_combo)
@@ -59,8 +61,7 @@ class RecipeListScreen(tk.Frame):
         self.tree = ttk.Treeview(self, columns=[c[0] for c in cols], show="headings",
                                  selectmode="browse")
         for k, t, w, a in cols:
-            self.tree.heading(k, text=t)
-            self.tree.column(k, width=w, anchor=a, stretch=(k == "name"))
+            set_heading(self.tree, k, t, w, a, stretch=(k == "name"))
         self.tree.tag_configure("allergen", foreground=ALLERGEN_FG)
         self.tree.pack(fill="both", expand=True, pady=12)
         self.tree.bind("<Double-1>", lambda e: self.open())
@@ -198,7 +199,8 @@ class DishScreen(tk.Frame):
     def entry(self, parent, label, field, width=8, numeric=True, row=0, col=0, money=False):
         if money:       # a price box: the Settings currency symbol, and 2 decimals (9 -> 9.00)
             label = f"{label} ({self.app.db.currency() or ''})"
-        tk.Label(parent, text=label, bg=BG, fg=CHARCOAL, font=(self.app.family, 10)).grid(
+        tk.Label(parent, text=title_case(label), bg=BG, fg=CHARCOAL,
+                 font=(self.app.family, 10)).grid(
             row=row, column=col, sticky="w", padx=(0, 4), pady=2)
         v = self.recipe[field]
         if money:
@@ -219,7 +221,7 @@ class DishScreen(tk.Frame):
 
     def yield_row(self, parent, row, col):
         """Batch yield amount + unit + automatic/typed indicator, same on both views."""
-        tk.Label(parent, text="Batch yield", bg=BG, fg=CHARCOAL,
+        tk.Label(parent, text=title_case("Batch yield"), bg=BG, fg=CHARCOAL,
                  font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
                                                   padx=(0, 4), pady=2)
         fr = tk.Frame(parent, bg=BG)
@@ -359,9 +361,12 @@ class DishScreen(tk.Frame):
         mid.pack(fill="both", expand=True, pady=(10, 0))
         left = tk.Frame(mid, bg=BG)
         left.pack(side="left", fill="both", expand=True)
-        cols = [("name", "Ingredient", 220, "w"), ("qty", "Unit qty", 70, "e"),
-                ("size", "Unit size", 70, "w"), ("ucost", "Unit cost", 100, "e"),
-                ("total", "Total cost", 90, "e"), ("main", "Main item", 70, "center")]
+        # 0.3.6: Title Case headers sized to fit, and the item's Yield % next to the Unit Cost.
+        # Unit Cost is the EP cost: the AP price ÷ the Yield % (worked out in costing.py).
+        cols = [("name", "Ingredient", 200, "w"), ("qty", "Unit Qty", 70, "e"),
+                ("size", "Unit Size", 70, "w"), ("yield", "Yield %", 66, "e"),
+                ("ucost", "Unit Cost", 100, "e"), ("total", "Total Cost", 90, "e"),
+                ("main", "Main Item", 80, "center")]
         # button bar first (packed to the bottom) so a long list never hides it
         bar = tk.Frame(left, bg=BG)
         bar.pack(side="bottom", fill="x", pady=(6, 0))
@@ -387,7 +392,7 @@ class DishScreen(tk.Frame):
                                  ("gp", "Gross Profit (suggested)", True)):
             row = tk.Frame(right, bg="#FFFFFF")
             row.pack(fill="x", pady=3)
-            lab = tk.Label(row, text=label, bg="#FFFFFF", fg=CHARCOAL,
+            lab = tk.Label(row, text=title_case(label), bg="#FFFFFF", fg=CHARCOAL,
                            font=(f, 11, "bold" if bold else "normal"))
             lab.pack(side="left")
             val = tk.Label(row, text="", bg="#FFFFFF", fg=CHARCOAL,
@@ -402,12 +407,17 @@ class DishScreen(tk.Frame):
                            ("actual_gp", "Gross Profit (at menu price)")):
             row = tk.Frame(self.actuals, bg="#FFFFFF")
             row.pack(fill="x", pady=3)
-            lab = tk.Label(row, text=label, bg="#FFFFFF", fg=CHARCOAL, font=(f, 11, "bold"))
+            lab = tk.Label(row, text=title_case(label), bg="#FFFFFF", fg=CHARCOAL,
+                           font=(f, 11, "bold"))
             lab.pack(side="left")
             val = tk.Label(row, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 11, "bold"),
                            width=11, anchor="e")
             val.pack(side="right", padx=(18, 0))
             self.actual_rows[key] = (lab, val)
+        cur = self.app.db.currency() or ""
+        tk.Label(right, text="Unit Cost is the EP cost: the AP price\n÷ the Yield % from "
+                 f"Inventory.\nExample: {cur}10.00/kg at 80% = {cur}12.50/kg.",
+                 bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(10, 0))
         tk.Label(right, text="Seasonings and uncosted recipe\nlines are covered by the Q-factor.",
                  bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(10, 0))
         self.link_box = tk.Frame(right, bg="#FFFFFF")
@@ -508,8 +518,7 @@ class DishScreen(tk.Frame):
         tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
                             selectmode="browse", height=height)
         for k, t, w, a in cols:
-            tree.heading(k, text=t)
-            tree.column(k, width=w, anchor=a, stretch=(k in ("name", "text")))
+            set_heading(tree, k, t, w, a, stretch=(k in ("name", "text")))
         sb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=sb.set)
         tree.pack(side="left", fill="both", expand=True)
@@ -544,7 +553,7 @@ class DishScreen(tk.Frame):
                         qty, size = "", ""
                     self.lines.insert("", "end", iid=str(c["line"]["id"]), tags=("text",),
                                       values=(c["name"] + "  (covered by Q-factor)",
-                                              qty, size, money(self.app, 0),
+                                              qty, size, "", money(self.app, 0),
                                               money(self.app, 0), ""))
                     continue
                 v, u = self.shown(c["amount"], c["unit"], c["pack_count"])
@@ -552,19 +561,20 @@ class DishScreen(tk.Frame):
                       c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"]))
                 self.lines.insert("", "end", iid=str(c["line"]["id"]), values=(
                     c["name"], units.fmt(v), u,
+                    "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
                     "—" if uc is None else f"{money(self.app, uc, True)}/{u}",
                     money(self.app, c["total"]), "★" if c["main"] else ""))
             t = self.totals
             t["food"][1].config(text=money(self.app, card["food_total"]))
-            t["q"][0].config(text=f"Q-factor {units.fmt(card['q_pct'])}%")
+            t["q"][0].config(text=title_case(f"Q-factor {units.fmt(card['q_pct'])}%"))
             t["q"][1].config(text=money(self.app, card["q_money"]))
             t["after"][1].config(text=money(self.app, card["total_after_q"]))
-            t["portion"][0].config(text=f"Portion cost (÷ {units.fmt(card['portions'])})")
+            t["portion"][0].config(text=title_case(f"Portion cost (÷ {units.fmt(card['portions'])})"))
             t["portion"][1].config(text=money(self.app, card["portion_cost"]))
             t["cogs"][0].config(text=f"COGS {units.fmt(card['cogs_pct'])}%")
-            t["sell"][0].config(text="Suggested selling price")
+            t["sell"][0].config(text=title_case("Suggested selling price"))
             t["sell"][1].config(text=money(self.app, card["selling_price"]))
-            t["gp"][0].config(text="Gross Profit (suggested)")
+            t["gp"][0].config(text=title_case("Gross Profit (suggested)"))
             t["gp"][1].config(text=money(self.app, card["gross_profit"]))
             if card["menu_price"] is not None:
                 self.actuals.pack(fill="x")
@@ -918,7 +928,7 @@ class IngredientDialog(tk.Toplevel):
         self.item_var = tk.StringVar()
         self.amount = tk.StringVar(value=units.fmt(line["amount"]) if line else "")
         self.unit = tk.StringVar(value=line["unit"] if line else "")
-        tk.Label(self, text="Inventory item", bg=BG, font=(f, 11)).grid(row=0, column=0, sticky="nw",
+        tk.Label(self, text=title_case("Inventory item"), bg=BG, font=(f, 11)).grid(row=0, column=0, sticky="nw",
                                                                        pady=(6, 0))
         item_fr = tk.Frame(self, bg=BG)
         item_fr.grid(row=0, column=1, columnspan=2, sticky="w", pady=4)
@@ -926,7 +936,7 @@ class IngredientDialog(tk.Toplevel):
         self.item_cb.pack(side="top", anchor="w")
         tk.Label(item_fr, text="Type to search. Esc clears.", bg=BG, fg=STEEL,
                  font=(f, 9)).pack(anchor="w")
-        tk.Label(self, text="Amount", bg=BG, font=(f, 11)).grid(row=1, column=0, sticky="w")
+        tk.Label(self, text=title_case("Amount"), bg=BG, font=(f, 11)).grid(row=1, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.amount, width=12).grid(row=1, column=1, sticky="w")
         self.unit_cb = unit_combo(self, self.unit, [], width=8)
         self.unit_cb.grid(row=1, column=2, sticky="w", padx=8)
@@ -1165,13 +1175,13 @@ class ScaleDialog(tk.Toplevel):
         self.main_var = tk.StringVar()
         self.amount = tk.StringVar()
         self.unit = tk.StringVar()
-        tk.Label(self, text="Main item (the ingredient you size the batch on)", bg=BG,
+        tk.Label(self, text=title_case("Main item (the ingredient you size the batch on)"), bg=BG,
                  font=(f, 11)).grid(row=0, column=0, columnspan=3, sticky="w")
         self.main_cb = searchable_combo(self, self.main_var, self.labels, width=46)
         self.main_cb.grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
         self.main_note = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), justify="left")
         self.main_note.grid(row=2, column=0, columnspan=3, sticky="w")
-        tk.Label(self, text="New amount", bg=BG, font=(f, 11)).grid(row=3, column=0, sticky="w",
+        tk.Label(self, text=title_case("New amount"), bg=BG, font=(f, 11)).grid(row=3, column=0, sticky="w",
                                                                   pady=(6, 0))
         self.amount_entry = ttk.Entry(self, textvariable=self.amount, width=10)
         self.amount_entry.grid(row=3, column=1, sticky="w", pady=(6, 0))
@@ -1187,8 +1197,7 @@ class ScaleDialog(tk.Toplevel):
                                  selectmode="none", height=7)
         for k, t, w, a in (("name", "Ingredient", 230, "w"), ("was", "Saved dish", 120, "e"),
                            ("now", "Scaled", 140, "e")):
-            self.prev.heading(k, text=t)
-            self.prev.column(k, width=w, anchor=a, stretch=(k == "name"))
+            set_heading(self.prev, k, t, w, a, stretch=(k == "name"))
         sb = ttk.Scrollbar(box, orient="vertical", command=self.prev.yview)
         self.prev.configure(yscrollcommand=sb.set)
         self.prev.pack(side="left", fill="both", expand=True)

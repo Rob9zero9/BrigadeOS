@@ -176,6 +176,8 @@ def line_unit_choices(db, item):
         if can_weight(item):
             out = ["each", "can", "dozen"] + (["case"] if item.get("pack_count") else [])
             out += units.WEIGHT_UNITS
+        if item.get("unit") in ("btl", "keg", "half keg"):   # 0.3.6: a bar container
+            out.append(item["unit"])
         return [u for u in units.MASTER_UNITS if u in out]
     if dim == "case":
         return ["case"]
@@ -365,6 +367,15 @@ def why_unit_does_not_fit(db, item, unit, role="ingredient"):
         return str(e)
 
 
+def line_yield_pct(item):
+    """The Yield % the Cost Card shows for an ingredient (0.3.6). It is the item's own
+    Yield % from Inventory: a blank Yield % counts as 100 (no waste), exactly as the costing
+    does. House-Made items have no Yield % (their cost already comes from the recipe): None."""
+    if rules.is_house_made(item["area"]):
+        return None
+    return item.get("yield_pct") or 100.0
+
+
 def cost_card(db, recipe_id, factor=1.0):
     """Everything the Cost Card shows. factor != 1 gives a scaled (print-only) copy."""
     r = db.get_recipe(recipe_id)
@@ -377,7 +388,7 @@ def cost_card(db, recipe_id, factor=1.0):
             lines.append({
                 "line": ln, "name": ln["text"], "amount": amt, "unit": ln.get("unit"),
                 "unit_cost": 0.0 if amt else None, "total": 0.0 if amt else 0.0,
-                "pack_count": None, "main": False, "costed": False,
+                "pack_count": None, "yield_pct": None, "main": False, "costed": False,
                 "note": "covered by Q-factor",
             })
             continue
@@ -385,6 +396,7 @@ def cost_card(db, recipe_id, factor=1.0):
         row = {"line": ln, "name": item["description"], "amount": ln["amount"] * factor,
                "unit": ln["unit"], "unit_cost": None, "total": None,
                "pack_count": item.get("pack_count"),
+               "yield_pct": line_yield_pct(item),
                "main": ln["id"] == r.get("main_line_id"), "costed": True, "note": ""}
         try:
             c = line_cost(db, ln, factor, {recipe_id})
@@ -418,3 +430,44 @@ def cost_card(db, recipe_id, factor=1.0):
         "yield_source": ey[2],
         "allergens": sorted(allergen_items(db, recipe_id)),
     }
+
+
+# ---- 0.3.6: bar cost per pour, and per beer from a keg --------------------------------
+def pour_cost(db, item, pour_size=None, pour_unit=None):
+    """Cost of one pour and how many pours you get, for a Bar item.
+
+    Step by step, for a 750 ml bottle at $30.00 and a 1.5 fl oz pour (44.36 ml):
+      1. cost per ml   = $30.00 / 750 ml        = $0.04 a ml
+      2. cost per pour = $0.04 x 44.36 ml       = $1.77
+      3. pours         = 750 ml / 44.36 ml      = 16.9 pours
+    A keg works the same way: a half keg is 15.5 gal (58,674 ml); a 16 fl oz beer is 473 ml,
+    so it holds 124 beers. A Yield % under 100 (foam, line loss) gives fewer, dearer pours.
+    Returns dict(cost, pours, pour_ml, per_ml) or raises CostError with a plain reason."""
+    size = pour_size if pour_size is not None else item.get("pour_size")
+    unit = pour_unit if pour_unit is not None else item.get("pour_unit")
+    if not size or unit not in units.MILLILITERS:
+        raise CostError(f"{item['description']}: type a pour size (for example 1.5 fl oz, "
+                        "or 16 fl oz for a beer).")
+    dim, per_ml = item_cost_per_base(db, item)
+    if dim != "volume":
+        raise CostError(f"{item['description']}: type how much is in what you buy, as a "
+                        "volume, in Purchase Weight or Volume (for example 750 ml for a "
+                        "bottle, or 15.5 gal for a half keg).")
+    pour_ml = size * units.MILLILITERS[unit]
+    pours = None
+    if item.get("purchase_weight") and item.get("weight_unit") in units.MILLILITERS:
+        bought_ml = item["purchase_weight"] * units.MILLILITERS[item["weight_unit"]]
+        pours = bought_ml * ((item.get("yield_pct") or 100.0) / 100.0) / pour_ml
+    return {"cost": per_ml * pour_ml, "pours": pours, "pour_ml": pour_ml, "per_ml": per_ml}
+
+
+def pour_text(db, item, money=lambda v: f"{v:.2f}"):
+    """'$1.77 a pour (16.9 pours)' for the Inventory list, or '' when it can't be worked out."""
+    try:
+        p = pour_cost(db, item)
+    except (CostError, units.UnitError):
+        return ""
+    txt = f"{money(p['cost'])}/pour"
+    if p["pours"]:
+        txt += f" ({units.fmt(round(p['pours'], 1))})"
+    return txt

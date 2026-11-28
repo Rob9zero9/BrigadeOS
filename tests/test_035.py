@@ -233,12 +233,10 @@ class LaunchersPathDocsAndPack(unittest.TestCase):
             del os.environ["BRIGADEOS_DB"]
 
     def test_version_is_0_3_5_beta_and_docs_cover_getting_started(self):
-        import brigadeos
-        self.assertEqual(brigadeos.__version__, "0.3.5-beta")
+        # 0.3.6: the version itself is checked in test_036; the changelog keeps 0.3.5-beta.
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
-        self.assertIn("0.3.5-beta", readme)
         self.assertIn("0.3.5-beta", changelog)
         for text, name in ((readme, "README"), (install, "INSTALL")):
             self.assertIn("Getting started on Windows, Mac, Linux", text, name)

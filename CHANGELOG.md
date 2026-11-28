@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.3.6-beta (2026-11-29) - Yields page, baker's percentage, bar pours and SDS
+
+Derrek's 0.3.6 list: cleaner headers, a yields reference, a baker's calculator,
+and the bar and chemical items he asked for.
+
+**Title Case, headers that fit**
+- Every label and column header is in Title Case (Main Item, Unit Cost, Price
+  per Unit, Vendor Sells By...). Short hints in brackets stay as written.
+- Every list column is at least as wide as its header, so no header is cut off
+  ("Main item" used to be).
+
+**Cost Card**
+- New Yield % column: the item's own Yield % from Inventory (a blank Yield %
+  shows 100, House-Made items show —). On screen and on the PDF.
+- Unit Cost is the EP cost, and the card now says so: the AP price ÷ the Yield
+  %. Example: $10.00/kg at 80% = $12.50/kg. (The math was already EP; tests
+  check it.)
+
+**Inventory > Yields (new)**
+- A reference list in three tabs: Meats & Seafood (NAMP cuts, chicken, and a few
+  common restaurant fish), Fruits & Vegetables, and Pastas & Grains. 130 rows to
+  start with.
+- Trim Yield % (AP to EP) is never over 100%. Cooked Yield % (dry rice, pasta,
+  beans to cooked weight) can be over 100% and has its own column, so it never
+  ends up in an item's Yield % by mistake.
+- Every number can be changed; add your own items in any category; delete
+  rows. The starting list is added once and never put back over your changes.
+- Where a USDA figure is used it is cited: USDA Agriculture Handbook No. 102
+  (Matthews & Garrison, 1975, public domain).
+- Print and Save PDF work like a recipe.
+
+**Baker's Percentage (new, on the home menu)**
+- Weights to % (flour = 100%), or % to weights for a flour weight or a dough
+  weight you want. More than one flour is fine (tick Flour on each).
+- Every step of the math is shown in plain words, with a short how-to and a
+  worked example (1,000 g flour, 650 g water, 20 g salt, 10 g yeast = 168%;
+  5 kg of dough needs 2,976.2 g flour). It never changes a saved recipe.
+
+**Bar and chemical items**
+- Buy by volume: Purchase Weight or Volume now takes L, ml, gal, fl oz (and the
+  other volumes) as well as weights.
+- New count units: btl, keg and half keg (each is one container).
+- Pack size is a drop-down of common sizes (750 ml bottle, Half keg (15.5 gal),
+  50 L keg, #10 can, 50 lb bag ...) and still takes anything you type. A size
+  with an amount fills Purchase Weight or Volume when that box is empty
+  (12 x 750 ml = 9,000 ml for a case of 12).
+- Bar cost per pour, and per beer from a keg: type the pour size on a Bar item.
+  The form and the Bar tab show the cost of one pour and how many pours you get.
+  A Yield % under 100 (foam, line loss) gives fewer, dearer pours.
+- SDS on Chemical items: paste a web link or attach the PDF (it is copied into
+  ~/BrigadeOS/sds). Open / Print shows it. The Chemical tab has an SDS column.
+
+**Look**
+- New app icon: a plain white chef's toque on blue, drawn clean at 16 to 512
+  pixels (plus a Windows .ico). The Linux menu launcher uses it.
+- Settings & Backup: "Cooked up by Robert & Grok Bot" in small grey italics,
+  lower right, under "All changes save as you make them."
+
+**Data file**
+- Data file layout 8: items gain pour size and SDS; a new yields table. Older
+  files upgrade by themselves when opened; nothing is lost.
+- Note: a backup is still the one data file. Attached SDS PDFs live in the sds
+  folder next to it; copy that folder too when you move computers.
+
+**Tests**
+- New `tests/test_036.py` covers each piece above. Older tests were updated for
+  the Title Case wording, the new Yield % column, the new units and the new
+  home menu button.
+
 ## 0.3.5-beta (2026-11-27) - arrows between boxes, and start on Windows, Mac and Linux
 
 Fixes from Derrek's test of 0.3.4-beta, plus a straightforward start for testers

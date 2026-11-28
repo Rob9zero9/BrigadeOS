@@ -10,17 +10,24 @@ MILLILITERS = {"L": 1000.0, "ml": 1.0, "gal": 3785.411784, "qt": 946.352946,
                "pt": 473.176473, "cup": 236.5882365, "fl oz": 29.5735295625,
                "tbsp": 14.78676478125, "tsp": 4.92892159375}
 # "can" is one pack unit, exactly the same as "each".
-COUNT = {"each": 1.0, "can": 1.0, "dozen": 12.0}
+# 0.3.6 bar units: a bottle (btl), a keg and a half keg each count as ONE container. How much
+# is in it (750 ml, 15.5 gal) goes in Purchase Weight or Volume, so pours can be costed.
+COUNT = {"each": 1.0, "can": 1.0, "dozen": 12.0, "btl": 1.0, "keg": 1.0, "half keg": 1.0}
 
 # THE one master unit list. Every unit box in the program draws from it, in this order.
 WEIGHT_UNITS = ["g", "kg", "oz", "lb"]
 VOLUME_UNITS = ["ml", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
-COUNT_UNITS = ["each", "dozen", "case"]
+COUNT_UNITS = ["each", "dozen", "case", "btl", "keg", "half keg"]
 MASTER_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS + ["can"]
 # Boxes for an item's own unit (On hand, Vendor sells by, serving size, batch yield) leave
 # out "can": a can only makes sense on a recipe line of a counted item with a can weight.
 ITEM_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
 WEIGHT_PICK = WEIGHT_UNITS              # the unit boxes for a can weight (weight units only)
+# 0.3.6: what you can buy by: a weight, or a volume (L, ml, gal, fl oz ... for chemicals,
+# liquor, wine and beer). The price is for that much.
+PURCHASE_UNITS = WEIGHT_UNITS + VOLUME_UNITS
+# Pour sizes for the bar: volumes only.
+POUR_UNITS = ["fl oz", "ml"]
 TEMP_UNITS = ["°C", "°F"]
 TIME_UNITS = ["minutes", "hours"]
 DISPLAY_SYSTEMS = ["Metric", "U.S."]

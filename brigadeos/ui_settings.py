@@ -8,7 +8,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import backup, rules
+from .labels import title_case  # noqa: F401
 from .ui_common import BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm
+
+
+CREDIT = "Cooked up by Robert & Grok Bot"
 
 
 class SettingsScreen(tk.Frame):
@@ -68,6 +72,10 @@ class SettingsScreen(tk.Frame):
                  fg=STEEL, font=(f, 9), wraplength=420, justify="left").pack(anchor="w", pady=(2, 0))
         tk.Label(left, text="All changes save as you make them.", bg="#FFFFFF", fg=STEEL,
                  font=(f, 9, "italic")).pack(anchor="w", pady=(14, 0))
+        # 0.3.6 credit: small grey italics, lower right, one size smaller than the line above.
+        self.credit = tk.Label(left, text=CREDIT, bg="#FFFFFF", fg=STEEL,
+                               font=(f, 8, "italic"))
+        self.credit.pack(side="bottom", anchor="e", pady=(6, 0))
 
         # ---- Backup ------------------------------------------------------
         right = self.card(body, "Backup", 1)
@@ -120,7 +128,7 @@ class SettingsScreen(tk.Frame):
         return box
 
     def row_label(self, parent, text):
-        tk.Label(parent, text=text, bg="#FFFFFF", fg=CHARCOAL,
+        tk.Label(parent, text=title_case(text), bg="#FFFFFF", fg=CHARCOAL,
                  font=(self.app.family, 11, "bold")).pack(anchor="w")
 
     def say(self, text, bad=False):

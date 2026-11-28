@@ -293,7 +293,8 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
     def test_home_menu_order_and_the_how_to_page(self):
         self.assertEqual([l for l, _ in rules.MENU],
                          ["Inventory", "Cost Cards", "Recipe Manager", "Inventory Count",
-                          "Order Sheet", "Settings & Backup", "How to use BrigadeOS"])
+                          "Order Sheet", "Baker's Percentage", "Settings & Backup",
+                          "How to use BrigadeOS"])
         self.assertTrue(all(b for _, b in rules.MENU))
 
     def test_currency_can_change_and_nothing_is_converted(self):
@@ -741,7 +742,7 @@ class AddItemDialog(unittest.TestCase):
     def test_hints_and_unit_boxes_are_there(self):
         app, db, dlg = self.open_add()
         t = texts(dlg)
-        for hint in ("number of units in the case, e.g. 6", "label only, e.g. #10 can",
+        for hint in ("number of units in the case, e.g. 6", "pick one, or type your own",
                      "type 80 for 80%"):
             self.assertTrue(any(hint in x for x in t), hint)
         combos = [w for w in dlg.winfo_children()[0].winfo_children()]
@@ -892,7 +893,8 @@ class SettingsCurrencyAndHome(unittest.TestCase):
                    if w.winfo_class() == "TButton"]
         self.assertEqual([b.cget("text") for b in buttons],
                          ["Inventory", "Cost Cards", "Recipe Manager", "Inventory Count",
-                          "Order Sheet", "Settings & Backup", "How to use BrigadeOS"])
+                          "Order Sheet", "Baker's Percentage", "Settings & Backup",
+                          "How to use BrigadeOS"])
         buttons[-1].invoke(); app.update()
         self.assertIsInstance(app.current, HowToScreen)
         app.destroy()

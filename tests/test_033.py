@@ -203,7 +203,7 @@ class OlderFilesCarryOver(unittest.TestCase):
         """)
         conn.close()
         db = Database(path)
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 7)
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 8)  # 0.3.6
         r = db.get_recipe(1)
         self.assertEqual(r["yield_amount"], 1085)
         self.assertEqual(r["yield_is_manual"], 1)
@@ -354,7 +354,7 @@ class YieldBoxesAndCostCard(unittest.TestCase):
         def walk(w):
             nonlocal hold
             try:
-                if w.winfo_class() == "Label" and w.cget("text") == "Hold at":
+                if w.winfo_class() == "Label" and w.cget("text") == "Hold At":  # 0.3.6 Title Case
                     hold = w
             except Exception:
                 pass

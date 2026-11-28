@@ -9,7 +9,7 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -39,7 +39,10 @@ CREATE TABLE IF NOT EXISTS {name} (
     allergen INTEGER NOT NULL DEFAULT 0,
     vendor_case_amount REAL,
     vendor_case_unit TEXT,
-    recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL
+    recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+    pour_size REAL,
+    pour_unit TEXT,
+    sds TEXT
 );
 """
 
@@ -94,14 +97,74 @@ CREATE TABLE IF NOT EXISTS method_steps (
 );
 """
 
+# 0.3.6: the Yields reference page (Inventory > Yields). Trim yield is AP -> EP and is never
+# over 100%. Cooked yield (dry pasta, rice, beans -> cooked weight) can be over 100%, so it
+# lives in its own column and never goes into an item's Yield %.
+SCHEMA_YIELDS = """
+CREATE TABLE IF NOT EXISTS yields (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL,
+    item TEXT NOT NULL,
+    trim_pct REAL,
+    cooked_pct REAL,
+    source TEXT,
+    notes TEXT
+);
+"""
+YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
+
+
+def clean_yield(data):
+    """Check one Yields row. Trim Yield % is more than 0 and no more than 100. Cooked Yield %
+    is more than 0 and can be over 100 (1 kg dry rice -> about 3 kg cooked = 300%)."""
+    row = {k: data.get(k) for k in YIELD_FIELDS}
+    row["item"] = (row["item"] or "").strip()
+    if not row["item"]:
+        raise ValueError("Please type the item name.")
+    if row["category"] not in rules.YIELD_CATEGORIES:
+        raise ValueError("Pick a category from the list.")
+    for k in ("trim_pct", "cooked_pct"):
+        v = row[k]
+        row[k] = None if v in ("", None) or (isinstance(v, str) and not v.strip()) \
+            else friendly_number(k, v)
+    if row["trim_pct"] is None and row["cooked_pct"] is None:
+        raise ValueError("Type a Trim Yield % or a Cooked Yield % (or both).")
+    if row["trim_pct"] is not None and not (0 < row["trim_pct"] <= 100):
+        raise ValueError("Trim Yield % must be more than 0 and no more than 100. Type 80 for "
+                         "80%. For a weight that goes UP when cooked (rice, pasta, beans), "
+                         "use Cooked Yield % instead.")
+    if row["cooked_pct"] is not None and not (0 < row["cooked_pct"] <= 1000):
+        raise ValueError("Cooked Yield % must be more than 0 and no more than 1000. "
+                         "Type 300 when 1 kg dry cooks up to 3 kg.")
+    for k in ("source", "notes"):
+        row[k] = (row[k] or "").strip() or None
+    return row
+
+
+def seed_rows():
+    """The starting Yields list shipped with BrigadeOS (brigadeos/data/yields_seed.csv)."""
+    import csv
+    path = Path(__file__).with_name("data") / "yields_seed.csv"
+    with open(path, newline="", encoding="utf-8") as fh:
+        out = []
+        for r in csv.DictReader(fh):
+            out.append({"category": r["Category"], "item": r["Item"],
+                        "trim_pct": float(r["Trim Yield %"]) if r["Trim Yield %"] else None,
+                        "cooked_pct": float(r["Cooked Yield %"]) if r["Cooked Yield %"] else None,
+                        "source": r["Source"] or None, "notes": r["Notes"] or None})
+        return out
+
+
 # Fields a purchased item stores / fields a House-Made item stores.
 PURCHASED_ONLY = ["vendor", "pack_count", "pack_size", "purchase_weight", "weight_unit",
                   "price", "net_weight", "net_weight_unit", "drained_weight",
                   "drained_weight_unit", "par", "yield_pct",
-                  "vendor_case_amount", "vendor_case_unit"]
+                  "vendor_case_amount", "vendor_case_unit",
+                  "pour_size", "pour_unit", "sds"]          # 0.3.6: bar pours, chemical SDS
 HOUSE_ONLY = ["cost_per", "cost_basis", "allergen", "recipe_id"]
 NUMERIC = ["on_hand", "pack_count", "purchase_weight", "price", "net_weight",
-           "drained_weight", "par", "yield_pct", "cost_per", "vendor_case_amount"]
+           "drained_weight", "par", "yield_pct", "cost_per", "vendor_case_amount",
+           "pour_size"]
 ALL_FIELDS = (["area", "description", "on_hand", "unit"] + PURCHASED_ONLY + HOUSE_ONLY)
 
 # Plain names and an example for each number box, used in the error messages.
@@ -110,7 +173,9 @@ FIELD_LABELS = {
     "purchase_weight": ("Purchase weight", "18"), "price": ("Price", "45.00"),
     "net_weight": ("Can net weight", "3"), "drained_weight": ("Can drained weight", "2"),
     "par": ("Par", "3"), "yield_pct": ("Yield %", "80"), "cost_per": ("Cost per", "4.50"),
-    "vendor_case_amount": ("Vendor sells by", "40"),
+    "vendor_case_amount": ("Vendor sells by", "40"), "pour_size": ("Pour size", "1.5"),
+    # Yields page
+    "trim_pct": ("Trim Yield %", "80"), "cooked_pct": ("Cooked Yield %", "250"),
     # dish boxes
     "portions": ("Portions", "10"), "serving_size": ("Serving size", "150"),
     "q_factor_pct": ("Q-factor %", "8"), "cogs_pct": ("COGS %", "32"),
@@ -208,10 +273,23 @@ def clean_item(data):
         item[k] = (item[k] or "").strip() or None
     if item["purchase_weight"] is None:
         item["weight_unit"] = None
-    elif item["weight_unit"] not in rules.WEIGHT_UNITS:
-        raise ValueError("Purchase weight needs a weight (g, kg, oz or lb), not "
-                         f"'{item['weight_unit'] or 'a blank unit'}'. BrigadeOS doesn't convert "
-                         "a volume or a count into a weight without knowing how heavy it is.")
+    elif item["weight_unit"] not in rules.PURCHASE_UNITS:
+        # 0.3.6: bought by weight (g, kg, oz, lb) OR by volume (L, ml, gal, fl oz ...).
+        raise ValueError("Purchase weight or volume needs a weight (g, kg, oz or lb) or a "
+                         "volume (L, ml, gal, fl oz ...), not "
+                         f"'{item['weight_unit'] or 'a blank unit'}'. A count (each, case, "
+                         "btl, keg) goes in On hand instead.")
+    # 0.3.6 bar pours: a pour size is a volume, and only Bar items keep one.
+    if item["pour_size"] is None or item["area"] != "Bar":
+        item["pour_size"], item["pour_unit"] = None, None
+    else:
+        if item["pour_size"] <= 0:
+            raise ValueError("Pour size must be more than 0, like 1.5 (fl oz) or 44 (ml).")
+        if item["pour_unit"] not in rules.VOLUME_UNITS:
+            raise ValueError("Pour size needs a volume (fl oz, ml ...), not "
+                             f"'{item['pour_unit'] or 'a blank unit'}'.")
+    # 0.3.6 SDS: only Chemical items keep a safety data sheet (a file or a web link).
+    item["sds"] = ((item["sds"] or "").strip() or None) if item["area"] == "Chemical" else None
     if rules.is_house_made(item["area"]):
         # House-Made: no vendor/pack/price/par/yield. Never a par (spec section 5).
         for k in PURCHASED_ONLY:
@@ -260,12 +338,18 @@ class Database:
         rcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")]
         if rcols and "menu_price" not in rcols:  # upgrade a step-2 file in place
             self.conn.execute("ALTER TABLE recipes ADD COLUMN menu_price REAL")
+        if "pour_size" not in cols:  # 0.3.6: bar pours and chemical SDS sheets
+            self.conn.execute("ALTER TABLE items ADD COLUMN pour_size REAL")
+            self.conn.execute("ALTER TABLE items ADD COLUMN pour_unit TEXT")
+            self.conn.execute("ALTER TABLE items ADD COLUMN sds TEXT")
+        self.conn.executescript(SCHEMA_YIELDS)
         if rcols and "yield_is_manual" not in rcols:  # 0.3.3: auto vs typed batch yield
             self.conn.execute("ALTER TABLE recipes ADD COLUMN yield_is_manual INTEGER "
                               "NOT NULL DEFAULT 0")
             # Keep a yield that was already typed: do not overwrite it with a new automatic sum.
             self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
         self.rebuild_items_if_old()
+        self.seed_yields_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
 
@@ -412,6 +496,50 @@ class Database:
         row = self.conn.execute("SELECT * FROM items WHERE recipe_id=? ORDER BY id",
                                 (recipe_id,)).fetchone()
         return dict(row) if row else None
+
+    # ---- yields reference page (0.3.6) -------------------------------------
+    def seed_yields_once(self):
+        """Fill the Yields page with the starting list the first time only. A row the user
+        deleted or changed is never put back, even after an upgrade."""
+        if self.get_setting("yields_seeded"):
+            return
+        for r in seed_rows():
+            self.conn.execute("INSERT INTO yields(category, item, trim_pct, cooked_pct, source, "
+                              "notes) VALUES(?,?,?,?,?,?)", [r[k] for k in YIELD_FIELDS])
+        self.conn.execute("INSERT INTO settings(key, value) VALUES('yields_seeded', '1') "
+                          "ON CONFLICT(key) DO UPDATE SET value='1'")
+
+    def list_yields(self, category=None):
+        sql, args = "SELECT * FROM yields", []
+        if category:
+            sql += " WHERE category=?"
+            args.append(category)
+        sql += " ORDER BY item COLLATE NOCASE, id"
+        return [dict(r) for r in self.conn.execute(sql, args)]
+
+    def get_yield(self, yield_id):
+        row = self.conn.execute("SELECT * FROM yields WHERE id=?", (yield_id,)).fetchone()
+        return dict(row) if row else None
+
+    def add_yield(self, data):
+        row = clean_yield(data)
+        cur = self.conn.execute(f"INSERT INTO yields({','.join(YIELD_FIELDS)}) VALUES"
+                                f"({','.join('?' for _ in YIELD_FIELDS)})",
+                                [row[k] for k in YIELD_FIELDS])
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_yield(self, yield_id, data):
+        row = clean_yield(data)
+        cur = self.conn.execute(f"UPDATE yields SET {','.join(k + '=?' for k in YIELD_FIELDS)} "
+                                "WHERE id=?", [row[k] for k in YIELD_FIELDS] + [yield_id])
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError("That yield row no longer exists.")
+
+    def delete_yield(self, yield_id):
+        self.conn.execute("DELETE FROM yields WHERE id=?", (yield_id,))
+        self.conn.commit()
 
     # ---- recipes (one record, two views) ---------------------------------
     RECIPE_FIELDS = ["name", "station", "notes", "portions", "serving_size", "serving_unit",

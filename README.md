@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.5-beta
+# BrigadeOS 0.3.6-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.5 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.6 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.5-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.6-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -80,7 +80,10 @@ handled in **Settings & Backup**. To use a different file, set the
 ## What it does
 
 **Home menu.** Inventory, Cost Cards, Recipe Manager, Inventory Count, Order
-Sheet, Settings & Backup, How to use BrigadeOS.
+Sheet, Baker's Percentage, Settings & Backup, How to use BrigadeOS.
+
+**Labels.** Every label and column header is in Title Case, and every list
+column is wide enough to show its whole header.
 
 **Inventory.** Six storage areas in tabs: Dry, Cold, Freezer, House-Made, Bar,
 Chemical. Add, edit (or double-click) and delete items. Lists are alphabetical.
@@ -93,7 +96,9 @@ type something that is not a number.
 
 **Counted items and cans.** For an item you buy by the case or each: *Pack count*
 is the number of units in the case (a plain number, e.g. 6), *Pack size* is a
-label only (e.g. #10 can), and *Can net weight* / *Can drained weight* each take a
+drop-down of common sizes that also takes anything you type (e.g. #10 can; a size
+with an amount, such as 750 ml bottle, fills Purchase Weight or Volume when it is
+empty), and *Can net weight* / *Can drained weight* each take a
 number and a unit (g, kg, oz, lb). *Par* is in the item's own unit, shown next to
 the box. *Yield %* is typed as 80 for 80%. In a recipe's Add ingredient box such
 an item offers g, kg, oz, lb, each, dozen, case and can. Weights are costed from
@@ -102,7 +107,8 @@ case of 6 #10 cans at $45.00 is $7.50 a can; with a 2 lb drained weight that is
 $3.75 per lb.
 
 **One list of units.** Every unit box draws from one master list, in this order:
-g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, can
+g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, btl,
+keg, half keg, can
 (the same list as Inventory > Add/Edit item > On hand). U.S. volumes use the exact
 legal sizes (1 fl oz = 29.5735295625 ml; a tsp is 1/6 fl oz, a tbsp 1/2, a cup 8, a
 pint 16, a quart 32, a gallon 128). A unit that cannot convert for costing (weight
@@ -129,6 +135,28 @@ Items that start with what you typed come first, then names that contain those
 letters. More letters narrow the list (tom). Esc clears. Down and Enter pick from
 the list. A name that is not in the inventory cannot be saved.
 
+**Buying by volume, bar pours, SDS.** *Purchase Weight or Volume* takes a weight
+or a volume (L, ml, gal, fl oz ...): what the price buys. btl, keg and half keg
+each count as one container. On a Bar item, type a pour size to see the cost of
+one pour and the number of pours (a $30.00, 750 ml bottle with a 1.5 fl oz pour:
+$30.00 ÷ 750 = $0.04 a ml, × 44.36 ml = $1.77 a pour, 16.9 pours; a $120 half keg
+of 15.5 gal with a 16 fl oz beer: 124 beers at $0.97). On a Chemical item, paste
+the SDS web link or attach the PDF; it is copied into `~/BrigadeOS/sds` (copy
+that folder with your data file when you move computers).
+
+**Yields (Inventory > Yields).** A reference list in three tabs: Meats &
+Seafood, Fruits & Vegetables, Pastas & Grains. Trim Yield % (AP to EP, never
+over 100%) is what goes in an item's Yield %. Cooked Yield % (dry rice, pasta,
+beans to cooked weight) can be over 100% and stays in its own column. Change
+any number, add your own items, delete rows, Print or Save PDF. USDA figures are
+cited to USDA Agriculture Handbook No. 102 (Matthews & Garrison, 1975, public
+domain).
+
+**Baker's Percentage.** Flour is 100%; every other ingredient is its weight ÷
+the flour weight × 100. Type weights to get %s, or %s plus a flour or dough
+weight to get weights. Every step is shown, with a worked example. It never
+changes a saved recipe.
+
 **Vendor sells by.** On a purchased item you can type the case the vendor
 sells, as an amount and a unit (for example 40 lb, or 20 kg). The unit may
 differ from the item’s own unit; kg and lb, L and gal and so on convert
@@ -149,6 +177,9 @@ of ingredient amounts that convert to the yield unit (including uncosted lines).
 can type a different number (for example after baking loss) and press Back to
 automatic. In the Recipe Manager the buttons say
 *New recipe* and *Recipe name*; on Cost Cards they say *New dish* and *Dish name*.
+
+The Cost Card shows each ingredient's Yield % beside its Unit Cost. Unit Cost
+is the EP cost: AP price ÷ Yield % ($10.00/kg at 80% = $12.50/kg).
 
 Cost card math: line total = unit qty × unit cost; food total = sum of lines;
 Q-factor money = food total × Q% (default 8); total after Q-factor = food
@@ -215,13 +246,16 @@ Nothing leaves the computer.
 
     python3 -m unittest discover -s tests -v
 
-(The GUI smoke test is skipped when there is no display.)
+(The GUI tests are skipped when there is no display. The real-keypress tests need
+`xdotool` and a window manager; the two icon checks need Pillow.)
 
 ## Tech notes
 
 Python + Tkinter (built into Python) + SQLite (built into Python). No
 third-party packages. `tools/seed_demo.py` and the `tools/make_screenshots*.py` scripts
-make a throwaway demo database and screenshots. `tools/make_screenshots_031.py` also
+make a throwaway demo database and screenshots. `tools/make_icon.py` redraws the
+toque app icon in `brigadeos/assets/icon` (it needs Pillow; the app itself does not).
+The starting Yields list is `brigadeos/data/yields_seed.csv`. `tools/make_screenshots_031.py` also
 regenerates the picture bundled with the tutorial page
 (`brigadeos/assets/add-item-green-beans.png`).
 

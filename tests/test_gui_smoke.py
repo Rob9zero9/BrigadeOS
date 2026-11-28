@@ -106,7 +106,7 @@ class DishScreenSmoke(unittest.TestCase):
         scr.switch("cost")
         self.assertEqual(len(scr.lines.get_children()), 2)        # uncosted line also shows ($0)
         vals = scr.lines.item(str(lid), "values")
-        self.assertEqual((vals[1], vals[2], vals[4]), ("800", "g", "$3.00"))
+        self.assertEqual((vals[1], vals[2], vals[5]), ("800", "g", "$3.00"))  # 0.3.6: Yield % column
         self.assertEqual(scr.totals["food"][1].cget("text"), "$3.00")
         scr.system.set("U.S."); scr.refresh()
         self.assertEqual(scr.lines.item(str(lid), "values")[2], "lb")
@@ -124,7 +124,7 @@ class CountAndOrderScreens(unittest.TestCase):
     def test_home_menu_has_every_section_on(self):
         from brigadeos import rules
         built = {l: b for l, b in rules.MENU}
-        self.assertEqual(len(built), 7)
+        self.assertEqual(len(built), 8)  # 0.3.6: Baker's Percentage
         self.assertTrue(all(built.values()))
 
     def test_typing_a_count_updates_item_and_order_sheet(self):
@@ -183,7 +183,7 @@ class SettingsScreenSmoke(unittest.TestCase):
         app.show(SettingsScreen)
         scr = app.current
         texts = _walk_text(scr)
-        self.assertTrue(any("Page size for printing and PDFs" in t for t in texts))
+        self.assertTrue(any("Page Size for Printing and PDFs" in t for t in texts))
         self.assertTrue(_page_size_comboboxes(scr))
         self.assertFalse(any("printing screen" in t.lower() for t in texts))
         scr.name_var.set("  The Pass  "); scr.save_name()

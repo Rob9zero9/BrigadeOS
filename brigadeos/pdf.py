@@ -5,6 +5,7 @@
 import datetime
 
 from . import rules, units
+from .labels import title_case
 
 # PDF points: 1 inch = 72 pt.
 PAGE_SIZES = {
@@ -275,9 +276,11 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         pdf.y -= 26
     _flag(pdf, card["allergens"])
 
-    cols = [("Ingredient", MARGIN, "left"), ("Unit qty", MARGIN + 300, "right"),
-            ("Unit size", MARGIN + 310, "left"), ("Unit cost", MARGIN + 425, "right"),
-            ("Total cost", W - MARGIN, "right")]
+    # 0.3.6: Title Case headers and the item's Yield % next to the (EP) Unit Cost.
+    QX, SX, YX, UX = MARGIN + 262, MARGIN + 270, MARGIN + 345, MARGIN + 432
+    cols = [("Ingredient", MARGIN, "left"), ("Unit Qty", QX, "right"),
+            ("Unit Size", SX, "left"), ("Yield %", YX, "right"), ("Unit Cost", UX, "right"),
+            ("Total Cost", W - MARGIN, "right")]
     for title, x, al in cols:
         pdf.text(x, pdf.y, title, 9, bold=True, color=STEEL, align=al)
     pdf.y -= 6
@@ -294,9 +297,9 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             else:
                 v, u, qty = None, "", ""
             pdf.text(MARGIN, pdf.y, name, 10, color=STEEL)
-            pdf.text(MARGIN + 300, pdf.y, qty, 10, align="right")
-            pdf.text(MARGIN + 310, pdf.y, u, 10)
-            pdf.text(MARGIN + 425, pdf.y, _money(cur, 0) + (f"/{u}" if u else ""), 10,
+            pdf.text(QX, pdf.y, qty, 10, align="right")
+            pdf.text(SX, pdf.y, u, 10)
+            pdf.text(UX, pdf.y, _money(cur, 0) + (f"/{u}" if u else ""), 10,
                      align="right")
             pdf.text(W - MARGIN, pdf.y, _money(cur, 0), 10, align="right")
             pdf.y -= 15
@@ -306,10 +309,12 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         if c["unit_cost"] is not None:
             uc = c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"])
         pdf.text(MARGIN, pdf.y, name, 10)
-        pdf.text(MARGIN + 300, pdf.y, (units.fmt_amount if card["factor"] != 1 else units.fmt)(v),
+        pdf.text(QX, pdf.y, (units.fmt_amount if card["factor"] != 1 else units.fmt)(v),
                  10, align="right")
-        pdf.text(MARGIN + 310, pdf.y, u, 10)
-        pdf.text(MARGIN + 425, pdf.y, _money(cur, uc, True) + (f"/{u}" if uc else ""), 10,
+        pdf.text(SX, pdf.y, u, 10)
+        pdf.text(YX, pdf.y, "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
+                 10, align="right")
+        pdf.text(UX, pdf.y, _money(cur, uc, True) + (f"/{u}" if uc else ""), 10,
                  align="right")
         pdf.text(W - MARGIN, pdf.y, _money(cur, c["total"]), 10, align="right")
         pdf.y -= 15
@@ -334,7 +339,7 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         ]
     pdf.need(18 * len(rows))
     for label, val, bold in rows:
-        pdf.text(W - MARGIN - 230, pdf.y, label, 10.5, bold=bold)
+        pdf.text(W - MARGIN - 230, pdf.y, title_case(label), 10.5, bold=bold)
         pdf.text(W - MARGIN, pdf.y, val, 10.5, bold=bold, align="right")
         pdf.y -= 17
     if card["errors"]:
@@ -343,7 +348,8 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             pdf.text(MARGIN, pdf.y, "Not costed: " + e, 9, color=FLAG)
             pdf.y -= 12
     pdf.y -= 10
-    pdf.text(MARGIN, pdf.y, "Seasonings and uncosted recipe lines are covered by the Q-factor.",
+    pdf.text(MARGIN, pdf.y, "Unit Cost is the EP cost: the AP price ÷ the Yield % from "
+             "Inventory. Seasonings and uncosted recipe lines are covered by the Q-factor.",
              8.5, color=STEEL)
     pdf.save(path)
 
@@ -411,7 +417,7 @@ def count_sheet_pdf(db, path, size=None):
                                                    MARGIN + 320, W - MARGIN)
         def heads():
             for t, x, al in (("Item", MARGIN, "left"), ("Unit", x_unit, "left"),
-                             ("Par", x_par, "right"), ("Last count", x_last, "right"),
+                             ("Par", x_par, "right"), ("Last Count", x_last, "right"),
                              ("Counted", x_count, "left"), ("Order", x_order, "right")):
                 pdf.text(x, pdf.y, t, 9, bold=True, color=STEEL, align=al)
             pdf.y -= 6
@@ -442,4 +448,70 @@ def count_sheet_pdf(db, path, size=None):
     if not any_rows:
         _header(pdf, db, "Inventory Count", _today())
         pdf.text(MARGIN, pdf.y, "No inventory items yet.", 11)
+    pdf.save(path)
+
+
+# ----------------------------------------------------------------------
+USDA_AH102 = ("USDA AH-102: Matthews, R.H. and Garrison, Y.J. (1975). Food Yields Summarized "
+              "by Different Stages of Preparation. Agriculture Handbook No. 102, U.S. "
+              "Department of Agriculture. Public domain.")
+YIELDS_NOTE = ("Trim Yield % = what is left after trimming (AP to EP), never over 100%. "
+               "Cooked Yield % = cooked weight from the dry weight (rice, pasta, beans) and "
+               "can be over 100%. Only Trim Yield % goes in an item's Yield % in Inventory.")
+
+
+def yields_pdf(db, path, size=None):
+    """0.3.6: the Yields reference page, one section per category, printed or saved like a
+    recipe. Every number is the one in your list (edited ones included)."""
+    from . import rules
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    _header(pdf, db, "Yields", f"{_today()}   ·   reference list (edit it in Inventory > Yields)")
+    for line in wrap(YIELDS_NOTE, 9, W - 2 * MARGIN):
+        pdf.text(MARGIN, pdf.y, line, 9, color=STEEL)
+        pdf.y -= 12
+    pdf.y -= 8
+    xt, xc, xs = MARGIN + 300, MARGIN + 380, MARGIN + 392
+    used_usda = False
+
+    def heads():
+        for t, x, al in (("Item", MARGIN, "left"), ("Trim Yield %", xt, "right"),
+                         ("Cooked Yield %", xc, "right"), ("Source", xs, "left")):
+            pdf.text(x, pdf.y, t, 9, bold=True, color=STEEL, align=al)
+        pdf.y -= 6
+        pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y)
+        pdf.y -= 14
+
+    for cat in rules.YIELD_CATEGORIES:
+        rows = db.list_yields(cat)
+        if not rows:
+            continue
+        pdf.need(60)
+        pdf.text(MARGIN, pdf.y, cat.upper(), 10.5, bold=True, color=STEEL)
+        pdf.y -= 16
+        heads()
+        for r in rows:
+            name = r["item"]
+            while text_width(name, 10) > 240 and len(name) > 4:
+                name = name[:-2]
+            if name != r["item"]:
+                name = name.rstrip(" ,") + "..."
+            if pdf.y - 14 < MARGIN:
+                pdf.new_page()
+                heads()
+            src = r["source"] or ""
+            used_usda = used_usda or "USDA" in src or "USDA" in (r["notes"] or "")
+            while text_width(src, 9) > W - MARGIN - xs and len(src) > 4:
+                src = src[:-2]
+            pdf.text(MARGIN, pdf.y, name, 10)
+            pdf.text(xt, pdf.y, units.fmt(r["trim_pct"]), 10, align="right")
+            pdf.text(xc, pdf.y, units.fmt(r["cooked_pct"]), 10, align="right")
+            pdf.text(xs, pdf.y, src, 9, color=STEEL)
+            pdf.y -= 14
+        pdf.y -= 12
+    if used_usda:
+        pdf.need(40)
+        for line in wrap(USDA_AH102, 8.5, W - 2 * MARGIN):
+            pdf.text(MARGIN, pdf.y, line, 8.5, color=STEEL)
+            pdf.y -= 11
     pdf.save(path)

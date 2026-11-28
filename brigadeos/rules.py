@@ -9,7 +9,10 @@ HOUSE_MADE = "House-Made"
 
 # Units: ONE master list lives in units.py; every unit box in the program draws from it.
 from .units import (COUNT_UNITS, ITEM_UNITS as UNITS, MASTER_UNITS as LINE_UNITS,  # noqa: F401
-                    VOLUME_UNITS, WEIGHT_UNITS)
+                    PURCHASE_UNITS, VOLUME_UNITS, WEIGHT_UNITS)
+
+# 0.3.6: the Yields reference page (Inventory > Yields), in this order.
+YIELD_CATEGORIES = ["Meats & Seafood", "Fruits & Vegetables", "Pastas & Grains"]
 
 # House-Made items are costed per liter or per kilogram.
 COST_BASES = ["L", "kg"]
@@ -23,6 +26,7 @@ MENU = [
     ("Recipe Manager", True),
     ("Inventory Count", True),
     ("Order Sheet", True),
+    ("Baker's Percentage", True),
     ("Settings & Backup", True),
     ("How to use BrigadeOS", True),
 ]
@@ -137,3 +141,44 @@ def order_plan(item):
         return None
     return {"qty": qty, "unit": item["unit"], "by_case": False, "case_text": None,
             "text": f"{qty} {unit_label(qty, item['unit'])}", "shortfall": short}
+
+
+# ---- 0.3.6: pack size drop-down -------------------------------------------------------
+# Pick one, or type your own: the box still takes any text. A size with an amount fills in
+# Purchase Weight or Volume when that box is empty (times the pack count when the item is
+# counted by the case: 12 x 750 ml = 9000 ml).
+PACK_SIZES = [
+    ("#10 can", None, None),
+    ("750 ml bottle", 750.0, "ml"),
+    ("1 L bottle", 1.0, "L"),
+    ("1.75 L bottle", 1.75, "L"),
+    ("12 fl oz bottle", 12.0, "fl oz"),
+    ("12 fl oz can", 12.0, "fl oz"),
+    ("Half keg (15.5 gal)", 15.5, "gal"),
+    ("Quarter keg (7.75 gal)", 7.75, "gal"),
+    ("Sixth keg (5.16 gal)", 5.16, "gal"),
+    ("50 L keg", 50.0, "L"),
+    ("30 L keg", 30.0, "L"),
+    ("20 L keg", 20.0, "L"),
+    ("1 gal jug", 1.0, "gal"),
+    ("5 gal pail", 5.0, "gal"),
+    ("1 L jug", 1.0, "L"),
+    ("4 L jug", 4.0, "L"),
+    ("25 lb bag", 25.0, "lb"),
+    ("50 lb bag", 50.0, "lb"),
+    ("10 kg bag", 10.0, "kg"),
+    ("20 kg bag", 20.0, "kg"),
+]
+PACK_SIZE_LABELS = [p[0] for p in PACK_SIZES]
+
+
+def pack_size_amount(label, unit=None, pack_count=None):
+    """(amount, unit) that a picked pack size puts in Purchase Weight or Volume, or None for
+    a label-only size (#10 can) or a size you typed yourself.
+    Counted by the case with a pack count: one size x the pack count (12 x 750 ml = 9000 ml)."""
+    for name, amt, u in PACK_SIZES:
+        if name == (label or "").strip() and amt is not None:
+            if unit == "case" and pack_count:
+                return amt * pack_count, u
+            return amt, u
+    return None

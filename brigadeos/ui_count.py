@@ -9,6 +9,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import orders, pdf, rules, units
+from .labels import title_case  # noqa: F401
+from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, focus_list,
                         step_tree)
 from .ui_recipes import open_file
@@ -87,7 +89,7 @@ class CountScreen(_PrintMixin, tk.Frame):
             tree = ttk.Treeview(page, columns=[c[0] for c in cols], show="headings",
                                 selectmode="browse")
             for k, t, w, a in cols:
-                tree.heading(k, text=t)
+                set_heading(tree, k, t, w, a, stretch=(k in ("description", "item")))
                 tree.column(k, width=w, anchor=a, stretch=(k == "description"))
             tree.tag_configure("low", background=LOW_BG, foreground=LOW_FG)
             sb = ttk.Scrollbar(page, orient="vertical", command=tree.yview)
@@ -210,7 +212,7 @@ class OrderScreen(_PrintMixin, tk.Frame):
         self.tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
                                  selectmode="browse")
         for k, t, w, a in cols:
-            self.tree.heading(k, text=t)
+            set_heading(self.tree, k, t, w, a, stretch=(k in ("description", "item")))
             self.tree.column(k, width=w, anchor=a, stretch=(k == "item"))
         self.tree.tag_configure("vendor", background="#E1E4E8", foreground=CHARCOAL)
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)

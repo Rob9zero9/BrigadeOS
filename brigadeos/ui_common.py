@@ -604,3 +604,25 @@ def install_dialog_keys(win):
             _bind_combo_grab(w)
     win.bind("<Return>", on_return, add="+")
     win.bind("<Escape>", on_escape, add="+")
+
+
+def set_heading(tree, key, title, width, anchor="w", stretch=False):
+    """0.3.6: one place that draws a column header. The header is in Title Case and the
+    column is made wide enough that the whole header shows (no more cut-off "Main item")."""
+    import tkinter.font as tkfont
+    from .labels import title_case
+    text = title_case(title)
+    try:
+        style = tree.cget("style") or "Treeview"
+        from tkinter import ttk as _ttk
+        spec = _ttk.Style(tree).lookup(style + ".Heading", "font") or \
+            _ttk.Style(tree).lookup("Treeview.Heading", "font")
+        font = tkfont.Font(root=tree, font=spec) if spec else tkfont.nametofont("TkHeadingFont")
+        need = font.measure(text) + 28        # header padding + sort arrow room
+    except Exception:                         # no font at hand: a safe estimate
+        from .labels import heading_width
+        need = heading_width(text)
+    tree.heading(key, text=text)
+    tree.column(key, width=max(int(width), need), minwidth=need, anchor=anchor,
+                stretch=stretch)
+    return need

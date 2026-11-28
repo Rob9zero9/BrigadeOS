@@ -55,13 +55,32 @@ RULES = [
      "drops under the par, the item appears on the Order Sheet."),
     ("Yield is typed as 80 for 80%.",
      "Yield is how much of what you buy you can actually use. Type 80 for 80%, or 100 when "
-     "there is no waste. Do not type 0.8."),
+     "there is no waste. Do not type 0.8. Inventory > Yields has a starting list to look "
+     "up (Trim Yield %). Cooked Yield % (rice, pasta, beans) is NOT an item's Yield %."),
+]
+
+# 0.3.6: bar, chemicals, yields and baking, in a few plain lines.
+NEW_036 = [
+    "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
+    "750 ml for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg.",
+    "Bar cost per pour: on a Bar item, type the pour size (1.5 fl oz, or 16 fl oz for a "
+    "beer). Example: a $30.00 bottle of 750 ml is $0.04 a ml; 1.5 fl oz is 44.36 ml; "
+    "0.04 × 44.36 = $1.77 a pour, about 16.9 pours.",
+    "Pack size: pick a common size (750 ml bottle, Half keg (15.5 gal), #10 can) or type "
+    "your own. A size with an amount fills Purchase Weight or Volume when it is empty.",
+    "SDS: on a Chemical item, paste the web link or attach the PDF. Open / Print shows it. "
+    "Attached files are kept in the sds folder next to your data; copy that folder when "
+    "you move computers.",
+    "Yields: Inventory > Yields. Change any number, add your own items, Print or Save PDF.",
+    "Baker's Percentage (home menu): flour is 100%, every other ingredient is its weight "
+    "÷ the flour weight × 100. The screen shows a worked example and every step.",
 ]
 
 UNITS_HELP = [
     ("One list of units, everywhere.",
      "Every unit box uses the same full list. Weight: g, kg, oz, lb. Volume: ml, L, "
-     "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case, and can. "
+     "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case, btl, keg, half keg, "
+     "and can. "
      "If you pick a unit that cannot be costed (cups of flour, or each without a pack or can "
      "weight), you can still choose it; on Save, a plain message explains what is needed."),
     ("Weight and volume do not mix.",
@@ -273,6 +292,10 @@ class HowToScreen(tk.Frame):
         heading("Scaling a recipe up or down")
         para(SCALE_INTRO)
         for line in SCALE_STEPS:
+            para("•  " + line, indent=8)
+
+        heading("New in 0.3.6: bar, chemicals, yields and baking")
+        for line in NEW_036:
             para("•  " + line, indent=8)
 
         heading("House-Made items, such as bread in a sandwich")
