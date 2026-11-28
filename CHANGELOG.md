@@ -27,6 +27,11 @@ and the bar and chemical items he asked for.
   ends up in an item's Yield % by mistake.
 - Every number can be changed; add your own items in any category; delete
   rows. The starting list is added once and never put back over your changes.
+- Added items sit alphabetically in their category, and stay sorted after you
+  rename one.
+- Source is a drop-down of common names (Chef's list, USDA AH-102 (1975),
+  USDA AH-102, My kitchen) that also takes anything you type, for example
+  "My trim test". It is on the page and on the PDF.
 - Where a USDA figure is used it is cited: USDA Agriculture Handbook No. 102
   (Matthews & Garrison, 1975, public domain).
 - Print and Save PDF work like a recipe.
@@ -53,8 +58,10 @@ and the bar and chemical items he asked for.
   ~/BrigadeOS/sds). Open / Print shows it. The Chemical tab has an SDS column.
 
 **Look**
-- New app icon: a plain white chef's toque on blue, drawn clean at 16 to 512
-  pixels (plus a Windows .ico). The Linux menu launcher uses it.
+- App icon is Derrek's tall white toque on a medium-blue rounded square,
+  redrawn as a clean vector (not a cropped photo) and rendered at 16 to 512
+  pixels, plus a Windows .ico. At 16 and 32 pixels the pleats are fewer and
+  thicker so the hat stays readable. The Linux menu launcher uses it.
 - Settings & Backup: "Cooked up by Robert & Grok Bot" in small grey italics,
   lower right, under "All changes save as you make them."
 
@@ -67,7 +74,8 @@ and the bar and chemical items he asked for.
 **Tests**
 - New `tests/test_036.py` covers each piece above. Older tests were updated for
   the Title Case wording, the new Yield % column, the new units and the new
-  home menu button.
+  home menu button. Follow-up tests cover a custom Yields source, alphabetical
+  order after add and edit, and the redrawn toque icon.
 
 ## 0.3.5-beta (2026-11-27) - arrows between boxes, and start on Windows, Mac and Linux
 

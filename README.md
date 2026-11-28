@@ -148,9 +148,11 @@ that folder with your data file when you move computers).
 Seafood, Fruits & Vegetables, Pastas & Grains. Trim Yield % (AP to EP, never
 over 100%) is what goes in an item's Yield %. Cooked Yield % (dry rice, pasta,
 beans to cooked weight) can be over 100% and stays in its own column. Change
-any number, add your own items, delete rows, Print or Save PDF. USDA figures are
-cited to USDA Agriculture Handbook No. 102 (Matthews & Garrison, 1975, public
-domain).
+any number, add your own items, delete rows, Print or Save PDF. Added items sit
+alphabetically in their category. Source is a drop-down of common names that
+also takes anything you type (for example "My trim test"); it is on the page
+and on the PDF. USDA figures are cited to USDA Agriculture Handbook No. 102
+(Matthews & Garrison, 1975, public domain).
 
 **Baker's Percentage.** Flour is 100%; every other ingredient is its weight ÷
 the flour weight × 100. Type weights to get %s, or %s plus a flour or dough
@@ -253,8 +255,9 @@ Nothing leaves the computer.
 
 Python + Tkinter (built into Python) + SQLite (built into Python). No
 third-party packages. `tools/seed_demo.py` and the `tools/make_screenshots*.py` scripts
-make a throwaway demo database and screenshots. `tools/make_icon.py` redraws the
-toque app icon in `brigadeos/assets/icon` (it needs Pillow; the app itself does not).
+make a throwaway demo database and screenshots. `tools/make_icon.py` redraws
+Derrek's tall toque as a clean SVG and PNGs in `brigadeos/assets/icon` (it needs
+rsvg-convert and Pillow; the app itself does not).
 The starting Yields list is `brigadeos/data/yields_seed.csv`. `tools/make_screenshots_031.py` also
 regenerates the picture bundled with the tutorial page
 (`brigadeos/assets/add-item-green-beans.png`).

@@ -14,6 +14,10 @@ from .units import (COUNT_UNITS, ITEM_UNITS as UNITS, MASTER_UNITS as LINE_UNITS
 # 0.3.6: the Yields reference page (Inventory > Yields), in this order.
 YIELD_CATEGORIES = ["Meats & Seafood", "Fruits & Vegetables", "Pastas & Grains"]
 
+# Suggestions for the Source box on a Yields row. The box is not locked to this
+# list: type anything (for example "My trim test").
+YIELD_SOURCES = ["Chef's list", "USDA AH-102 (1975)", "USDA AH-102", "My kitchen"]
+
 # House-Made items are costed per liter or per kilogram.
 COST_BASES = ["L", "kg"]
 

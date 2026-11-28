@@ -77,7 +77,7 @@ app.show(DishScreen, r, "cost"); app.update(); time.sleep(0.3)
 shot(app, app, "01-cost-card-yield-column.png")
 
 # 2. Yields page (Fruits & Vegetables, then Pastas & Grains)
-from brigadeos.ui_yields import YieldsScreen  # noqa: E402
+from brigadeos.ui_yields import YieldDialog, YieldsScreen  # noqa: E402
 app.show(YieldsScreen); app.update(); time.sleep(0.3)
 scr = app.current
 scr.nb.select(1); app.update()
@@ -86,6 +86,28 @@ scr.nb.select(2); app.update()
 shot(app, app, "03-yields-pastas-grains.png")
 scr.nb.select(0); app.update()
 shot(app, app, "04-yields-meats-seafood.png")
+
+# Source column: a custom typed source on the page, and the type-in drop-down
+db.add_yield(dict(category="Pastas & Grains", item="Farro, house test",
+                  cooked_pct="210", source="My trim test"))
+scr.nb.select(2); scr.refresh(); app.update(); time.sleep(0.2)
+shot(app, app, "14-yields-source-column.png")
+# scroll the new row into view if needed
+tree = scr.trees["Pastas & Grains"]
+for iid in tree.get_children():
+    if tree.item(iid, "values")[0] == "Farro, house test":
+        tree.selection_set(iid); tree.see(iid); break
+app.update(); time.sleep(0.15)
+shot(app, app, "14-yields-source-column.png")
+YieldDialog(scr, None, "Pastas & Grains")
+app.update(); time.sleep(0.35)
+dlg = [w for w in app.winfo_children() if w.winfo_class() == "Toplevel"][0]
+dlg.v["item"].set("Farro, house test")
+dlg.v["cooked_pct"].set("210")
+dlg.v["source"].set("My trim test")
+dlg.geometry("+40+20"); app.update(); time.sleep(0.2)
+shot(app, dlg, "15-yields-source-dialog.png", extra_h=8)
+dlg.destroy(); app.update()
 
 # 3. Baker's Percentage with the worked example, then a 5 kg batch
 from brigadeos.ui_bakers import BakersScreen  # noqa: E402

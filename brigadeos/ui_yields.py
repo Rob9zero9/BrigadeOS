@@ -33,7 +33,8 @@ class YieldsScreen(_PrintMixin, tk.Frame):
         tk.Label(top, text="Yields", font=(f, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
         self.print_bar(top)
-        tk.Label(self, text=pdf.YIELDS_NOTE + " Double-click a row to change it.",
+        tk.Label(self, text=pdf.YIELDS_NOTE + " Double-click a row to change it. "
+                 "Source is yours to edit: pick one or type your own (for example My trim test).",
                  bg=BG, fg=STEEL, font=(f, 10), wraplength=1050, justify="left"
                  ).pack(anchor="w", pady=(8, 0))
         self.nb = ttk.Notebook(self)
@@ -139,7 +140,9 @@ class YieldDialog(tk.Toplevel):
                  "AP to EP, 0-100. Type 80 for 80%."),
                 ("Cooked yield %", ttk.Entry(self, textvariable=self.v["cooked_pct"], width=10),
                  "dry to cooked weight. 300 = 1 kg dry makes 3 kg."),
-                ("Source", ttk.Entry(self, textvariable=self.v["source"], width=40), None),
+                ("Source", ttk.Combobox(self, textvariable=self.v["source"],
+                                       values=rules.YIELD_SOURCES, width=38),
+                 "pick one, or type your own"),
                 ("Notes", ttk.Entry(self, textvariable=self.v["notes"], width=40), None)]
         for i, (label, w, hint) in enumerate(rows):
             tk.Label(self, text=title_case(label), bg=BG, fg=CHARCOAL, font=(f, 11)).grid(

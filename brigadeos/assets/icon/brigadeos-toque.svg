@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 679 679" width="679" height="679">
+  <!-- BrigadeOS app icon. Clean vector from Derrek Brown's tall toque
+       (not a crop of the source JPG). Medium-blue rounded square, thick black
+       outline, shallow peak, fanned pleats, arched white band. -->
+  <rect x="0" y="0" width="679" height="679" rx="120" ry="120" fill="#345A8B"/>
+  <rect x="8" y="8" width="663" height="663" rx="115.6" ry="115.6" fill="#2A4F81"/>
+  <path d="M 339.49,94.32 L 510.65,157.36 L 469.46,587.00 L 207.54,587.00 L 166.35,157.37 Z" fill="#FFFFFF" stroke="#000000" stroke-width="10.00"
+        stroke-linejoin="miter" stroke-miterlimit="4" stroke-linecap="butt"/>
+  <path d="M 199.12,499.18 A 661.49 661.49 0 0 1 477.94,498.54" fill="none" stroke="#000000" stroke-width="10.00" stroke-linecap="butt"/>
+  <g stroke="#000000" stroke-width="7.00" stroke-linecap="butt">
+    <line x1="195.80" y1="146.65" x2="222.88" y2="489.37"/>
+    <line x1="233.80" y1="132.81" x2="254.03" y2="484.57"/>
+    <line x1="279.33" y1="116.23" x2="291.08" y2="480.80"/>
+    <line x1="339.49" y1="94.32" x2="338.50" y2="479.00"/>
+    <line x1="397.69" y1="115.76" x2="385.93" y2="480.58"/>
+    <line x1="443.22" y1="132.53" x2="422.99" y2="484.19"/>
+    <line x1="481.21" y1="146.52" x2="454.16" y2="488.85"/>
+  </g>
+</svg>

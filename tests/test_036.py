@@ -258,6 +258,40 @@ class YieldsData(unittest.TestCase):
                        b"Agriculture Handbook No. 102"):
             self.assertIn(needle, data)
 
+    def test_source_accepts_a_seeded_name_or_anything_you_type(self):
+        db = mem_db()
+        self.assertIn("Chef's list", rules.YIELD_SOURCES)
+        self.assertIn("USDA AH-102 (1975)", rules.YIELD_SOURCES)
+        a = db.add_yield(dict(category="Pastas & Grains", item="Orzo",
+                              cooked_pct="250", source="Chef's list"))
+        b = db.add_yield(dict(category="Pastas & Grains", item="Farro",
+                              cooked_pct="210", source="My trim test"))
+        self.assertEqual(db.get_yield(a)["source"], "Chef's list")
+        self.assertEqual(db.get_yield(b)["source"], "My trim test")
+        path = os.path.join(tempfile.mkdtemp(), "y.pdf")
+        pdf.yields_pdf(db, path)
+        data = open(path, "rb").read()
+        self.assertIn(b"My trim test", data)
+        self.assertIn(b"Chef's list", data)
+
+    def test_added_and_edited_items_sort_alphabetically_in_their_category(self):
+        db = mem_db()
+        cat = "Pastas & Grains"
+        before = [r["item"] for r in db.list_yields(cat)]
+        self.assertEqual(before, sorted(before, key=lambda s: s.lower()))
+        db.add_yield(dict(category=cat, item="AAA test farro", cooked_pct="200",
+                          source="My trim test"))
+        db.add_yield(dict(category=cat, item="Zucchini orzo", cooked_pct="210"))
+        names = [r["item"] for r in db.list_yields(cat)]
+        self.assertEqual(names, sorted(names, key=lambda s: s.lower()))
+        self.assertEqual(names[0], "AAA test farro")
+        self.assertEqual(names[-1], "Zucchini orzo")
+        mid = [r for r in db.list_yields(cat) if r["item"].startswith("Egg noodles")][0]
+        db.update_yield(mid["id"], dict(mid, item="000 first"))
+        names = [r["item"] for r in db.list_yields(cat)]
+        self.assertEqual(names, sorted(names, key=lambda s: s.lower()))
+        self.assertEqual(names[0], "000 first")
+
     def test_an_older_file_gets_the_list_and_keeps_its_items(self):
         path = os.path.join(tempfile.mkdtemp(), "old.db")
         db = Database(path)
@@ -315,12 +349,33 @@ class YieldsScreenGUI(unittest.TestCase):
         # add one of your own
         scr.add(); app.update()
         dlg = dialogs(app)[0]
-        dlg.v["item"].set("Farro"); dlg.v["cooked_pct"].set("260"); dlg.save(); app.update()
-        self.assertTrue(any(r["item"] == "Farro" for r in db.list_yields("Pastas & Grains")))
-        # export works like the recipe export
+        dlg.v["item"].set("Farro"); dlg.v["cooked_pct"].set("260")
+        # Source is a drop-down of common names that also takes anything you type
+        src = [w for w in _walk(dlg) if w.winfo_class() == "TCombobox"
+               and list(w.cget("values") or []) == rules.YIELD_SOURCES]
+        self.assertEqual(len(src), 1)
+        self.assertNotEqual(str(src[0].cget("state")), "readonly")
+        dlg.v["source"].set("My trim test"); dlg.save(); app.update()
+        self.assertTrue(any(r["item"] == "Farro" and r["source"] == "My trim test"
+                            for r in db.list_yields("Pastas & Grains")))
+        # a new row falls in alphabetically, and stays sorted after a rename
+        shown = [tree.item(i, "values")[0] for i in tree.get_children()]
+        self.assertEqual(shown, sorted(shown, key=lambda s: s.lower()))
+        self.assertIn("Farro", shown)
+        farro = [i for i in tree.get_children() if tree.item(i, "values")[0] == "Farro"][0]
+        tree.selection_set(farro); app.update()
+        scr.edit(); app.update()
+        dlg = dialogs(app)[0]
+        dlg.v["item"].set("AAA farro"); dlg.save(); app.update()
+        shown = [tree.item(i, "values")[0] for i in tree.get_children()]
+        self.assertEqual(shown, sorted(shown, key=lambda s: s.lower()))
+        self.assertEqual(shown[0], "AAA farro")
+        # export works like the recipe export, and includes the custom source
         path = os.path.join(tempfile.mkdtemp(), "Yields.pdf")
         scr.write_pdf(path)
-        self.assertIn(b"Farro", open(path, "rb").read())
+        data = open(path, "rb").read()
+        self.assertIn(b"AAA farro", data)
+        self.assertIn(b"My trim test", data)
         app.destroy()
 
 
@@ -602,19 +657,31 @@ class AppIcon(unittest.TestCase):
         from PIL import Image  # noqa: F401  (Pillow is only needed to check the files)
         folder = ROOT / "brigadeos" / "assets" / "icon"
         for s in (16, 24, 32, 48, 64, 128, 256, 512):
-            im = Image.open(folder / f"brigadeos-{s}.png")
-            self.assertEqual(im.size, (s, s))
+            with Image.open(folder / f"brigadeos-{s}.png") as im:
+                self.assertEqual(im.size, (s, s))
         self.assertTrue((folder / "brigadeos.ico").exists())
+        self.assertTrue((folder / "brigadeos-toque.svg").exists())
+        svg = (folder / "brigadeos-toque.svg").read_text(encoding="utf-8")
+        self.assertIn('viewBox="0 0 679 679"', svg)
+        self.assertIn("#2A4F81", svg)
+        self.assertIn("M 339.49,94.32", svg)
         self.assertIn("Icon=$DIR/brigadeos/assets/icon/brigadeos-256.png",
                       (ROOT / "install-launcher.sh").read_text())
+        with Image.open(folder / "brigadeos.ico") as ico:
+            sizes = ico.ico.sizes() if callable(getattr(ico.ico, "sizes", None)) else ico.ico.sizes
+            self.assertGreaterEqual(len(sizes), 6)
 
-    def test_icon_is_white_toque_on_blue(self):
+    def test_icon_is_derreks_tall_toque_on_blue(self):
         from PIL import Image
         im = Image.open(ROOT / "brigadeos" / "assets" / "icon" / "brigadeos-256.png")
-        r, g, b, a = im.convert("RGBA").getpixel((100, 90))     # the hat (the puff)
+        r, g, b, a = im.convert("RGBA").getpixel((100, 90))     # white body of the toque
         self.assertTrue(r > 200 and g > 200 and b > 200)
-        r, g, b, a = im.convert("RGBA").getpixel((20, 128))     # the blue
+        r, g, b, a = im.convert("RGBA").getpixel((20, 128))     # the blue square
         self.assertTrue(b > r + 60 and a == 255)
+        # 16 px keeps a white interior (the outline must not collapse the hat)
+        s16 = Image.open(ROOT / "brigadeos" / "assets" / "icon" / "brigadeos-16.png").convert("RGBA")
+        whites = sum(1 for px in s16.getdata() if px[0] > 200 and px[1] > 200 and px[3] > 200)
+        self.assertGreater(whites, 8)
 
 
 try:
