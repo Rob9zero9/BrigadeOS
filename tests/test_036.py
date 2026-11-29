@@ -700,7 +700,7 @@ except ImportError:   # Pillow is not needed to run BrigadeOS, only for these tw
 class AppIconGUI(unittest.TestCase):
     def test_window_uses_the_icon(self):
         app, db = make_app()
-        self.assertEqual(len(app._icons), 6)
+        self.assertEqual(len(app._icons), 7)      # 0.3.7 added the 24 px size
         app.destroy()
 
 

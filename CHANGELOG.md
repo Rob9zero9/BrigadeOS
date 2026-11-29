@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.3.7-beta (2026-11-29) - Korean won, weights-first baker's %, SDS List
+
+Derrek's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean won.
+
+**Korean won (₩)**
+- Settings > Currency now offers ₩ (Korean won) next to $, £ and €. US dollars
+  stay the default. The name shows next to the sign, with an example.
+- Won shows in whole won with commas and no decimals: ₩1,395, ₩9,575, ₩10,000.
+- It always rounds UP to the next whole won, so a plate is never under-costed:
+  ₩1,394.2 shows as ₩1,395.
+- Only the display rounds. The exact number is kept, so a pinch of salt still
+  adds its real cost to the dish.
+- Used everywhere money shows: price boxes, Inventory, cost cards, cost per pour
+  and per beer, and the PDFs.
+
+**Baker's Percentage: type the weights, get the %**
+- The % works out as you type each weight. No button to press.
+- Example: Flour 600 g, Beer 462 g, Salt 12 g, Yeast 4 g gives 100%, 77%, 2%
+  and 0.67%. Total 179.67%. Every step of the math is shown.
+- The flour line is the one with "flour" in its name, or the first line. A note
+  says which one it used, and its % box turns light yellow.
+- The Flour box on each line is now labelled "Flour". Tick it to pick the flour
+  yourself, or tick more than one for two flours.
+- A typo (like 1o instead of 10) gets a plain message, not a crash.
+- % to weights still works: type the %s, a flour or dough weight, and press
+  Work Out Weights.
+
+**Arrow keys on every page**
+- Left and Right move the cursor in the text as usual. At the start or end of
+  the text they jump to the box before or after.
+- On the Baker's page, Up and Down stay in the same column, like a spreadsheet.
+
+**Bar and chemical items**
+- Picking a pack size from the list (1 L bottle, 750 mL bottle, Half keg ...)
+  fills Purchase Weight or Volume every time. A size you type yourself does not
+  change it.
+- The Purchase Weight or Volume unit box lists only weights and volumes. A count
+  like btl or keg goes in On hand, and the message says so.
+- Chemical and Bar items start in L instead of kg.
+
+**SDS: just the web link, and one list to print**
+- The Attach File and Open / Print buttons are gone. Paste the SDS web link
+  from the maker or the vendor. No file picker to fight with, and no sds folder
+  to back up.
+- New **Export SDS List** button on the Inventory screen. It makes one PDF table
+  of every chemical with its Item, Vendor, Storage Area and SDS Link. Print it
+  for the SDS binder or hang it by the chemical shelf. A chemical with no link
+  says "None yet: ask the vendor".
+- A sheet attached in 0.3.6 still shows as its file name (sds/...). Nothing
+  breaks.
+
+**Title Case on buttons**
+- Every button, menu item and window title is in Title Case: Add Ingredient,
+  Add Uncosted Line, Add Step, Add Item, Back Up Now, Set Main Item, New Recipe,
+  How to Use BrigadeOS ...
+- A test reads the screen code and opens every screen to keep it that way.
+
+**Sharper taskbar icon**
+- The 16, 24, 32 and 48 px icons are drawn pixel by pixel instead of shrinking
+  the big one, so the toque is sharp, not fuzzy. Every size goes to the window
+  manager, so the Linux Mint taskbar picks the one that fits.
+
+**Smaller fixes**
+- Milliliters are written mL everywhere. Typing ml still works.
+- Inventory on a narrow (1024 px) screen: the Bar tab's columns no longer get
+  cut off. A side-to-side scroll bar shows the rest.
+
+**Data file**
+- Data file layout 9. A file from 0.3.6 or older that has "ml" in it is changed
+  to "mL" when opened. A safety copy is saved first in ~/BrigadeOS/snapshots
+  (before-upgrade-<date>.db). Nothing else changes.
+- 35 new tests (387 in all).
+
 ## 0.3.6-beta (2026-11-29) - Yields page, baker's percentage, bar pours and SDS
 
 Derrek's 0.3.6 list: cleaner headers, a yields reference, a baker's calculator,

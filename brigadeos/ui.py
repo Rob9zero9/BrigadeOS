@@ -314,9 +314,16 @@ class InventoryScreen(tk.Frame):
             tree.tag_configure("low", background=LOW_BG, foreground=LOW_FG)
             tree.tag_configure("allergen", foreground=ALLERGEN_FG)
             sb = ttk.Scrollbar(page, orient="vertical", command=tree.yview)
-            tree.configure(yscrollcommand=sb.set)
-            tree.pack(side="left", fill="both", expand=True)
-            sb.pack(side="right", fill="y")
+            # 0.3.7: on a narrow screen (1024 px) the Bar tab's columns did not fit and were
+            # cut off; a side-to-side scroll bar shows the rest.
+            hsb = ttk.Scrollbar(page, orient="horizontal", command=tree.xview)
+            tree.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
+            tree.grid(row=0, column=0, sticky="nsew")
+            sb.grid(row=0, column=1, sticky="ns")
+            hsb.grid(row=1, column=0, sticky="ew")
+            page.grid_rowconfigure(0, weight=1)
+            page.grid_columnconfigure(0, weight=1)
+            tree.hsb = hsb
             tree.bind("<Double-1>", lambda e: self.edit())
             self.trees[area] = tree
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.update_empty_hint())

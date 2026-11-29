@@ -1,11 +1,11 @@
-# BrigadeOS 0.3.6-beta
+# BrigadeOS 0.3.7-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.6 beta (see `CHANGELOG.md` for what changed). The plan it follows is
-`docs/BrigadeOS_Spec_v0.3.docx`. Open **How to use BrigadeOS** on the home menu for a short
+This is the v0.3.7 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+`docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
 ## Getting started on Windows, Mac, Linux
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.6-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.7-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -59,7 +59,7 @@ Ubuntu 24.04 may require you to right-click it and choose **Allow Launching**.
 
 ### The first time
 
-The app asks for your currency ($, £ or €). You can change it later in
+The app asks for your currency ($, ₩, £ or €). You can change it later in
 Settings, but prices you already typed are **not** converted, so you would
 have to re-enter them. A restaurant or kitchen name is optional; you can add
 or change it later in Settings.
@@ -80,7 +80,7 @@ handled in **Settings & Backup**. To use a different file, set the
 ## What it does
 
 **Home menu.** Inventory, Cost Cards, Recipe Manager, Inventory Count, Order
-Sheet, Baker's Percentage, Settings & Backup, How to use BrigadeOS.
+Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS.
 
 **Labels.** Every label and column header is in Title Case, and every list
 column is wide enough to show its whole header.
@@ -97,25 +97,27 @@ type something that is not a number.
 **Counted items and cans.** For an item you buy by the case or each: *Pack count*
 is the number of units in the case (a plain number, e.g. 6), *Pack size* is a
 drop-down of common sizes that also takes anything you type (e.g. #10 can; a size
-with an amount, such as 750 ml bottle, fills Purchase Weight or Volume when it is
-empty), and *Can net weight* / *Can drained weight* each take a
+with an amount, such as 1 L bottle or 750 mL bottle, fills Purchase Weight or
+Volume when you pick it), and *Can net weight* / *Can drained weight* each take a
 number and a unit (g, kg, oz, lb). *Par* is in the item's own unit, shown next to
-the box. *Yield %* is typed as 80 for 80%. In a recipe's Add ingredient box such
+the box. *Yield %* is typed as 80 for 80%. In a recipe's Add Ingredient box such
 an item offers g, kg, oz, lb, each, dozen, case and can. Weights are costed from
 the drained weight (or the net weight if there is no drained weight). Example: a
 case of 6 #10 cans at $45.00 is $7.50 a can; with a 2 lb drained weight that is
 $3.75 per lb.
 
 **One list of units.** Every unit box draws from one master list, in this order:
-g, kg, oz, lb, ml, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, btl,
+g, kg, oz, lb, mL, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, btl,
 keg, half keg, can
 (the same list as Inventory > Add/Edit item > On hand). U.S. volumes use the exact
-legal sizes (1 fl oz = 29.5735295625 ml; a tsp is 1/6 fl oz, a tbsp 1/2, a cup 8, a
+legal sizes (1 fl oz = 29.5735295625 mL; a tsp is 1/6 fl oz, a tbsp 1/2, a cup 8, a
 pint 16, a quart 32, a gallon 128). A unit that cannot convert for costing (weight
 vs volume, or each without a pack or can weight) can still be chosen; on Save a
 plain message explains what is needed. Costing math is unchanged: weight and volume
 never convert to each other (BrigadeOS does not know the density). Price boxes show
-your Settings currency sign and two decimals (45 shows as 45.00).
+your Settings currency sign and two decimals (45 shows as 45.00). Milliliters are
+written mL; typing ml still works. Purchase Weight or Volume lists only weights and
+volumes (a bottle or keg count goes in On hand).
 
 **Keyboard.** Up and Down move through every list (inventory, dishes and recipes,
 ingredients, method steps, count, order sheet) and through the home menu. In a
@@ -127,22 +129,26 @@ In a type-to-search box, Down opens the list. In a multi-line notes or method
 box, Up and Down still move between lines. On Inventory Count, Up and Down walk
 the shelf list even while you type in the On hand box. In a popup, Tab also
 moves, Enter saves (except in a multi-line text box) and Escape closes. Enter
-opens or edits the selected row on a list.
+opens or edits the selected row on a list. Left and Right move the cursor in the
+text; at the start or end of the text they go to the box before or after. On the
+Baker's Percentage page, Up and Down stay in the same column, like a spreadsheet.
 
-**Type to find an item.** In Add ingredient, and when linking a House-Made item to a
+**Type to find an item.** In Add Ingredient, and when linking a House-Made item to a
 recipe, type the start of a name (t or T for tomato; it is not case-sensitive).
 Items that start with what you typed come first, then names that contain those
 letters. More letters narrow the list (tom). Esc clears. Down and Enter pick from
 the list. A name that is not in the inventory cannot be saved.
 
 **Buying by volume, bar pours, SDS.** *Purchase Weight or Volume* takes a weight
-or a volume (L, ml, gal, fl oz ...): what the price buys. btl, keg and half keg
-each count as one container. On a Bar item, type a pour size to see the cost of
-one pour and the number of pours (a $30.00, 750 ml bottle with a 1.5 fl oz pour:
-$30.00 ÷ 750 = $0.04 a ml, × 44.36 ml = $1.77 a pour, 16.9 pours; a $120 half keg
-of 15.5 gal with a 16 fl oz beer: 124 beers at $0.97). On a Chemical item, paste
-the SDS web link or attach the PDF; it is copied into `~/BrigadeOS/sds` (copy
-that folder with your data file when you move computers).
+or a volume (L, mL, gal, fl oz ...): what the price buys. Chemical and Bar items
+start in L. btl, keg and half keg each count as one container. On a Bar item, type
+a pour size to see the cost of one pour and the number of pours (a $30.00, 750 mL
+bottle with a 1.5 fl oz pour: $30.00 ÷ 750 = $0.04 a mL, × 44.36 mL = $1.77 a
+pour, 16.9 pours; a $120 half keg of 15.5 gal with a 16 fl oz beer: 124 beers at
+$0.97). On a Chemical item, paste the SDS web link (from the maker or the vendor).
+**Export SDS List** on the Inventory screen makes one PDF of every chemical: Item,
+Vendor, Storage Area and SDS Link, to print for the SDS binder or the chemical
+shelf. (A sheet attached in 0.3.6 still shows as its file name.)
 
 **Yields (Inventory > Yields).** A reference list in three tabs: Meats &
 Seafood, Fruits & Vegetables, Pastas & Grains. Trim Yield % (AP to EP, never
@@ -155,9 +161,12 @@ and on the PDF. USDA figures are cited to USDA Agriculture Handbook No. 102
 (Matthews & Garrison, 1975, public domain).
 
 **Baker's Percentage.** Flour is 100%; every other ingredient is its weight ÷
-the flour weight × 100. Type weights to get %s, or %s plus a flour or dough
-weight to get weights. Every step is shown, with a worked example. It never
-changes a saved recipe.
+the flour weight × 100. Type the weights and the %s work out as you type: flour
+600 g, beer 462 g, salt 12 g, yeast 4 g gives 100%, 77%, 2% and 0.67%, total
+179.67%. The flour line is the one with "flour" in its name (or the first line);
+tick Flour to pick it yourself, or tick more than one for two flours. Or type
+%s plus a flour or dough weight and press Work Out Weights. Every step is shown,
+with a worked example. It never changes a saved recipe.
 
 **Vendor sells by.** On a purchased item you can type the case the vendor
 sells, as an amount and a unit (for example 40 lb, or 20 kg). The unit may
@@ -236,7 +245,7 @@ yourself.
 **Settings & Backup.** Restaurant name, currency (can be changed; a warning tells
 you prices are not converted), and the
 page size used for every printout and PDF (A4 is the default; Letter is the
-other choice). Change page size here only. **Back up now** saves a dated copy
+other choice). Change page size here only. **Back Up Now** saves a dated copy
 (default `~/BrigadeOS/backups`). You can choose another folder or a USB
 stick. **Restore** from a backup file or an automatic restore point asks
 first and saves a safety copy of your current data. The last backup date is
@@ -244,12 +253,18 @@ shown, with a gentle reminder after 7 days without a backup. Automatic
 restore points (one a day, the newest 10) are kept in `~/BrigadeOS/snapshots`.
 Nothing leaves the computer.
 
+**Korean won (₩).** Pick ₩ in Settings and every price shows in whole won with
+commas and no decimals, like ₩1,395. It always rounds up to the next whole won, so
+a plate is never under-costed (₩1,394.2 shows as ₩1,395). Only the display rounds:
+the exact number is kept, so a pinch of salt still adds its real cost. US dollars
+stay the default.
+
 ## Tests
 
     python3 -m unittest discover -s tests -v
 
 (The GUI tests are skipped when there is no display. The real-keypress tests need
-`xdotool` and a window manager; the two icon checks need Pillow.)
+`xdotool` and a window manager; the icon checks need Pillow.)
 
 ## Tech notes
 
@@ -257,7 +272,8 @@ Python + Tkinter (built into Python) + SQLite (built into Python). No
 third-party packages. `tools/seed_demo.py` and the `tools/make_screenshots*.py` scripts
 make a throwaway demo database and screenshots. `tools/make_icon.py` redraws
 Derrek's tall toque as a clean SVG and PNGs in `brigadeos/assets/icon` (it needs
-rsvg-convert and Pillow; the app itself does not).
+rsvg-convert and Pillow; the app itself does not). The 16, 24, 32 and 48 px icons
+are drawn pixel by pixel so the taskbar icon is sharp.
 The starting Yields list is `brigadeos/data/yields_seed.csv`. `tools/make_screenshots_031.py` also
 regenerates the picture bundled with the tutorial page
 (`brigadeos/assets/add-item-green-beans.png`).

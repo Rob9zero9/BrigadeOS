@@ -528,6 +528,15 @@ class MilliliterSpelling(unittest.TestCase):
             self.assertEqual(len(os.listdir(os.path.join(d, "snapshots"))), n)
 
 
+def _have_pillow():
+    try:
+        import PIL  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+@unittest.skipUnless(_have_pillow(), "needs Pillow")
 class CrispIcon(unittest.TestCase):
     def test_small_icons_are_drawn_on_whole_pixels(self):
         from PIL import Image
@@ -564,6 +573,36 @@ class IconOnWindow(unittest.TestCase):
             app, _db = make_app()
         try:
             self.assertEqual(sorted(seen), [16, 24, 32, 48, 64, 128, 256])
+        finally:
+            app.destroy()
+
+
+@gui
+class NarrowInventory(unittest.TestCase):
+    def test_bar_tab_scrolls_sideways_on_a_1024_screen(self):
+        from brigadeos.ui import InventoryScreen
+        app, db = make_app("1004x678+0+0")
+        try:
+            db.add_item(dict(area="Bar", description="Lager", unit="half keg", price=120,
+                             purchase_weight=15.5, weight_unit="gal", pour_size=16,
+                             pour_unit="fl oz"))
+            app.show(InventoryScreen)
+            app.update()
+            scr = app.current
+            scr.nb.select(rules.AREAS.index("Bar"))
+            app.update()
+            tree = scr.trees["Bar"]
+            self.assertTrue(tree.hsb.winfo_ismapped())
+            first, last = tree.xview()
+            self.assertLess(last - first, 1.0)              # wider than the window...
+            tree.xview_moveto(1.0)
+            app.update()
+            self.assertAlmostEqual(tree.xview()[1], 1.0)    # ...and the rest can be reached
+            # nothing is pushed off the bottom of the window
+            bar_btn = [w for w in _walk_all(scr) if w.winfo_class() == "TButton"
+                       and w.cget("text") == "Add Item"][0]
+            self.assertLessEqual(bar_btn.winfo_rooty() + bar_btn.winfo_height(),
+                                 app.winfo_rooty() + app.winfo_height())
         finally:
             app.destroy()
 
