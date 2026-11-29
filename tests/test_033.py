@@ -116,7 +116,7 @@ class BatchYieldOverride(unittest.TestCase):
 
     def test_a_volume_line_is_skipped_when_the_yield_is_a_weight(self):
         milk = self.db.add_item(dict(area="Cold", description="Milk", unit="L", price=2))
-        self.db.add_costed_line(self.rid, milk, 100, "ml")
+        self.db.add_costed_line(self.rid, milk, 100, "mL")
         amt, unit = costing.auto_yield(self.db, self.rid, "g")
         self.assertAlmostEqual(amt, 1085)  # milk is volume, not added to grams
         self.assertEqual(unit, "g")
@@ -203,7 +203,8 @@ class OlderFilesCarryOver(unittest.TestCase):
         """)
         conn.close()
         db = Database(path)
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 8)  # 0.3.6
+        from brigadeos.db import SCHEMA_VERSION
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
         r = db.get_recipe(1)
         self.assertEqual(r["yield_amount"], 1085)
         self.assertEqual(r["yield_is_manual"], 1)

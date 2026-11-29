@@ -467,6 +467,81 @@ class SDSScreens(unittest.TestCase):
 
 
 # ======================================================================
+class MilliliterSpelling(unittest.TestCase):
+    def test_lists_say_mL_and_ml_typed_is_accepted(self):
+        from brigadeos import units
+        self.assertIn("mL", units.MASTER_UNITS)
+        self.assertNotIn("ml", units.MASTER_UNITS)
+        self.assertEqual(units.POUR_UNITS, ["fl oz", "mL"])
+        for typed in ("ml", "ML", " ml ", "mL"):
+            self.assertEqual(units.normalize(typed), "mL")
+        self.assertEqual(units.convert(1, "L", "ml"), 1000)
+        self.assertEqual(units.display(750, "ml"), (750, "mL"))
+        db = Database(":memory:")
+        i = db.add_item(dict(area="Bar", description="Wine", unit="ml", price=30,
+                             purchase_weight=750, weight_unit="ml", pour_size=150,
+                             pour_unit="ml"))
+        it = db.get_item(i)
+        self.assertEqual((it["unit"], it["weight_unit"], it["pour_unit"]), ("mL", "mL", "mL"))
+        r = db.add_recipe("Sauce")
+        ln = db.add_costed_line(r, i, 100, "ml")
+        self.assertEqual(db.get_line(ln)["unit"], "mL")
+        t = db.add_text_line(r, "Water", 250, "ml")
+        self.assertEqual(db.get_line(t)["unit"], "mL")
+        self.assertEqual(rules.pack_size_amount("750 ml bottle"), (750, "mL"))
+
+    def test_an_0_3_6_file_with_ml_is_upgraded_after_a_safety_copy(self):
+        import sqlite3
+        from brigadeos.db import SCHEMA_VERSION
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "brigadeos.db")
+            db = Database(path)
+            db.set_currency("$")
+            i = db.add_item(dict(area="Bar", description="Gin", unit="btl", price=30,
+                                 purchase_weight=750, weight_unit="mL", pour_size=44,
+                                 pour_unit="mL", pack_size="750 mL bottle"))
+            r = db.add_recipe("Gimlet")
+            db.add_costed_line(r, i, 60, "mL")
+            db.close()
+            c = sqlite3.connect(path)                 # make it look like a 0.3.6 file
+            c.execute("UPDATE items SET weight_unit='ml', pour_unit='ml', "
+                      "pack_size='750 ml bottle'")
+            c.execute("UPDATE recipe_lines SET unit='ml'")
+            c.execute("PRAGMA user_version=8")
+            c.commit()
+            c.close()
+            db = Database(path)
+            it = db.get_item(i)
+            self.assertEqual((it["weight_unit"], it["pour_unit"], it["pack_size"]),
+                             ("mL", "mL", "750 mL bottle"))
+            self.assertEqual(db.list_lines(r)[0]["unit"], "mL")
+            self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],
+                             SCHEMA_VERSION)
+            snaps = os.listdir(os.path.join(d, "snapshots"))
+            self.assertTrue(any(n.startswith("before-upgrade-") for n in snaps), snaps)
+            old = sqlite3.connect(os.path.join(d, "snapshots", snaps[0]))
+            self.assertEqual(old.execute("SELECT weight_unit FROM items").fetchone()[0], "ml")
+            old.close()
+            db.close()
+            n = len(os.listdir(os.path.join(d, "snapshots")))
+            Database(path).close()                     # opening again: no second copy
+            self.assertEqual(len(os.listdir(os.path.join(d, "snapshots"))), n)
+
+
+class Version(unittest.TestCase):
+    def test_version_and_credit(self):
+        from pathlib import Path
+        from brigadeos import __version__
+        from brigadeos.db import SCHEMA_VERSION
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(__version__, "0.3.7-beta")
+        self.assertEqual(SCHEMA_VERSION, 9)
+        self.assertIn("0.3.7-beta", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
+        src = (root / "brigadeos" / "ui_settings.py").read_text(encoding="utf-8")
+        self.assertIn("Cooked up by Robert & Grok Bot", src)
+
+
+# ======================================================================
 def _ui_strings():
     """Every fixed button, checkbox, menu and window-title text in the screen code:
     (file, line, text). Includes the (text, command) lists that buttons are made from."""

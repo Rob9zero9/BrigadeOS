@@ -37,9 +37,11 @@ def file_db():
 # ======================================================================
 class Version(unittest.TestCase):
     def test_version_is_0_3_6_beta(self):
-        self.assertEqual(__version__, "0.3.6-beta")
+        # 0.3.7 moved the version on; 0.3.6 stays in the CHANGELOG and its file layout (8)
+        # still opens.
+        self.assertTrue(__version__ >= "0.3.6-beta")
         self.assertIn("0.3.6-beta", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-        self.assertEqual(SCHEMA_VERSION, 8)
+        self.assertGreaterEqual(SCHEMA_VERSION, 8)
 
 
 # ======================================================================
@@ -82,7 +84,7 @@ class CostCardYieldAndEP(unittest.TestCase):
         db.add_costed_line(self.r, self.onion, 400, "g")
         db.add_costed_line(self.r, self.salt, 10, "g")
         db.add_costed_line(self.r, self.stock, 1, "L")
-        db.add_text_line(self.r, "Water", 500, "ml")
+        db.add_text_line(self.r, "Water", 500, "mL")
 
     def test_each_line_carries_the_items_own_yield(self):
         card = costing.cost_card(self.db, self.r)
@@ -453,14 +455,14 @@ class BakersScreenGUI(unittest.TestCase):
 # ======================================================================
 class VolumeAndBarUnits(unittest.TestCase):
     def test_new_units_are_in_the_one_master_list(self):
-        for u in ("L", "ml", "gal", "fl oz", "btl", "keg", "half keg"):
+        for u in ("L", "mL", "gal", "fl oz", "btl", "keg", "half keg"):
             self.assertIn(u, units.MASTER_UNITS)
             units.to_base(1, u)
         self.assertEqual(units.COUNT_UNITS, ["each", "dozen", "case", "btl", "keg", "half keg"])
 
     def test_buy_by_volume_and_cost_by_volume(self):
         db = mem_db()
-        for amt, unit, ml in ((4, "L", 4000), (3785.411784, "ml", 3785.411784),
+        for amt, unit, ml in ((4, "L", 4000), (3785.411784, "mL", 3785.411784),
                               (1, "gal", 3785.411784), (128, "fl oz", 3785.411784)):
             i = db.add_item(dict(area="Chemical", description=f"Sanitizer {unit}",
                                  unit="each", price=20, purchase_weight=amt, weight_unit=unit))
@@ -491,9 +493,9 @@ class PackSizes(unittest.TestCase):
     def test_pick_list_and_amounts(self):
         self.assertIn("#10 can", rules.PACK_SIZE_LABELS)
         self.assertIn("Half keg (15.5 gal)", rules.PACK_SIZE_LABELS)
-        self.assertIn("750 ml bottle", rules.PACK_SIZE_LABELS)
-        self.assertEqual(rules.pack_size_amount("750 ml bottle"), (750, "ml"))
-        self.assertEqual(rules.pack_size_amount("750 ml bottle", "case", 12), (9000, "ml"))
+        self.assertIn("750 mL bottle", rules.PACK_SIZE_LABELS)
+        self.assertEqual(rules.pack_size_amount("750 mL bottle"), (750, "mL"))
+        self.assertEqual(rules.pack_size_amount("750 mL bottle", "case", 12), (9000, "mL"))
         self.assertEqual(rules.pack_size_amount("Half keg (15.5 gal)", "half keg"),
                          (15.5, "gal"))
         self.assertIsNone(rules.pack_size_amount("#10 can"))
@@ -511,7 +513,7 @@ class PourCost(unittest.TestCase):
         # $30.00 / 750 ml = $0.04 a ml; 1.5 fl oz = 44.36 ml; 0.04 x 44.36 = $1.77
         db = mem_db()
         i = db.add_item(dict(area="Bar", description="Vodka", unit="btl", price=30,
-                             purchase_weight=750, weight_unit="ml", pour_size=1.5,
+                             purchase_weight=750, weight_unit="mL", pour_size=1.5,
                              pour_unit="fl oz"))
         p = costing.pour_cost(db, db.get_item(i))
         self.assertAlmostEqual(p["per_ml"], 0.04)
@@ -540,7 +542,7 @@ class PourCost(unittest.TestCase):
         a = db.add_item(dict(area="Bar", description="Gin", unit="btl", price=25))
         with self.assertRaises(costing.CostError) as e:
             costing.pour_cost(db, db.get_item(a), 1.5, "fl oz")
-        self.assertIn("750 ml", str(e.exception))
+        self.assertIn("750 mL", str(e.exception))
         with self.assertRaises(costing.CostError):
             costing.pour_cost(db, db.get_item(a))            # no pour size
 
@@ -594,7 +596,7 @@ class ItemFormGUI(unittest.TestCase):
         ItemDialog(app, "Bar", None, lambda: None); app.update()
         dlg = dialogs(app)[0]
         for k, v in (("description", "Vodka"), ("unit", "btl"), ("price", "30"),
-                     ("purchase_weight", "750"), ("weight_unit", "ml"), ("pour_size", "1.5"),
+                     ("purchase_weight", "750"), ("weight_unit", "mL"), ("pour_size", "1.5"),
                      ("pour_unit", "fl oz")):
             dlg.v[k].set(v)
         app.update()
@@ -612,9 +614,9 @@ class ItemFormGUI(unittest.TestCase):
         self.assertEqual(list(dlg.pack_cb.cget("values")), rules.PACK_SIZE_LABELS)
         self.assertNotEqual(str(dlg.pack_cb.cget("state")), "readonly")   # typing allowed
         dlg.v["unit"].set("case"); dlg.v["pack_count"].set("12")
-        dlg.v["pack_size"].set("750 ml bottle"); dlg.fill_from_pack_size()
+        dlg.v["pack_size"].set("750 mL bottle"); dlg.fill_from_pack_size()
         self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
-                         ("9000", "ml"))
+                         ("9000", "mL"))
         dlg.v["purchase_weight"].set("8"); dlg.v["weight_unit"].set("L")
         dlg.v["unit"].set("btl")
         dlg.v["pack_size"].set("1 L bottle"); dlg.fill_from_pack_size()

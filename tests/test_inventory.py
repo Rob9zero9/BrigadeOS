@@ -56,7 +56,7 @@ class SaveAndLoad(unittest.TestCase):
 
     def test_area_order_and_units_match_spec(self):
         self.assertEqual(rules.AREAS, ["Dry", "Cold", "Freezer", "House-Made", "Bar", "Chemical"])
-        self.assertEqual(rules.UNITS, ["g", "kg", "oz", "lb", "ml", "L", "tsp", "tbsp", "cup",
+        self.assertEqual(rules.UNITS, ["g", "kg", "oz", "lb", "mL", "L", "tsp", "tbsp", "cup",
                                        "fl oz", "pt", "qt", "gal", "each", "dozen", "case",
                                        "btl", "keg", "half keg"])  # 0.3.6 bar units
 

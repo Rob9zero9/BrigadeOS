@@ -10,7 +10,7 @@ class CostError(ValueError):
     pass
 
 
-BASE_NAME = {"weight": "g", "volume": "ml", "count": "each", "case": "case"}
+BASE_NAME = {"weight": "g", "volume": "mL", "count": "each", "case": "case"}
 
 
 def item_cost_per_base(db, item, _seen=None):
@@ -287,6 +287,7 @@ def scale_factor_by_main(db, recipe_id, new_amount, new_unit, line_id=None):
     main = cands.get(line_id)
     if main is None:
         raise CostError("The main item needs an amount and a unit. Pick another ingredient.")
+    new_unit = units.normalize(new_unit)
     if new_unit not in units.MASTER_UNITS:
         raise CostError("Pick a unit for the new amount.")
     new_in_orig = convert_for_scale(new, new_unit, main["unit"], main["item"], main["name"])
@@ -309,7 +310,7 @@ def auto_yield(db, recipe_id, to_unit=None):
     unit = to_unit or (recipe.get("yield_unit") if recipe else None)
     lines = scalable_lines(db, recipe_id)
     if not unit:
-        for group, default in ((units.WEIGHT_UNITS, "g"), (units.VOLUME_UNITS, "ml")):
+        for group, default in ((units.WEIGHT_UNITS, "g"), (units.VOLUME_UNITS, "mL")):
             if any(c["unit"] in group for c in lines):
                 unit = default
                 break
@@ -436,11 +437,11 @@ def cost_card(db, recipe_id, factor=1.0):
 def pour_cost(db, item, pour_size=None, pour_unit=None):
     """Cost of one pour and how many pours you get, for a Bar item.
 
-    Step by step, for a 750 ml bottle at $30.00 and a 1.5 fl oz pour (44.36 ml):
-      1. cost per ml   = $30.00 / 750 ml        = $0.04 a ml
-      2. cost per pour = $0.04 x 44.36 ml       = $1.77
-      3. pours         = 750 ml / 44.36 ml      = 16.9 pours
-    A keg works the same way: a half keg is 15.5 gal (58,674 ml); a 16 fl oz beer is 473 ml,
+    Step by step, for a 750 mL bottle at $30.00 and a 1.5 fl oz pour (44.36 mL):
+      1. cost per mL   = $30.00 / 750 mL        = $0.04 a mL
+      2. cost per pour = $0.04 x 44.36 mL       = $1.77
+      3. pours         = 750 mL / 44.36 mL      = 16.9 pours
+    A keg works the same way: a half keg is 15.5 gal (58,674 mL); a 16 fl oz beer is 473 mL,
     so it holds 124 beers. A Yield % under 100 (foam, line loss) gives fewer, dearer pours.
     Returns dict(cost, pours, pour_ml, per_ml) or raises CostError with a plain reason."""
     size = pour_size if pour_size is not None else item.get("pour_size")
@@ -451,7 +452,7 @@ def pour_cost(db, item, pour_size=None, pour_unit=None):
     dim, per_ml = item_cost_per_base(db, item)
     if dim != "volume":
         raise CostError(f"{item['description']}: type how much is in what you buy, as a "
-                        "volume, in Purchase Weight or Volume (for example 750 ml for a "
+                        "volume, in Purchase Weight or Volume (for example 750 mL for a "
                         "bottle, or 15.5 gal for a half keg).")
     pour_ml = size * units.MILLILITERS[unit]
     pours = None

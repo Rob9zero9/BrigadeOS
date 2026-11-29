@@ -16,7 +16,7 @@ from brigadeos import backup, costing, pdf, rules, units  # noqa: E402
 from brigadeos.db import Database  # noqa: E402
 from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, texts  # noqa: E402
 
-MASTER = ["g", "kg", "oz", "lb", "ml", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
+MASTER = ["g", "kg", "oz", "lb", "mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
           "each", "dozen", "case", "btl", "keg", "half keg", "can"]   # 0.3.6: btl, keg, half keg
 
 
@@ -47,7 +47,7 @@ def chicken_dish(db, amount=2, unit="lb"):
     main = db.add_costed_line(r, ch, amount, unit)
     db.add_costed_line(r, oil, 2, "cup")
     db.add_costed_line(r, eggs, 3, "each")
-    db.add_text_line(r, "Water", 750, "ml")
+    db.add_text_line(r, "Water", 750, "mL")
     db.add_text_line(r, "salt and pepper to taste")
     return r, main
 
@@ -77,8 +77,8 @@ class MasterUnitList(unittest.TestCase):
         self.assertAlmostEqual(units.convert(1, "gal", "qt"), 4)
         self.assertAlmostEqual(units.convert(1, "gal", "fl oz"), 128)
         self.assertAlmostEqual(units.convert(1, "gal", "L"), 3.785411784)
-        self.assertAlmostEqual(units.convert(1, "cup", "ml"), 236.5882365)
-        self.assertAlmostEqual(units.convert(1, "tsp", "ml"), 4.92892159375)
+        self.assertAlmostEqual(units.convert(1, "cup", "mL"), 236.5882365)
+        self.assertAlmostEqual(units.convert(1, "tsp", "mL"), 4.92892159375)
         self.assertAlmostEqual(units.convert(1, "lb", "oz"), 16)
         self.assertAlmostEqual(units.convert(1, "lb", "g"), 453.59237)
 
@@ -140,9 +140,9 @@ class UncostedLines(unittest.TestCase):
     def test_an_uncosted_line_can_carry_an_amount_and_unit(self):
         db = Database(":memory:")
         r = db.add_recipe("Dish")
-        lid = db.add_text_line(r, "Water", "750", "ml")
+        lid = db.add_text_line(r, "Water", "750", "mL")
         got = db.get_line(lid)
-        self.assertEqual((got["text"], got["amount"], got["unit"]), ("Water", 750.0, "ml"))
+        self.assertEqual((got["text"], got["amount"], got["unit"]), ("Water", 750.0, "mL"))
         plain = db.get_line(db.add_text_line(r, "salt to taste"))
         self.assertEqual((plain["amount"], plain["unit"]), (None, None))
         self.assertEqual(costing.food_total(db, r), 0)              # never costed
@@ -150,10 +150,10 @@ class UncostedLines(unittest.TestCase):
     def test_amount_and_unit_go_together_and_are_checked_in_plain_words(self):
         db = Database(":memory:")
         r = db.add_recipe("Dish")
-        for args, word in ((("Water", "abc", "ml"), "Amount must be a number"),
+        for args, word in ((("Water", "abc", "mL"), "Amount must be a number"),
                            (("Water", "5", ""), "Pick a unit"),
-                           (("Water", "", "ml"), "Type the amount"),
-                           (("Water", "-1", "ml"), "negative"),
+                           (("Water", "", "mL"), "Type the amount"),
+                           (("Water", "-1", "mL"), "negative"),
                            (("Water", "5", "bushel"), "Pick a unit")):
             with self.assertRaises(ValueError) as cm:
                 db.add_text_line(r, *args)
@@ -162,7 +162,7 @@ class UncostedLines(unittest.TestCase):
     def test_editing_keeps_or_clears_the_amount(self):
         db = Database(":memory:")
         r = db.add_recipe("Dish")
-        lid = db.add_text_line(r, "Water", 750, "ml")
+        lid = db.add_text_line(r, "Water", 750, "mL")
         db.update_line(lid, text="Cold water")                      # old-style call
         self.assertEqual(db.get_line(lid)["amount"], 750)
         db.update_line(lid, text="Cold water", amount="1.5", unit="L")
@@ -178,7 +178,7 @@ class OlderFilesCarryOver(unittest.TestCase):
         area TEXT NOT NULL CHECK (area IN ('Dry','Cold','Freezer','House-Made','Bar','Chemical')),
         description TEXT NOT NULL, vendor TEXT,
         on_hand REAL NOT NULL DEFAULT 0 CHECK (on_hand >= 0),
-        unit TEXT NOT NULL CHECK (unit IN ('kg','g','lb','oz','L','ml','gal','qt','fl oz','each','case','dozen')),
+        unit TEXT NOT NULL CHECK (unit IN ('kg','g','lb','oz','L','mL','gal','qt','fl oz','each','case','dozen')),
         pack_count REAL, pack_size TEXT, purchase_weight REAL, weight_unit TEXT, price REAL,
         net_weight REAL, drained_weight REAL, net_weight_unit TEXT, drained_weight_unit TEXT,
         par REAL, yield_pct REAL, cost_per REAL, cost_basis TEXT,
@@ -350,7 +350,7 @@ class Scaling(unittest.TestCase):
         self.assertAlmostEqual(f(16, "fl oz"), 1.0)
         self.assertAlmostEqual(f(32, "tbsp"), 1.0)
         self.assertAlmostEqual(f(96, "tsp"), 1.0)
-        self.assertAlmostEqual(f(473.176473, "ml"), 1.0, 6)
+        self.assertAlmostEqual(f(473.176473, "mL"), 1.0, 6)
         self.assertAlmostEqual(f(0.946352946, "L"), 2.0, 6)
         self.assertAlmostEqual(f(2, "cup"), 1.0)
 
@@ -365,7 +365,7 @@ class Scaling(unittest.TestCase):
         self.assertAlmostEqual(rows["Chicken thigh"]["scaled"], 5.0)
         self.assertEqual(rows["Chicken thigh"]["unit"], "lb")
         self.assertAlmostEqual(rows["Water"]["scaled"], 1875.0)          # the uncosted line too
-        self.assertEqual(rows["Water"]["unit"], "ml")
+        self.assertEqual(rows["Water"]["unit"], "mL")
         self.assertNotIn("salt and pepper to taste", rows)               # no amount: unchanged
 
     def test_a_weight_cannot_scale_a_volume_without_a_density(self):
@@ -654,11 +654,11 @@ class UnitBoxesEverywhere(unittest.TestCase):
         app.show(DishScreen, r, "recipe"); app.update()
         app.current.add_text(); app.update()
         (dlg,) = dialogs(app)
-        dlg.text.set("Water"); dlg.amount.set("750"); dlg.unit.set("ml")
+        dlg.text.set("Water"); dlg.amount.set("750"); dlg.unit.set("mL")
         dlg.save(); app.update()
         ln = db.list_lines(r)[0]
-        self.assertEqual((ln["text"], ln["amount"], ln["unit"]), ("Water", 750.0, "ml"))
-        self.assertIn("750 ml", app.current.lines.item(app.current.lines.get_children()[0],
+        self.assertEqual((ln["text"], ln["amount"], ln["unit"]), ("Water", 750.0, "mL"))
+        self.assertIn("750 mL", app.current.lines.item(app.current.lines.get_children()[0],
                                                        "values")[0])
         app.destroy()
 
@@ -669,7 +669,7 @@ class UnitBoxesEverywhere(unittest.TestCase):
         app.show(DishScreen, r, "recipe"); app.update()
         app.current.add_text(); app.update()
         (dlg,) = dialogs(app)
-        dlg.text.set("Water"); dlg.amount.set("lots"); dlg.unit.set("ml")
+        dlg.text.set("Water"); dlg.amount.set("lots"); dlg.unit.set("mL")
         with mock.patch("tkinter.messagebox.showerror") as err:
             dlg.save()
         self.assertIn("must be a number", err.call_args[0][1])
@@ -940,7 +940,7 @@ class ScaleBox(unittest.TestCase):
         self.assertEqual(dlg.unit.get(), "each")
         dlg.main_var.set(dlg.labels[3]); dlg.on_main()            # uncosted Water
         self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
-        self.assertEqual(dlg.unit.get(), "ml")
+        self.assertEqual(dlg.unit.get(), "mL")
         app.destroy()
 
     def test_preview_shows_every_line_in_its_own_unit_for_lb_to_kg(self):
@@ -955,7 +955,7 @@ class ScaleBox(unittest.TestCase):
         self.assertEqual(rows["Chicken thigh"][2], "11.0 lb".replace(".0", ""))   # 11.02 lb
         self.assertEqual(rows["Eggs"][2], "16.5 each")
         self.assertEqual(rows["Oil"][2], "11 cup")
-        self.assertEqual(rows["Water  (not costed)"][2], "4,134 ml")
+        self.assertEqual(rows["Water  (not costed)"][2], "4,134 mL")
         self.assertIn("Portions: 22", dlg.totals.cget("text"))
         self.assertTrue(all(len(x) == 3 for x in rows.values()))
         app.destroy()

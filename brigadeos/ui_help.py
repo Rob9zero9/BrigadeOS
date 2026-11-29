@@ -80,7 +80,7 @@ NEW_036 = [
 
 UNITS_HELP = [
     ("One list of units, everywhere.",
-     "Every unit box uses the same full list. Weight: g, kg, oz, lb. Volume: ml, L, "
+     "Every unit box uses the same full list. Weight: g, kg, oz, lb. Volume: mL, L, "
      "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case, btl, keg, half keg, "
      "and can. "
      "If you pick a unit that cannot be costed (cups of flour, or each without a pack or can "
@@ -122,7 +122,7 @@ SCALE_STEPS = [
     "Every ingredient is multiplied by that factor and stays in its own unit: 2 cup of oil "
     "becomes 11.02 cup, 3 each of eggs becomes 16.5 each (counted items scale by the factor "
     "too). Amounts are rounded the way a cook reads them.",
-    "An uncosted line that has an amount (like 750 ml water) scales too. A line with no amount, "
+    "An uncosted line that has an amount (like 750 mL water) scales too. A line with no amount, "
     "like salt and pepper to taste, stays as written.",
     "Save PDF prints a scaled recipe or cost card for the binder. The base recipe is never "
     "changed.",

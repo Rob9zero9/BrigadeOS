@@ -4,30 +4,30 @@
 """Unit conversion. Exact legal definitions (US customary)."""
 
 GRAMS = {"kg": 1000.0, "g": 1.0, "lb": 453.59237, "oz": 28.349523125}
-# U.S. liquid measure, exact legal definitions: 1 fl oz = 29.5735295625 ml,
+# U.S. liquid measure, exact legal definitions: 1 fl oz = 29.5735295625 mL,
 # 1 tbsp = 1/2 fl oz, 1 tsp = 1/6 fl oz, 1 cup = 8 fl oz, 1 pt = 16, 1 qt = 32, 1 gal = 128.
-MILLILITERS = {"L": 1000.0, "ml": 1.0, "gal": 3785.411784, "qt": 946.352946,
+MILLILITERS = {"L": 1000.0, "mL": 1.0, "gal": 3785.411784, "qt": 946.352946,
                "pt": 473.176473, "cup": 236.5882365, "fl oz": 29.5735295625,
                "tbsp": 14.78676478125, "tsp": 4.92892159375}
 # "can" is one pack unit, exactly the same as "each".
 # 0.3.6 bar units: a bottle (btl), a keg and a half keg each count as ONE container. How much
-# is in it (750 ml, 15.5 gal) goes in Purchase Weight or Volume, so pours can be costed.
+# is in it (750 mL, 15.5 gal) goes in Purchase Weight or Volume, so pours can be costed.
 COUNT = {"each": 1.0, "can": 1.0, "dozen": 12.0, "btl": 1.0, "keg": 1.0, "half keg": 1.0}
 
 # THE one master unit list. Every unit box in the program draws from it, in this order.
 WEIGHT_UNITS = ["g", "kg", "oz", "lb"]
-VOLUME_UNITS = ["ml", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
+VOLUME_UNITS = ["mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
 COUNT_UNITS = ["each", "dozen", "case", "btl", "keg", "half keg"]
 MASTER_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS + ["can"]
 # Boxes for an item's own unit (On hand, Vendor sells by, serving size, batch yield) leave
 # out "can": a can only makes sense on a recipe line of a counted item with a can weight.
 ITEM_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
 WEIGHT_PICK = WEIGHT_UNITS              # the unit boxes for a can weight (weight units only)
-# 0.3.6: what you can buy by: a weight, or a volume (L, ml, gal, fl oz ... for chemicals,
+# 0.3.6: what you can buy by: a weight, or a volume (L, mL, gal, fl oz ... for chemicals,
 # liquor, wine and beer). The price is for that much.
 PURCHASE_UNITS = WEIGHT_UNITS + VOLUME_UNITS
 # Pour sizes for the bar: volumes only.
-POUR_UNITS = ["fl oz", "ml"]
+POUR_UNITS = ["fl oz", "mL"]
 TEMP_UNITS = ["°C", "°F"]
 TIME_UNITS = ["minutes", "hours"]
 DISPLAY_SYSTEMS = ["Metric", "U.S."]
@@ -37,7 +37,25 @@ class UnitError(ValueError):
     pass
 
 
+# 0.3.7: milliliters are written mL everywhere (the metric way). "ml", "ML" and "Ml" typed or
+# saved by an older BrigadeOS are read as mL, so nothing typed the old way breaks.
+MILLILITERS["ml"] = MILLILITERS["mL"]     # an old "ml" still converts (never shown in a list)
+
+
+def normalize(unit):
+    """The one spelling of a unit: 'ml' -> 'mL', 'l' -> 'L'; anything else as it is."""
+    if not isinstance(unit, str):
+        return unit
+    u = unit.strip()
+    if u.lower() == "ml":
+        return "mL"
+    if u == "l":
+        return "L"
+    return u
+
+
 def dimension(unit, pack_count=None):
+    unit = normalize(unit)
     if unit in GRAMS:
         return "weight"
     if unit in MILLILITERS:
@@ -51,6 +69,7 @@ def dimension(unit, pack_count=None):
 
 def to_base(amount, unit, pack_count=None):
     """Weight -> grams, volume -> milliliters, count -> each, case (no pack count) -> case."""
+    unit = normalize(unit)
     dim = dimension(unit, pack_count)
     if dim == "weight":
         return dim, amount * GRAMS[unit]
@@ -77,6 +96,7 @@ def display(amount, unit, system="Metric", pack_count=None):
     """Display-only conversion. Never changes stored numbers."""
     if amount is None:
         return None, unit
+    unit = normalize(unit)
     dim = dimension(unit, pack_count)
     if dim == "weight":
         g = amount * GRAMS[unit]
@@ -87,7 +107,7 @@ def display(amount, unit, system="Metric", pack_count=None):
     if dim == "volume":
         ml = amount * MILLILITERS[unit]
         if system == "Metric":
-            return (ml / 1000.0, "L") if ml >= 1000 else (ml, "ml")
+            return (ml / 1000.0, "L") if ml >= 1000 else (ml, "mL")
         floz = ml / MILLILITERS["fl oz"]
         if floz >= 128:
             return floz / 128.0, "gal"

@@ -1109,7 +1109,7 @@ class StepDialog(tk.Toplevel):
 
 class UncostedDialog(tk.Toplevel):
     """An uncosted line: the ingredient as text, with an optional amount and unit
-    (for example 750 ml  Water). It is not costed, but it scales with the dish."""
+    (for example 750 mL  Water). It is not costed, but it scales with the dish."""
     def __init__(self, screen, line):
         super().__init__(screen.app)
         self.screen, self.line, self.db = screen, line, screen.app.db

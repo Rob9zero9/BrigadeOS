@@ -9,7 +9,7 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9        # 0.3.7: "ml" saved as "mL"
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -219,6 +219,10 @@ def default_db_path():
 def clean_item(data):
     """Check and tidy one item before saving. Raises ValueError with a plain message."""
     item = {k: data.get(k) for k in ALL_FIELDS}
+    from . import units as _units
+    for k in ("unit", "weight_unit", "vendor_case_unit", "pour_unit", "net_weight_unit",
+              "drained_weight_unit", "cost_basis"):
+        item[k] = _units.normalize(item[k])         # 0.3.7: "ml" typed -> "mL"
     item["description"] = (item["description"] or "").strip()
     if not item["description"]:
         raise ValueError("Please enter a description.")
@@ -274,9 +278,9 @@ def clean_item(data):
     if item["purchase_weight"] is None:
         item["weight_unit"] = None
     elif item["weight_unit"] not in rules.PURCHASE_UNITS:
-        # 0.3.6: bought by weight (g, kg, oz, lb) OR by volume (L, ml, gal, fl oz ...).
+        # 0.3.6: bought by weight (g, kg, oz, lb) OR by volume (L, mL, gal, fl oz ...).
         raise ValueError("Purchase weight or volume needs a weight (g, kg, oz or lb) or a "
-                         "volume (L, ml, gal, fl oz ...), not "
+                         "volume (L, mL, gal, fl oz ...), not "
                          f"'{item['weight_unit'] or 'a blank unit'}'. A count (each, case, "
                          "btl, keg) goes in On hand instead.")
     # 0.3.6 bar pours: a pour size is a volume, and only Bar items keep one.
@@ -284,9 +288,9 @@ def clean_item(data):
         item["pour_size"], item["pour_unit"] = None, None
     else:
         if item["pour_size"] <= 0:
-            raise ValueError("Pour size must be more than 0, like 1.5 (fl oz) or 44 (ml).")
+            raise ValueError("Pour size must be more than 0, like 1.5 (fl oz) or 44 (mL).")
         if item["pour_unit"] not in rules.VOLUME_UNITS:
-            raise ValueError("Pour size needs a volume (fl oz, ml ...), not "
+            raise ValueError("Pour size needs a volume (fl oz, mL ...), not "
                              f"'{item['pour_unit'] or 'a blank unit'}'.")
     # 0.3.6 SDS: only Chemical items keep a safety data sheet (a file or a web link).
     item["sds"] = ((item["sds"] or "").strip() or None) if item["area"] == "Chemical" else None
@@ -349,9 +353,60 @@ class Database:
             # Keep a yield that was already typed: do not overwrite it with a new automatic sum.
             self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
         self.rebuild_items_if_old()
+        self.write_ml_as_mL()
         self.seed_yields_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
+
+    # 0.3.7: every unit column that can hold "ml", and the 0.3.6 pack size label that had it.
+    ML_COLUMNS = (("items", "unit"), ("items", "weight_unit"), ("items", "vendor_case_unit"),
+                  ("items", "pour_unit"), ("recipes", "serving_unit"),
+                  ("recipes", "yield_unit"), ("recipe_lines", "unit"))
+
+    def safety_copy(self, prefix="before-upgrade-"):
+        """A copy of the whole file in snapshots/, made right before an upgrade changes it."""
+        if self.path == ":memory:":
+            return None
+        import datetime
+        folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "snapshots")
+        os.makedirs(folder, exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        path = os.path.join(folder, f"{prefix}{stamp}.db")
+        out = sqlite3.connect(path)
+        try:
+            self.conn.backup(out)
+        finally:
+            out.close()
+        return path
+
+    def write_ml_as_mL(self):
+        """0.3.7: milliliters are written mL. A file from 0.3.6 or older that has "ml" in it
+        is changed to "mL" (same amount, same unit, only the spelling), after a safety copy
+        of the file is saved in snapshots/ (before-upgrade-<date>.db). Runs in one
+        transaction: any problem undoes all of it."""
+        have = {t: {r["name"] for r in self.conn.execute(f"PRAGMA table_info({t})")}
+                for t in ("items", "recipes", "recipe_lines")}
+        cols = [(t, c) for t, c in self.ML_COLUMNS if c in have.get(t, ())]
+        found = any(self.conn.execute(f"SELECT 1 FROM {t} WHERE {c} IN ('ml','ML','Ml') "
+                                      "LIMIT 1").fetchone() for t, c in cols)
+        if not found and "pack_size" in have["items"]:
+            found = self.conn.execute("SELECT 1 FROM items WHERE pack_size LIKE '% ml bottle' "
+                                      "LIMIT 1").fetchone() is not None
+        if not found:
+            return False
+        self.conn.commit()
+        self.safety_copy()
+        try:
+            for t, c in cols:
+                self.conn.execute(f"UPDATE {t} SET {c}='mL' WHERE {c} IN ('ml','ML','Ml')")
+            if "pack_size" in have["items"]:
+                self.conn.execute("UPDATE items SET pack_size=REPLACE(pack_size, ' ml ', "
+                                  "' mL ') WHERE pack_size LIKE '% ml bottle'")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return True
 
     def rebuild_items_if_old(self):
         """Files made before 0.3.2 lock the unit column to the old unit list. Rebuild the items
@@ -363,16 +418,7 @@ class Database:
         if not row or not re.search(r"unit\s+IN\s*\(", row["sql"] or "", re.I):
             return
         self.conn.commit()
-        if self.path != ":memory:":
-            import datetime
-            folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "snapshots")
-            os.makedirs(folder, exist_ok=True)
-            stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-            out = sqlite3.connect(os.path.join(folder, f"before-upgrade-{stamp}.db"))
-            try:
-                self.conn.backup(out)
-            finally:
-                out.close()
+        self.safety_copy()
         have = [r["name"] for r in self.conn.execute("PRAGMA table_info(items)")]
         new_cols = [c for c in ["id"] + ALL_FIELDS if c in have]
         cols = ",".join(new_cols)
@@ -581,7 +627,8 @@ class Database:
             elif k in ("station", "notes", "prepared_by"):
                 v = v if (v or "").strip() else None
             elif k in ("serving_unit", "yield_unit"):
-                v = v or None
+                from . import units as _units
+                v = _units.normalize(v) or None
                 if v is not None and v not in rules.LINE_UNITS:
                     raise ValueError("Pick a unit from the list.")
             elif k == "yield_is_manual":
@@ -633,6 +680,8 @@ class Database:
         return amount
 
     def add_costed_line(self, recipe_id, item_id, amount, unit):
+        from . import units as _units
+        unit = _units.normalize(unit)
         amount = self._clean_costed(recipe_id, item_id, amount, unit)
         cur = self.conn.execute(
             "INSERT INTO recipe_lines(recipe_id, position, kind, item_id, amount, unit) "
@@ -645,8 +694,9 @@ class Database:
     @staticmethod
     def _clean_text_amount(amount, unit):
         """An uncosted line may carry an amount and a unit (both or neither)."""
+        from . import units as _units
         blank = amount is None or (isinstance(amount, str) and not amount.strip())
-        unit = (unit or "").strip() or None
+        unit = _units.normalize((unit or "").strip()) or None
         if blank:
             if unit:
                 raise ValueError("Type the amount that goes with the unit, or clear the unit.")
@@ -675,7 +725,8 @@ class Database:
         if line["kind"] == "costed":
             item_id = item_id if item_id is not None else line["item_id"]
             amount = amount if amount is not None else line["amount"]
-            unit = unit or line["unit"]
+            from . import units as _units
+            unit = _units.normalize(unit or line["unit"])
             amount = self._clean_costed(line["recipe_id"], item_id, amount, unit)
             self.conn.execute("UPDATE recipe_lines SET item_id=?, amount=?, unit=? WHERE id=?",
                               (item_id, amount, unit, line_id))

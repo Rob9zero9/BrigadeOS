@@ -158,7 +158,7 @@ class Units(unittest.TestCase):
         self.assertAlmostEqual(units.convert(1, "gal", "qt"), 4.0)
         self.assertAlmostEqual(units.convert(1, "qt", "fl oz"), 32.0)
         self.assertAlmostEqual(units.convert(1, "gal", "L"), 3.785411784)
-        self.assertAlmostEqual(units.convert(250, "ml", "L"), 0.25)
+        self.assertAlmostEqual(units.convert(250, "mL", "L"), 0.25)
         self.assertAlmostEqual(units.convert(2, "dozen", "each"), 24)
         with self.assertRaises(units.UnitError):
             units.convert(1, "kg", "L")
@@ -168,7 +168,7 @@ class Units(unittest.TestCase):
         v, u = units.display(1, "kg", "U.S.")
         self.assertEqual(u, "lb")
         self.assertAlmostEqual(v, 2.20462262, places=6)
-        v, u = units.display(250, "ml", "U.S.")
+        v, u = units.display(250, "mL", "U.S.")
         self.assertEqual(u, "fl oz")
         self.assertAlmostEqual(v, 8.4535058, places=5)
         self.assertEqual(units.display(4, "qt", "U.S."), (1.0, "gal"))
@@ -225,14 +225,14 @@ class HouseMade(unittest.TestCase):
         self.assertEqual(basis, "L")
         self.assertAlmostEqual(c, 3.00)                         # 15 / 5 L
         salad = db.add_recipe("Wedge salad")
-        db.add_costed_line(salad, ranch, 250, "ml")
+        db.add_costed_line(salad, ranch, 250, "mL")
         self.assertAlmostEqual(costing.cost_card(db, salad)["food_total"], 0.75)
 
     def test_ingredient_price_change_flows_through_house_made(self):
         db, ids = kitchen()
         r, ranch = ranch_recipe(db, ids)
         salad = db.add_recipe("Wedge salad")
-        db.add_costed_line(salad, ranch, 250, "ml")
+        db.add_costed_line(salad, ranch, 250, "mL")
         bm = db.get_item(ids["buttermilk"])
         bm["price"] = 6.5                                       # 2 L x 6.50 = 13 -> batch $20
         db.update_item(ids["buttermilk"], bm)
@@ -260,15 +260,15 @@ class HouseMade(unittest.TestCase):
         db, ids = kitchen()
         r, ranch = ranch_recipe(db, ids)
         with self.assertRaises(ValueError):
-            db.add_costed_line(r, ranch, 100, "ml")
+            db.add_costed_line(r, ranch, 100, "mL")
 
     def test_loop_through_two_recipes_is_caught(self):
         db, ids = kitchen()
         a, item_a = ranch_recipe(db, ids)
         b = db.add_recipe("B", yield_amount=1, yield_unit="L")
         item_b = db.add_item(dict(area="House-Made", description="B item", unit="L", recipe_id=b))
-        db.add_costed_line(b, item_a, 100, "ml")
-        db.add_costed_line(a, item_b, 100, "ml")              # a -> b -> a
+        db.add_costed_line(b, item_a, 100, "mL")
+        db.add_costed_line(a, item_b, 100, "mL")              # a -> b -> a
         with self.assertRaises(costing.CostError):
             costing.food_total(db, a)
 
@@ -286,7 +286,7 @@ class Allergens(unittest.TestCase):
         salad = db.add_recipe("Wedge salad")
         db.add_costed_line(salad, ids["lettuce"], 150, "g")
         self.assertEqual(costing.cost_card(db, salad)["allergens"], [])
-        db.add_costed_line(salad, ranch, 60, "ml")
+        db.add_costed_line(salad, ranch, 60, "mL")
         self.assertEqual(costing.cost_card(db, salad)["allergens"], ["Ranch dressing"])
 
     def test_unchecked_box_adds_no_flag(self):
@@ -301,11 +301,11 @@ class Allergens(unittest.TestCase):
         db, ids = kitchen()
         r, ranch = ranch_recipe(db, ids)
         dip = db.add_recipe("Buffalo dip", yield_amount=2, yield_unit="L")
-        db.add_costed_line(dip, ranch, 500, "ml")
+        db.add_costed_line(dip, ranch, 500, "mL")
         dip_item = db.add_item(dict(area="House-Made", description="Buffalo dip", unit="L",
                                     recipe_id=dip, allergen=False))
         wings = db.add_recipe("Wings")
-        db.add_costed_line(wings, dip_item, 60, "ml")
+        db.add_costed_line(wings, dip_item, 60, "mL")
         self.assertEqual(costing.cost_card(db, wings)["allergens"], ["Ranch dressing"])
 
 

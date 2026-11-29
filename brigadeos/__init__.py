@@ -1,2 +1,2 @@
 """BrigadeOS: a free, offline chef recipe, inventory and costing app. GPL-3.0."""
-__version__ = "0.3.6-beta"
+__version__ = "0.3.7-beta"

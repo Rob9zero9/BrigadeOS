@@ -173,10 +173,10 @@ def order_plan(item):
 # ---- 0.3.6: pack size drop-down -------------------------------------------------------
 # Pick one, or type your own: the box still takes any text. A size with an amount fills in
 # Purchase Weight or Volume when that box is empty (times the pack count when the item is
-# counted by the case: 12 x 750 ml = 9000 ml).
+# counted by the case: 12 x 750 mL = 9000 mL).
 PACK_SIZES = [
     ("#10 can", None, None),
-    ("750 ml bottle", 750.0, "ml"),
+    ("750 mL bottle", 750.0, "mL"),
     ("1 L bottle", 1.0, "L"),
     ("1.75 L bottle", 1.75, "L"),
     ("12 fl oz bottle", 12.0, "fl oz"),
@@ -202,9 +202,10 @@ PACK_SIZE_LABELS = [p[0] for p in PACK_SIZES]
 def pack_size_amount(label, unit=None, pack_count=None):
     """(amount, unit) that a picked pack size puts in Purchase Weight or Volume, or None for
     a label-only size (#10 can) or a size you typed yourself.
-    Counted by the case with a pack count: one size x the pack count (12 x 750 ml = 9000 ml)."""
+    Counted by the case with a pack count: one size x the pack count (12 x 750 mL = 9000 mL)."""
+    want = " ".join((label or "").split()).lower()       # '750 ml bottle' still matches
     for name, amt, u in PACK_SIZES:
-        if name == (label or "").strip() and amt is not None:
+        if name.lower() == want and amt is not None:
             if unit == "case" and pack_count:
                 return amt * pack_count, u
             return amt, u
