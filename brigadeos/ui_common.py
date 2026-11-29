@@ -769,6 +769,12 @@ def build_menu(parent, entries):
     """entries: (label, command) or (label, command, enabled) tuples; None is a line."""
     import tkinter as tk
     menu = tk.Menu(parent, tearoff=0)
+    try:                           # the app's own font and size, easy to read
+        family = getattr(parent.winfo_toplevel(), "family", None)
+        if family:
+            menu.configure(font=(family, 11), activeborderwidth=4)
+    except Exception:
+        pass
     for e in entries:
         if e is None:
             menu.add_separator()

@@ -600,11 +600,37 @@ class RecipePageButtons(unittest.TestCase):
                         if width > 0:
                             self.assertGreaterEqual(width * f.measure("0"), need,
                                                     (font, w.cget("text")))
-                        self.assertGreaterEqual(w.winfo_width(), min(w.winfo_reqwidth(), need),
+                        # never squeezed below what it asked for (the 0.3.8 "Scale.." cut)
+                        self.assertGreaterEqual(w.winfo_width(), w.winfo_reqwidth(),
                                                 (font, w.cget("text")))
             finally:
                 app.destroy()
                 ui.pick_font = old_pick
+
+
+    def test_menus_and_messages_are_easy_to_read(self):
+        from brigadeos import ui_common
+        from brigadeos.ui import ItemDialog
+        from brigadeos.ui_recipes import DishScreen, IngredientDialog
+        app, db = make_app()
+        try:
+            i, j, r, a, b = _seed(db)
+            m = ui_common.build_menu(app, [("Edit", lambda: None)])
+            self.assertIn(app.family, str(m.cget("font")))      # the app font, not tiny
+            m.destroy()
+            d = ItemDialog(app, "Bar", None, lambda *x: None)
+            app.update()
+            box = [w for w in walk(d) if w.winfo_class() == "TCombobox"
+                   and "Case of 12 fl oz cans" in w.cget("values")][0]
+            self.assertLessEqual(int(box.cget("height")), 14)   # scrolls, never off-screen
+            d.destroy()
+            app.show(DishScreen, r, "recipe")
+            app.update()
+            g = IngredientDialog(app.current, None)
+            self.assertGreater(int(g.preview.cget("wraplength")), 0)   # long message wraps
+            g.destroy()
+        finally:
+            app.destroy()
 
 
 # ======================================================================

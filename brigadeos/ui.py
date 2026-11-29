@@ -650,8 +650,9 @@ class ItemDialog(tk.Toplevel):
         """Pack size: pick a common size or type your own. Picking one with an amount fills
         Purchase Weight or Volume when that box is still empty."""
         fr = tk.Frame(self.body, bg=BG)
+        # 0.3.8: a long list scrolls (14 at a time) so it never runs off the screen
         cb = ttk.Combobox(fr, textvariable=self.v["pack_size"], values=rules.PACK_SIZE_LABELS,
-                          width=24, height=len(rules.PACK_SIZE_LABELS))
+                          width=24, height=min(14, len(rules.PACK_SIZE_LABELS)))
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self.fill_from_pack_size())
         self.pack_cb = cb

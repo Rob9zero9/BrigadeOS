@@ -144,9 +144,17 @@ class DishScreen(tk.Frame):
         self.back_btn = ttk.Button(top, text="‹ Dishes" if view == "cost" else "‹ Recipes",
                                    command=lambda: app.show(RecipeListScreen, self.view))
         self.back_btn.pack(side="left")
+        # 0.3.8: the right-hand buttons are packed first so a narrow window or a wide font
+        # squeezes the name box, never "Scale…" or "Save PDF…"
+        ttk.Button(top, text="Save PDF…", command=self.save_pdf, width=button_width("Save PDF…"),
+                   style="Small.TButton").pack(side="right")
+        ttk.Button(top, text="Print", command=self.print_view, width=button_width("Print"),
+                   style="Small.TButton").pack(side="right", padx=6)
+        ttk.Button(top, text="Scale…", command=lambda: ScaleDialog(self), width=button_width("Scale…"),
+                   style="Small.TButton").pack(side="right")
         self.name_var = tk.StringVar(value=self.recipe["name"])
         name = tk.Entry(top, textvariable=self.name_var, font=(f, 18, "bold"), fg=CHARCOAL,
-                        bg=BG, relief="flat", width=16, highlightthickness=1,
+                        bg=BG, relief="flat", width=14, highlightthickness=1,
                         highlightbackground="#D5D9DD")
         name.pack(side="left", padx=12)
         self.bind_save(name, "name", self.name_var)
@@ -156,12 +164,6 @@ class DishScreen(tk.Frame):
                            style="Small.TButton")
             b.pack(side="left", padx=(0 if key == "recipe" else 8, 0))
             self.view_btns[key] = b
-        ttk.Button(top, text="Save PDF…", command=self.save_pdf,
-                   style="Small.TButton").pack(side="right")
-        ttk.Button(top, text="Print", command=self.print_view,
-                   style="Small.TButton").pack(side="right", padx=6)
-        ttk.Button(top, text="Scale…", command=lambda: ScaleDialog(self),
-                   style="Small.TButton").pack(side="right")
         tools = tk.Frame(self, bg=BG)
         tools.pack(fill="x", pady=(6, 0))
         cb = ttk.Combobox(tools, textvariable=self.system, values=units.DISPLAY_SYSTEMS,
@@ -964,7 +966,8 @@ class IngredientDialog(tk.Toplevel):
         self.weight_note = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10),
                                     justify="left", wraplength=270)
         self.weight_note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        self.preview = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), justify="left")
+        self.preview = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), justify="left",
+                                wraplength=400)
         self.preview.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
         bar = tk.Frame(self, bg=BG)
         bar.grid(row=4, column=0, columnspan=3, sticky="w", pady=(14, 0))

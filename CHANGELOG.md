@@ -13,12 +13,15 @@ Derrek's 0.3.8 list.
 - Every menu closes when you click anywhere else, press Esc, or switch to another window.
   The Method menu used to stay open until you picked something.
 - The Menu key or Shift+F10 opens the menu from the keyboard.
+- Menus use the app's own font size, so they are easy to read.
 
 **Recipe page**
 - The extra "+ Add Step" at the top right is gone. Add Step is at the bottom, with Edit,
   Remove, Up and Down, and on the right-click menu.
 - Buttons are never cut short ("Add Uncosted Lin"). They grow to fit their words, also with
-  the wider fonts a Linux Mint desktop uses.
+  the wider fonts a Linux Mint desktop uses. Scale..., Print and Save PDF... always keep
+  their full names.
+- The Pack Size list scrolls, so it never runs off the top of the screen.
 
 **One standard unit list**
 - On Hand, Purchase Weight or Volume and Vendor Sells By all use the same list, in every
@@ -60,7 +63,7 @@ Derrek's 0.3.8 list.
 
 **Data file**
 - Data file layout 10 (unit names). Nothing else changes.
-- 33 new tests (422 in all).
+- 34 new tests (423 in all).
 
 ## 0.3.7-beta (2026-11-29) - Korean won, weights-first baker's %, SDS List
 
