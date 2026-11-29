@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.7-beta
+# BrigadeOS 0.3.8-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.7 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.8 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.7-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.8-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -96,28 +96,45 @@ type something that is not a number.
 
 **Counted items and cans.** For an item you buy by the case or each: *Pack count*
 is the number of units in the case (a plain number, e.g. 6), *Pack size* is a
-drop-down of common sizes that also takes anything you type (e.g. #10 can; a size
-with an amount, such as 1 L bottle or 750 mL bottle, fills Purchase Weight or
-Volume when you pick it), and *Can net weight* / *Can drained weight* each take a
-number and a unit (g, kg, oz, lb). *Par* is in the item's own unit, shown next to
+drop-down of common sizes that also takes anything you type (e.g. #10 can, 12 fl oz
+can, Case of 750 mL bottles). Picking a size only *suggests* Purchase Weight or
+Volume: change the amount or the unit freely. A case uses your Pack Count (12 x
+750 mL = 9,000 mL); nothing assumes 24. *Label net weight* and *Drained weight*
+(cans) each take a number and a unit (g, kg, oz, lb). *Par* is in the item's own unit, shown next to
 the box. *Yield %* is typed as 80 for 80%. In a recipe's Add Ingredient box such
 an item offers g, kg, oz, lb, each, dozen, case and can. Weights are costed from
 the drained weight (or the net weight if there is no drained weight). Example: a
 case of 6 #10 cans at $45.00 is $7.50 a can; with a 2 lb drained weight that is
 $3.75 per lb.
 
-**One list of units.** Every unit box draws from one master list, in this order:
-g, kg, oz, lb, mL, L, tsp, tbsp, cup, fl oz, pt, qt, gal, each, dozen, case, btl,
-keg, half keg, can
-(the same list as Inventory > Add/Edit item > On hand). U.S. volumes use the exact
+**One list of units.** On Hand, Purchase Weight or Volume and Vendor Sells By use
+the same standard list in every storage area, in this order:
+g, kg, oz, lb, mL, L, fl oz, qt, gal, each, dozen, can, bottle, case, half case,
+keg, half keg, bag, box, pack. A case is your Pack Count; a half case is half of
+it; the others are one container each. Recipe lines also offer tsp, tbsp, cup and
+pt. Old names from earlier versions (btl) are changed to the new ones (bottle) when
+the file is opened, after a safety copy is saved in the snapshots folder. U.S. volumes use the exact
 legal sizes (1 fl oz = 29.5735295625 mL; a tsp is 1/6 fl oz, a tbsp 1/2, a cup 8, a
 pint 16, a quart 32, a gallon 128). A unit that cannot convert for costing (weight
 vs volume, or each without a pack or can weight) can still be chosen; on Save a
-plain message explains what is needed. Costing math is unchanged: weight and volume
-never convert to each other (BrigadeOS does not know the density). Price boxes show
-your Settings currency sign and two decimals (45 shows as 45.00). Milliliters are
-written mL; typing ml still works. Purchase Weight or Volume lists only weights and
-volumes (a bottle or keg count goes in On hand).
+plain message explains what is needed. Price boxes show your Settings currency sign
+and two decimals (45 shows as 45.00). Milliliters are written mL; typing ml still
+works.
+
+**Weight and volume from the label.** BrigadeOS never guesses that 1 mL weighs 1 g.
+Type the *Label net weight* on any item (a bottle of beer, a jar of oyster sauce, a
+case of BBQ sauce). When the item also has a volume for one (Purchase Weight or
+Volume of 1 L, or a Pack Size like 1 L bottle), it can go in a recipe as g or mL and
+both cost right: beer bought as 1 L for $5.00 with a label of 1,150 g is $5.00 ÷
+1,150 g = $0.0043 a gram, so 462 g is $2.01. Without both numbers, a weight on a
+volume item (or the other way round) gets a plain message saying to add the label
+net weight.
+
+**Right-click menus.** Right-click any list (ingredients and method on a dish,
+every Inventory tab, Cost Cards and Recipe Manager, Inventory Count, Order Sheet,
+Yields) for Edit and Delete (Delete always asks first), plus Insert Above / Below
+and Move Up / Down where the order matters. Click anywhere else, or press Esc, to
+close the menu. The Menu key or Shift+F10 opens it from the keyboard.
 
 **Keyboard.** Up and Down move through every list (inventory, dishes and recipes,
 ingredients, method steps, count, order sheet) and through the home menu. In a
@@ -141,14 +158,15 @@ the list. A name that is not in the inventory cannot be saved.
 
 **Buying by volume, bar pours, SDS.** *Purchase Weight or Volume* takes a weight
 or a volume (L, mL, gal, fl oz ...): what the price buys. Chemical and Bar items
-start in L. btl, keg and half keg each count as one container. On a Bar item, type
+start in L. A bottle, keg and half keg each count as one container. On a Bar item, type
 a pour size to see the cost of one pour and the number of pours (a $30.00, 750 mL
 bottle with a 1.5 fl oz pour: $30.00 ÷ 750 = $0.04 a mL, × 44.36 mL = $1.77 a
 pour, 16.9 pours; a $120 half keg of 15.5 gal with a 16 fl oz beer: 124 beers at
 $0.97). On a Chemical item, paste the SDS web link (from the maker or the vendor).
 **Export SDS List** on the Inventory screen makes one PDF of every chemical: Item,
 Vendor, Storage Area and SDS Link, to print for the SDS binder or the chemical
-shelf. (A sheet attached in 0.3.6 still shows as its file name.)
+shelf. The links in the PDF are clickable. The Inventory SDS column says Link when
+a web link is saved.
 
 **Yields (Inventory > Yields).** A reference list in three tabs: Meats &
 Seafood, Fruits & Vegetables, Pastas & Grains. Trim Yield % (AP to EP, never

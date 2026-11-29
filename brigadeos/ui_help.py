@@ -59,7 +59,7 @@ RULES = [
      "up (Trim Yield %). Cooked Yield % (rice, pasta, beans) is NOT an item's Yield %."),
 ]
 
-# 0.3.6 and 0.3.7: bar, chemicals, yields, baking and won, in a few plain lines.
+# 0.3.6 to 0.3.8: bar, chemicals, yields, baking, won and units, in a few plain lines.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
     "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
@@ -67,8 +67,15 @@ NEW_036 = [
     "Bar cost per pour: on a Bar item, type the pour size (1.5 fl oz, or 16 fl oz for a "
     "beer). Example: a $30.00 bottle of 750 mL is $0.04 a mL; 1.5 fl oz is 44.36 mL; "
     "0.04 × 44.36 = $1.77 a pour, about 16.9 pours.",
-    "Pack size: pick a common size (1 L bottle, 750 mL bottle, Half keg (15.5 gal)) and it "
-    "fills Purchase Weight or Volume for you. You can also type your own size.",
+    "Pack size: pick a common size (1 L bottle, 12 fl oz can, Case of 750 mL bottles, Half "
+    "keg (15.5 gal)) and it suggests Purchase Weight or Volume. Change it freely. A case uses "
+    "your Pack Count: 12 x 750 mL = 9,000 mL. You can also type your own size.",
+    "Weight and volume from the label: type the Label Net Weight on any item (a bottle of "
+    "beer, a jar of oyster sauce). With a volume too (1 L, label 1,150 g), the item can be "
+    "used in g or mL on a recipe: 1,150 g ÷ 1,000 mL = 1.15 g per mL.",
+    "Right-click any list (ingredients, method, inventory, dishes, count, order sheet, "
+    "yields) for Edit, Delete, and Insert or Move where the order matters. Click anywhere "
+    "else, or press Esc, to close it.",
     "SDS: on a Chemical item, paste the web link to its safety data sheet. Inventory > "
     "Export SDS List makes one PDF of every chemical and its link, for the SDS binder.",
     "Yields: Inventory > Yields. Change any number, add your own items, Print or Save PDF.",
@@ -80,15 +87,17 @@ NEW_036 = [
 
 UNITS_HELP = [
     ("One list of units, everywhere.",
-     "Every unit box uses the same full list. Weight: g, kg, oz, lb. Volume: mL, L, "
-     "tsp, tbsp, cup, fl oz, pt, qt, gal. Counts: each, dozen, case, btl, keg, half keg, "
-     "and can. "
-     "If you pick a unit that cannot be costed (cups of flour, or each without a pack or can "
-     "weight), you can still choose it; on Save, a plain message explains what is needed."),
+     "On Hand, Purchase Weight or Volume and Vendor Sells By use the same list in every "
+     "storage area. Weight: g, kg, oz, lb. Volume: mL, L, fl oz, qt, gal. Counts: each, "
+     "dozen, can, bottle, case, half case, keg, half keg, bag, box, pack. A case is your Pack "
+     "Count; a half case is half of it. Recipe lines also have tsp, tbsp, cup and pt. "
+     "If you pick a unit that cannot be costed (cups of flour, or each without a pack or "
+     "label weight), you can still choose it; a plain message explains what is needed."),
     ("Weight and volume do not mix.",
-     "BrigadeOS does not know how heavy a cup of flour is. An item you count in kg can go in a "
-     "recipe as g, kg, oz or lb. A counted item with a can weight can be used by the can or by "
-     "weight. Costing itself only runs when the units can convert."),
+     "BrigadeOS never guesses how heavy a cup of something is. An item you count in kg can go "
+     "in a recipe as g, kg, oz or lb. With a Label Net Weight AND a volume (1 L bottle, label "
+     "1,150 g) it can go in as g or mL. A counted item with a label weight can be used by the "
+     "can or by weight."),
     ("Prices have the currency in front and two decimals.",
      "Type just the number, like 45 or 45.50, with no currency sign. The sign you chose in "
      "Settings is shown beside the box."),
@@ -130,7 +139,9 @@ SCALE_STEPS = [
     "with weight, volume with volume, including uncosted lines such as water). You can type a "
     "different number, for example after baking loss, and press Back to Automatic to return.",
     "A weight cannot be scaled to a volume (5 kg of chicken to 3 cups): BrigadeOS does not "
-    "know the density, so it asks you to pick the same kind of unit.",
+    "know the density, so it asks you to pick the same kind of unit. The one exception is an "
+    "item with a Label Net Weight and a volume (1 L bottle, label 1,150 g): that one can go "
+    "either way.",
 ]
 
 HOUSE_INTRO = ("A dish you make in-house, such as a loaf of ciabatta, can become a "
@@ -159,9 +170,9 @@ FIELD_NOTES = [
     ("Pack size", "#10 can", "A label only, it is not used in any math."),
     ("Purchase weight", "(blank)", "Only for things you buy by weight, like a 10 lb bag."),
     ("Price", "45.00", "What you pay for one case. The currency sign is already there."),
-    ("Can net weight", "3  lb", "The weight on the label of one can."),
-    ("Can drained weight", "2  lb", "What is left of one can after draining. Costing by "
-                                    "weight uses this one."),
+    ("Label net weight", "3  lb", "The weight on the label of one can."),
+    ("Drained weight", "2  lb", "What is left of one can after draining. Costing by "
+                                "weight uses this one."),
     ("Par", "3  (case)", "How many cases you want on the shelf. The unit shows beside it."),
     ("Yield %", "100", "Type 80 for 80%. 100 means nothing is thrown away."),
 ]
@@ -296,7 +307,7 @@ class HowToScreen(tk.Frame):
         for line in SCALE_STEPS:
             para("•  " + line, indent=8)
 
-        heading("Bar, chemicals, yields, baking and won")
+        heading("Bar, chemicals, yields, baking, won and units")
         for line in NEW_036:
             para("•  " + line, indent=8)
 

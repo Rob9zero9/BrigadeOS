@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.3.8-beta (2026-11-29) - Right-click menus, one unit list, weight and volume from the label
+
+Derrek's 0.3.8 list.
+
+**Right-click menus on every list**
+- Right-click the ingredients, the method, any Inventory tab, Cost Cards, Recipe Manager,
+  Inventory Count, the Order Sheet or Yields: Edit and Delete (Delete always asks first).
+- Where the order matters (ingredients and method steps) there is also Insert Above,
+  Insert Below, Move Up and Move Down. Insert Above opens Add Ingredient and puts the new
+  line right there.
+- Every menu closes when you click anywhere else, press Esc, or switch to another window.
+  The Method menu used to stay open until you picked something.
+- The Menu key or Shift+F10 opens the menu from the keyboard.
+
+**Recipe page**
+- The extra "+ Add Step" at the top right is gone. Add Step is at the bottom, with Edit,
+  Remove, Up and Down, and on the right-click menu.
+- Buttons are never cut short ("Add Uncosted Lin"). They grow to fit their words, also with
+  the wider fonts a Linux Mint desktop uses.
+
+**One standard unit list**
+- On Hand, Purchase Weight or Volume and Vendor Sells By all use the same list, in every
+  storage area: g, kg, oz, lb, mL, L, fl oz, qt, gal, each, dozen, can, bottle, case, half
+  case, keg, half keg, bag, box, pack.
+- Recipe lines still have tsp, tbsp, cup and pt as well.
+- A case is your Pack Count (how many in it). A half case is half of that. Nothing assumes
+  24.
+- You can buy by a count now: 1 case of 24 cans at $12.00 is $0.50 a can.
+- Older files: "btl" is changed to "bottle" when the file is opened. A safety copy is saved
+  first in ~/BrigadeOS/snapshots (before-upgrade-<date>.db).
+
+**Pack size only suggests**
+- New presets: cans (12 fl oz, 16 fl oz, 355 mL, 500 mL, 15 oz, 28 oz) and cases (Case of
+  12 fl oz cans, Case of 750 mL bottles, Case of 1 L bottles ...). Typing your own still
+  works.
+- Picking one only suggests Purchase Weight or Volume. The amount and the unit stay free to
+  change, and the unit list is never cut down. (It used to get stuck on lb.)
+- A case preset uses the Pack Count: 12 x 750 mL = 9,000 mL. Change the Pack Count and the
+  amount follows, until you type your own.
+
+**Weight and volume from the label**
+- "Can net weight" is now **Label Net Weight** and works for any item: a bottle of beer,
+  oyster sauce, ketchup, BBQ sauce.
+- With a volume as well (1 L, or a Pack Size like 1 L bottle), the item can go in a recipe
+  as g OR mL, and both cost right. Example: beer bought as 1 L for $5.00, label 1,150 g:
+  $5.00 ÷ 1,150 g = $0.0043 a gram, so 462 g of beer is $2.01.
+- The Add Ingredient box shows the label math: "From the label: 1.15 kg in 1 L (1.15 g per
+  mL)".
+- Without both numbers there is no guessing (never 1 g = 1 mL). A plain message says to add
+  the Label Net Weight.
+- Scaling and the automatic batch yield use the label too.
+
+**Smaller fixes**
+- Baker's Percentage: a typo now clears the old % answers instead of leaving them next to
+  the error. Fix the typo and they come back.
+- Inventory, Chemical tab: the SDS column says just "Link", or stays blank.
+- SDS List PDF: the links are clickable (blue and underlined). They open in your browser.
+
+**Data file**
+- Data file layout 10 (unit names). Nothing else changes.
+- 33 new tests (422 in all).
+
 ## 0.3.7-beta (2026-11-29) - Korean won, weights-first baker's %, SDS List
 
 Derrek's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean won.

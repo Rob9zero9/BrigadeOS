@@ -262,8 +262,8 @@ class FriendlyNumberErrors(unittest.TestCase):
 
     def test_every_number_box_names_itself_and_gives_an_example(self):
         for key, label in (("pack_count", "Pack count"), ("price", "Price"),
-                           ("net_weight", "Can net weight"),
-                           ("drained_weight", "Can drained weight"), ("par", "Par"),
+                           ("net_weight", "Label net weight"),
+                           ("drained_weight", "Drained weight"), ("par", "Par"),
                            ("yield_pct", "Yield %"), ("on_hand", "On hand")):
             msg = self.err(**{key: "abc"})
             self.assertTrue(msg.startswith(label + " must be a number"), msg)
@@ -372,8 +372,8 @@ class TutorialAssets(unittest.TestCase):
         fields = {f: t for f, t, _ in ui_help.FIELD_NOTES}
         self.assertEqual((fields["Pack count"], fields["Pack size"], fields["Price"]),
                          ("6", "#10 can", "45.00"))
-        self.assertIn("3", fields["Can net weight"])
-        self.assertIn("2", fields["Can drained weight"])
+        self.assertIn("3", fields["Label net weight"])
+        self.assertIn("2", fields["Drained weight"])
         self.assertEqual(fields["Yield %"], "100")
         self.assertTrue(fields["Par"].startswith("3"))
         math = " ".join(ui_help.EXAMPLE_MATH)
@@ -785,8 +785,8 @@ class AddItemDialog(unittest.TestCase):
     def test_non_numbers_give_a_friendly_message_and_keep_the_box_open(self):
         from tkinter import messagebox
         app, db, dlg = self.open_add()
-        for key, label in (("pack_count", "Pack count"), ("net_weight", "Can net weight"),
-                           ("drained_weight", "Can drained weight"), ("par", "Par"),
+        for key, label in (("pack_count", "Pack count"), ("net_weight", "Label net weight"),
+                           ("drained_weight", "Drained weight"), ("par", "Par"),
                            ("yield_pct", "Yield %"), ("price", "Price")):
             self.fill(dlg)
             dlg.v[key].set("lots")
@@ -979,7 +979,7 @@ class TutorialPage(unittest.TestCase):
                        "Order Sheet", "Backup", "Par is in the item's unit",
                        "Order Sheet shows only items below par", "80 for 80%",
                        "green beans", "Custom Foods", "#10 can", "$7.50 a can",
-                       "$3.75 per lb", "2 cases", "Can drained weight", "Pack count"):
+                       "$3.75 per lb", "2 cases", "Drained weight", "Pack count"):
             self.assertIn(needle, t, needle)
         self.assertNotIn("(example picture missing)", t)
         app.destroy()

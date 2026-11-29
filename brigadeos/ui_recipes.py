@@ -1005,7 +1005,8 @@ class IngredientDialog(tk.Toplevel):
             counted = units.dimension(item["unit"], item.get("pack_count")) == "count"
         except units.UnitError:
             pass
-        self.weight_note.config(text=costing.weight_note(item) if counted else "")
+        self.weight_note.config(text=costing.label_note(item) or
+                                (costing.weight_note(item) if counted else ""))
         self.update_preview()
 
     def update_preview(self):

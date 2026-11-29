@@ -171,7 +171,7 @@ ALL_FIELDS = (["area", "description", "on_hand", "unit"] + PURCHASED_ONLY + HOUS
 FIELD_LABELS = {
     "on_hand": ("On hand", "3"), "pack_count": ("Pack count", "6"),
     "purchase_weight": ("Purchase weight", "18"), "price": ("Price", "45.00"),
-    "net_weight": ("Can net weight", "3"), "drained_weight": ("Can drained weight", "2"),
+    "net_weight": ("Label net weight", "1150"), "drained_weight": ("Drained weight", "2"),
     "par": ("Par", "3"), "yield_pct": ("Yield %", "80"), "cost_per": ("Cost per", "4.50"),
     "vendor_case_amount": ("Vendor sells by", "40"), "pour_size": ("Pour size", "1.5"),
     # Yields page

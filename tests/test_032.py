@@ -1107,7 +1107,7 @@ class TutorialAndVersion(unittest.TestCase):
         app.show(HowToScreen); app.update()
         t = " ".join(texts(app.current))
         for needle in ("Units", "One list of units, everywhere", "g, kg, oz, lb",
-                       "tsp, tbsp, cup, fl oz, pt, qt, gal", "Weight and volume do not mix",
+                       "mL, L, fl oz, qt, gal", "Weight and volume do not mix",   # 0.3.8
                        "Scaling a recipe up or down", "2 lb can be scaled to 5 kg",
                        "11.02 lb", "5.51", "16.5 each", "never changed",
                        "currency in front and two decimals"):

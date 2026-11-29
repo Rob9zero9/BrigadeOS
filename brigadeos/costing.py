@@ -143,6 +143,17 @@ def grams_per_ml(item):
     return None
 
 
+def label_note(item):
+    """'From the label: 1,150 g in 1 L (1.15 g per mL), so it can be used in g or mL.'"""
+    grams, ml = one_size(item)
+    if not (grams and ml):
+        return ""
+    w = f"{units.fmt(grams / 1000)} kg" if grams >= 1000 else f"{units.fmt(grams)} g"
+    v = f"{units.fmt(ml / 1000)} L" if ml >= 1000 else f"{units.fmt(ml)} mL"
+    return (f"From the label: {w} in {v} ({units.fmt(grams / ml)} g per mL), so it can be "
+            "used in g or mL.")
+
+
 def _no_bridge(item, have, want, unit):
     name = item["description"]
     if have == "volume" and want == "weight":
@@ -315,8 +326,9 @@ def convert_for_scale(amount, from_unit, to_unit, item=None, name=""):
 
     Weight converts to weight (g, kg, oz, lb), volume to volume (ml ... gal), counts to counts
     (each, can, dozen, case). A counted item that has a can weight also converts between
-    cans and weights. Weight to volume would need the density, which BrigadeOS does not
-    know: that gets a plain message instead."""
+    cans and weights. Weight to volume needs the item's own label (0.3.8: a Label Net Weight
+    and a volume for one); without both, BrigadeOS does not guess:
+    that gets a plain message instead."""
     pack = item.get("pack_count") if item else None
     try:
         d1 = units.dimension(from_unit, pack)
