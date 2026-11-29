@@ -111,6 +111,8 @@ class App(tk.Tk):
         st.configure("TButton", padding=(12, 6), background="#E6E9EC")
         st.map("TButton", background=[("active", "#D8DCE0")])
         st.configure("Small.TButton", padding=(5, 3), font=(f, 10))
+        # 0.3.7: the flour line's % box on the Baker's page (the 100%)
+        st.configure("Flour.TEntry", fieldbackground="#FFF1C7")
         st.map("Small.TButton", background=[("pressed", "#FFFFFF"), ("active", "#D8DCE0")])
         st.configure("Treeview", font=(f, 11), rowheight=28, background="#FFFFFF",
                      fieldbackground="#FFFFFF")

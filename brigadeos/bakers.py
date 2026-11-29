@@ -38,7 +38,7 @@ Make 5 kg of the same dough
   Check: 2,976.2 + 1,934.5 + 59.5 + 29.8 = 5,000 g
 
 Use it two ways
-  • Weights → %: type the weights, press Work Out %.
+  • Weights → %: just type the weights. The % works out as you type.
   • % → weights: type the %s, then the flour weight OR the dough weight you want, press Work Out Weights.
 Nothing here changes your saved recipes."""
 
@@ -52,6 +52,38 @@ class BakersError(ValueError):
 
 def _n(v):
     return units.fmt(round(v, 1)) if v is not None else ""
+
+
+def pct_text(v):
+    """A baker's % to 2 decimals, trailing zeros dropped: 77 -> '77', 0.6667 -> '0.67',
+    179.6667 -> '179.67'."""
+    if v is None:
+        return ""
+    s = f"{round(v, 2):,.2f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def _ratio(v):
+    """weight ÷ flour, to 4 decimals: 0.77, 0.02, 0.0067."""
+    s = f"{v:.4f}".rstrip("0").rstrip(".")
+    return s or "0"
+
+
+def pick_flour(rows):
+    """0.3.7: find the flour line(s) when none is ticked. Ticked lines always win. Otherwise
+    every line whose name has 'flour' in it (Bread flour, Whole wheat flour...), and if no
+    name does, the first line. Returns (rows, how): how is 'ticked', 'name' or 'first'.
+    The rows are copied; nothing typed is changed."""
+    rows = [dict(r, flour=bool(r.get("flour"))) for r in rows]
+    if not rows or any(r["flour"] for r in rows):
+        return rows, "ticked"
+    named = [r for r in rows if "flour" in (r.get("name") or "").lower()]
+    if named:
+        for r in named:
+            r["flour"] = True
+        return rows, "name"
+    rows[0]["flour"] = True
+    return rows, "first"
 
 
 def percentages(rows):
@@ -82,10 +114,11 @@ def percentages(rows):
         if r["flour"] and len(flours) == 1:
             continue
         steps.append(f"{r['name'] or 'Line'}: {_n(r['weight'])} ÷ {_n(flour)} = "
-                     f"{units.fmt(r['weight'] / flour)} → × 100 = {_n(r['pct'])}%")
+                     f"{_ratio(r['weight'] / flour)} → × 100 = {pct_text(r['pct'])}%")
     total_pct = sum(r["pct"] for r in rows)
     dough = sum(r["weight"] for r in rows)
-    steps.append("Total = " + " + ".join(_n(r["pct"]) for r in rows) + f" = {_n(total_pct)}%")
+    steps.append("Total = " + " + ".join(pct_text(r["pct"]) for r in rows) +
+                 f" = {pct_text(total_pct)}%")
     return rows, flour, dough, total_pct, steps
 
 
@@ -107,10 +140,11 @@ def weights(rows, flour_weight=None, dough_weight=None):
         raise BakersError("Tick Flour on the flour line (or lines). Flour is the 100%.")
     flour_pct = sum(r["pct"] for r in flour_lines)
     if abs(flour_pct - 100.0) > 0.01:
-        raise BakersError(f"The flour lines add up to {_n(flour_pct)}%. Together they must "
+        raise BakersError(f"The flour lines add up to {pct_text(flour_pct)}%. Together they must "
                           "be 100%.")
     total_pct = sum(r["pct"] for r in rows)
-    steps = [f"Total = " + " + ".join(_n(r["pct"]) for r in rows) + f" = {_n(total_pct)}%"]
+    steps = [f"Total = " + " + ".join(pct_text(r["pct"]) for r in rows) +
+             f" = {pct_text(total_pct)}%"]
     if flour_weight:
         if flour_weight <= 0:
             raise BakersError("The flour weight must be more than 0.")
@@ -120,14 +154,14 @@ def weights(rows, flour_weight=None, dough_weight=None):
         if dough_weight <= 0:
             raise BakersError("The dough weight must be more than 0.")
         flour = dough_weight / total_pct * 100.0
-        steps.append(f"Flour = {_n(dough_weight)} ÷ {_n(total_pct)} × 100 = {_n(flour)}")
+        steps.append(f"Flour = {_n(dough_weight)} ÷ {pct_text(total_pct)} × 100 = {_n(flour)}")
     else:
         raise BakersError("Type the flour weight, or the dough weight you want to make.")
     for r in rows:
         r["weight"] = flour * r["pct"] / 100.0
         if r.get("flour") and len(flour_lines) == 1:
             continue
-        steps.append(f"{r['name'] or 'Line'} = {_n(flour)} × {_n(r['pct'])} ÷ 100 = "
+        steps.append(f"{r['name'] or 'Line'} = {_n(flour)} × {pct_text(r['pct'])} ÷ 100 = "
                      f"{_n(r['weight'])}")
     dough = sum(r["weight"] for r in rows)
     steps.append("Check: " + " + ".join(_n(r["weight"]) for r in rows) + f" = {_n(dough)}")

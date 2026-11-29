@@ -9,7 +9,7 @@ from tkinter import ttk
 from . import bakers, units
 from .db import friendly_number
 from .labels import title_case
-from .ui_common import BG, CHARCOAL, LOW_FG, STEEL, unit_combo
+from .ui_common import BG, CHARCOAL, LOW_FG, STEEL, grid_keys, unit_combo
 
 ROWS = 8
 
@@ -38,27 +38,46 @@ class BakersScreen(tk.Frame):
         tk.Label(right, text=bakers.HOW_TO, bg="#FFFFFF", fg=CHARCOAL, font=(f, 10),
                  justify="left", wraplength=400, anchor="nw").pack(anchor="nw")
 
+        tk.Label(left, text="Type the weights. The Baker's % works out as you type.",
+                 bg=BG, fg=CHARCOAL, font=(f, 12, "bold")).pack(anchor="w")
+        tk.Label(left, text="The flour line is found by its name (any name with \"flour\" in "
+                 "it), or the first line. Tick Flour to pick it yourself; tick more than one "
+                 "for two flours.", bg=BG, fg=STEEL, font=(f, 10), justify="left",
+                 wraplength=560).pack(anchor="w", pady=(0, 6))
         grid = tk.Frame(left, bg=BG)
         grid.pack(anchor="w")
         self.unit = tk.StringVar(value="g")
-        heads = [("Ingredient", 0), ("Flour", 1), ("Weight", 2), ("Baker's %", 4)]
+        heads = [("Ingredient", 0), ("Weight", 1), ("Baker's %", 3), ("Flour (the 100%)", 4)]
         for text, col in heads:
             tk.Label(grid, text=title_case(text), bg=BG, fg=CHARCOAL,
                      font=(f, 10, "bold")).grid(row=0, column=col, sticky="w", padx=(0, 8))
-        unit_combo(grid, self.unit, units.WEIGHT_UNITS, width=5).grid(row=0, column=3,
-                                                                     sticky="w")
+        unit_combo(grid, self.unit, units.WEIGHT_UNITS, width=5).grid(row=0, column=2,
+                                                                     sticky="w", padx=(0, 8))
         self.lines = []
+        cells = []
         for i in range(ROWS):
             name, flour = tk.StringVar(), tk.BooleanVar()
             weight, pct = tk.StringVar(), tk.StringVar()
-            ttk.Entry(grid, textvariable=name, width=24).grid(row=i + 1, column=0, sticky="w",
-                                                              pady=2, padx=(0, 8))
-            ttk.Checkbutton(grid, variable=flour).grid(row=i + 1, column=1, padx=(0, 8))
-            ttk.Entry(grid, textvariable=weight, width=10).grid(row=i + 1, column=2,
-                                                                columnspan=2, sticky="w",
-                                                                padx=(0, 8))
-            ttk.Entry(grid, textvariable=pct, width=9).grid(row=i + 1, column=4, sticky="w")
-            self.lines.append({"name": name, "flour": flour, "weight": weight, "pct": pct})
+            e_name = ttk.Entry(grid, textvariable=name, width=24)
+            e_name.grid(row=i + 1, column=0, sticky="w", pady=2, padx=(0, 8))
+            e_w = ttk.Entry(grid, textvariable=weight, width=10, justify="right")
+            e_w.grid(row=i + 1, column=1, columnspan=2, sticky="w", padx=(0, 8))
+            e_p = ttk.Entry(grid, textvariable=pct, width=9, justify="right")
+            e_p.grid(row=i + 1, column=3, sticky="w", padx=(0, 8))
+            cb = ttk.Checkbutton(grid, text="Flour", variable=flour)
+            cb.grid(row=i + 1, column=4, sticky="w")
+            ln = {"name": name, "flour": flour, "weight": weight, "pct": pct,
+                  "flour_cb": cb, "pct_entry": e_p}
+            self.lines.append(ln)
+            cells.append([e_name, e_w, e_p])
+            for var in (name, weight, flour):
+                var.trace_add("write", lambda *a: self.live())
+        self.cells = cells
+        grid_keys(cells)
+        self.flour_note = tk.Label(left, text="", bg=BG, fg=CHARCOAL, font=(f, 10),
+                                   anchor="w", justify="left")
+        self.flour_note.pack(anchor="w", pady=(4, 0))
+        self._busy = False
 
         batch = tk.Frame(left, bg=BG)
         batch.pack(anchor="w", pady=(10, 0))
@@ -110,6 +129,21 @@ class BakersScreen(tk.Frame):
             out.append({"name": name, "flour": ln["flour"].get(), field: val, "_ln": ln})
         return out
 
+    def _pick_flour(self, rows):
+        """Ticked lines, else a name with 'flour', else the first line (see bakers.pick_flour).
+        Says which line is the 100%, so it is never a guess you cannot see."""
+        picked, how = bakers.pick_flour(rows)
+        names = ", ".join(r["name"] or "the first line" for r in picked if r["flour"])
+        why = {"ticked": "ticked", "name": "found by its name",
+               "first": "the first line (tick Flour to pick another)"}[how]
+        self.flour_note.config(text=f"Flour (100%): {names}  ({why})" if names else "")
+        for ln in self.lines:
+            ln["pct_entry"].configure(style="TEntry")
+        for r in picked:
+            if r["flour"]:
+                r["_ln"]["pct_entry"].configure(style="Flour.TEntry")
+        return picked
+
     def _show(self, total, steps):
         self.error.config(text="")
         self.total.config(text=total)
@@ -120,47 +154,79 @@ class BakersScreen(tk.Frame):
         self.steps.config(text="")
         self.error.config(text=str(e))
 
-    def work_pct(self):
+    def live(self):
+        """0.3.7: weights first. As soon as a weight is typed or changed, the % of every line
+        with a weight is worked out again. Lines with no weight yet are left alone, so the
+        % to weights way still works."""
+        if self._busy:
+            return
         try:
-            rows = self._rows("weight")
+            rows = [r for r in self._rows("weight") if r["weight"] is not None]
+        except bakers.BakersError as e:
+            return self._fail(e)
+        if not rows:
+            self.flour_note.config(text="")
+            self.error.config(text="")
+            return
+        self.work_pct(rows)
+
+    def work_pct(self, rows=None):
+        try:
+            if rows is None:
+                rows = self._rows("weight")
+            rows = self._pick_flour(rows)
             done, flour, dough, total_pct, steps = bakers.percentages(rows)
         except bakers.BakersError as e:
             return self._fail(e)
         u = self.unit.get()
-        for r, src in zip(done, rows):
-            src["_ln"]["pct"].set(units.fmt_input(round(r["pct"], 2)))
-        self._show(f"Total {units.fmt(round(total_pct, 1))}%  ·  dough "
+        self._busy = True
+        try:
+            for r, src in zip(done, rows):
+                src["_ln"]["pct"].set(bakers.pct_text(r["pct"]).replace(",", ""))
+        finally:
+            self._busy = False
+        self._show(f"Total {bakers.pct_text(total_pct)}%  ·  dough "
                    f"{units.fmt(round(dough, 1))} {u}", steps)
 
     def work_weights(self):
         try:
-            rows = self._rows("pct")
+            rows = self._pick_flour(self._rows("pct"))
             fw = self._num(title_case("Flour weight"), self.flour_w.get())
             dw = self._num(title_case("Dough weight"), self.dough_w.get())
             done, flour, dough, steps = bakers.weights(rows, fw, dw)
         except bakers.BakersError as e:
             return self._fail(e)
         u = self.unit.get()
-        for r, src in zip(done, rows):
-            src["_ln"]["weight"].set(units.fmt_input(round(r["weight"], 1)))
-            src["_ln"]["pct"].set(units.fmt_input(round(r["pct"], 2)))
+        self._busy = True
+        try:
+            for r, src in zip(done, rows):
+                src["_ln"]["weight"].set(units.fmt_input(round(r["weight"], 1)))
+                src["_ln"]["pct"].set(bakers.pct_text(r["pct"]).replace(",", ""))
+        finally:
+            self._busy = False
         self._show(f"Flour {units.fmt(round(flour, 1))} {u}  ·  dough "
                    f"{units.fmt(round(dough, 1))} {u}", [s + "" for s in steps])
 
     def load_example(self):
         self.clear()
+        self._busy = True
         for ln, (name, flour, w) in zip(self.lines, bakers.EXAMPLE):
             ln["name"].set(name)
             ln["flour"].set(flour)
             ln["weight"].set(units.fmt_input(w))
         self.unit.set("g")
+        self._busy = False
         self.work_pct()
 
     def clear(self):
+        self._busy = True
         for ln in self.lines:
             for k in ("name", "weight", "pct"):
                 ln[k].set("")
             ln["flour"].set(False)
+            ln["pct_entry"].configure(style="TEntry")
+        self._busy = False
+        self.flour_note.config(text="")
         self.flour_w.set("")
         self.dough_w.set("")
         self.total.config(text="")

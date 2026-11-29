@@ -552,6 +552,88 @@ def install_keys(root):
     for cls in ("TEntry", "Entry"):
         root.bind_class(cls, "<Up>", lambda e: focus_sibling(e.widget, -1))
         root.bind_class(cls, "<Down>", lambda e: focus_sibling(e.widget, 1))
+        # 0.3.7: Left / Right move the cursor in the text as usual; at the start (Left) or
+        # the end (Right) of the text they go to the previous / next box.
+        root.bind_class(cls, "<Left>", lambda e: edge_step(e.widget, -1))
+        root.bind_class(cls, "<Right>", lambda e: edge_step(e.widget, 1))
+    for seq, d in (("<Left>", -1), ("<Right>", 1)):
+        root.bind_class("TCombobox", seq, lambda e, d=d: edge_step(e.widget, d))
+
+
+def at_edge(w, delta):
+    """True when the text cursor is at the start (delta -1) or end (+1) of the box and
+    nothing is selected (with a selection, Left/Right just drop it, as usual). A closed
+    pick-only drop-down has no cursor to move, so it is always at the edge."""
+    try:
+        if w.winfo_class() == "TCombobox" and str(w.cget("state")) == "readonly":
+            return True
+        if w.selection_present():
+            return False
+        i = w.index("insert")
+        return i == 0 if delta < 0 else i >= w.index("end")
+    except Exception:
+        return False
+
+
+def _move_cursor(w, delta):
+    """The usual Left / Right inside the text: drop a selection, or move one letter."""
+    try:
+        if w.selection_present():
+            w.selection_clear()
+            return "break"
+        w.icursor(max(0, w.index("insert") + delta))
+    except Exception:
+        return "break"
+    for cmd in (("ttk::entry::See", str(w), "insert"), ("tk::EntrySeeInsert", str(w))):
+        try:
+            w.tk.call(*cmd)
+            break
+        except Exception:
+            continue
+    return "break"
+
+
+def edge_step(w, delta):
+    """Left/Right at the edge of the text: go to the box before / after, like Up/Down.
+    A grid of boxes (Baker's %) moves along its row instead (see grid_keys)."""
+    if w.winfo_class() == "TCombobox" and _list_is_open(w):
+        return "break"
+    if not at_edge(w, delta):
+        return _move_cursor(w, delta)     # normal cursor move inside the text
+    grid = getattr(w, "_grid_pos", None)
+    if grid:
+        return grid(0, delta)
+    return focus_sibling(w, delta)
+
+
+def grid_keys(cells):
+    """0.3.7: arrow keys for a table of typing boxes (rows of [name, weight, %]). Up and Down
+    stay in the same column, like a spreadsheet; Left and Right at the edge of the text move
+    along the row (and on to the next row at the end). cells: list of rows of entries."""
+    flat = [(r, c) for r in range(len(cells)) for c in range(len(cells[r]))]
+
+    def go(r, c, dr, dc):
+        if dr:
+            nr = max(0, min(len(cells) - 1, r + dr))
+            target = cells[nr][min(c, len(cells[nr]) - 1)]
+        else:
+            k = flat.index((r, c)) + dc
+            if not 0 <= k < len(flat):
+                return "break"
+            target = cells[flat[k][0]][flat[k][1]]
+        target.focus_set()
+        try:
+            target.selection_range(0, "end")
+            target.icursor("end")
+        except Exception:
+            pass
+        return "break"
+
+    for r, row in enumerate(cells):
+        for c, w in enumerate(row):
+            w._grid_pos = (lambda dr, dc, r=r, c=c: go(r, c, dr, dc))
+            w.bind("<Up>", lambda e, r=r, c=c: go(r, c, -1, 0))
+            w.bind("<Down>", lambda e, r=r, c=c: go(r, c, 1, 0))
 
 
 def install_dialog_keys(win):
