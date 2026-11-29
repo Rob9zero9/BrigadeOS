@@ -528,6 +528,46 @@ class MilliliterSpelling(unittest.TestCase):
             self.assertEqual(len(os.listdir(os.path.join(d, "snapshots"))), n)
 
 
+class CrispIcon(unittest.TestCase):
+    def test_small_icons_are_drawn_on_whole_pixels(self):
+        from PIL import Image
+        from brigadeos import ui
+        folder = os.path.join(os.path.dirname(__file__), "..", "brigadeos", "assets", "icon")
+        for size in (16, 24, 32, 48):
+            im = Image.open(os.path.join(folder, f"brigadeos-{size}.png")).convert("RGBA")
+            self.assertEqual(im.size, (size, size))
+            px = list(im.getdata())
+            self.assertTrue(all(a in (0, 255) for *_rgb, a in px), size)   # no soft edges
+            colors = {p for p in px if p[3]}
+            self.assertLessEqual(len(colors), 5, (size, colors))          # no blur greys
+            self.assertIn((255, 255, 255, 255), colors)
+            self.assertIn((0, 0, 0, 255), colors)
+            # the hat is the same on both sides
+            mid = size // 2
+            self.assertEqual([px[mid * size + x][:3] for x in range(size)],
+                             [px[mid * size + size - 1 - x][:3] for x in range(size)])
+        self.assertEqual(sorted(ui.ICON_SIZES), [16, 24, 32, 48, 64, 128, 256])
+
+
+@gui
+class IconOnWindow(unittest.TestCase):
+    def test_every_size_goes_to_iconphoto(self):
+        from unittest import mock
+        from brigadeos.ui import App
+        seen = []
+        real = App.iconphoto
+
+        def spy(self, default, *imgs):
+            seen.extend(int(i.width()) for i in imgs)
+            return real(self, default, *imgs)
+        with mock.patch.object(App, "iconphoto", spy):
+            app, _db = make_app()
+        try:
+            self.assertEqual(sorted(seen), [16, 24, 32, 48, 64, 128, 256])
+        finally:
+            app.destroy()
+
+
 class Version(unittest.TestCase):
     def test_version_and_credit(self):
         from pathlib import Path

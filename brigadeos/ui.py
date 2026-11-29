@@ -37,6 +37,9 @@ def fmt_num(v):
     return f"{v:.4f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v))
 
 
+# Every icon size handed to the window manager (largest first).
+ICON_SIZES = (256, 128, 64, 48, 32, 24, 16)
+
 # 0.3.7: storage areas bought by volume, so Purchase Weight or Volume starts in L.
 LIQUID_AREAS = ("Chemical", "Bar")
 
@@ -62,13 +65,16 @@ class App(tk.Tk):
         self.after(50, self.start)
 
     def set_icon(self):
-        """0.3.6: the toque app icon on the window and taskbar (every size, so it stays sharp)."""
+        """The toque app icon on the window and taskbar. 0.3.7: every size is handed to the
+        window manager through iconphoto (16, 24, 32 and 48 are drawn pixel by pixel), so
+        the Linux Mint taskbar picks the one that fits and it stays sharp, not a blurred
+        shrink of the big one."""
         import os
         import sys
         folder = os.path.join(os.path.dirname(__file__), "assets", "icon")
         try:
             self._icons = [tk.PhotoImage(master=self, file=os.path.join(
-                folder, f"brigadeos-{s}.png")) for s in (256, 128, 64, 48, 32, 16)]
+                folder, f"brigadeos-{s}.png")) for s in ICON_SIZES]
             self.iconphoto(True, *self._icons)
             if sys.platform.startswith("win"):
                 self.iconbitmap(default=os.path.join(folder, "brigadeos.ico"))

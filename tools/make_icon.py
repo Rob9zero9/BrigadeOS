@@ -230,6 +230,71 @@ def toque_svg(stroke=STROKE_FULL, fracs=PLEAT_FRACS, rim=True):
 '''
 
 
+# ---- 0.3.7: hand-tuned small sizes ------------------------------------------------------
+# A taskbar shows the icon at 16-48 px. A scaled-down vector puts the hat's edges between
+# pixels, so they come out grey and fuzzy. These sizes are drawn straight onto the pixel
+# grid instead: every edge on a whole pixel, no blur. Same hat: blue rounded square, tall
+# white toque with a black outline, a small peak, pleats, a white band at the bottom.
+PIXEL_SIZES = (16, 24, 32, 48)
+#        size: (corner, left, top, bottom, outline, peak, widen, band, pleat count)
+PIXEL_SPEC = {16: (3, 4, 3, 13, 1, 1, 0, 2, 2),
+              24: (4, 5, 4, 20, 1, 1, 0, 3, 3),
+              32: (6, 7, 5, 27, 1, 2, 0, 4, 4),
+              48: (9, 10, 7, 41, 2, 3, 2, 6, 6)}
+# Pleat columns, placed by hand so they sit evenly and mirror left to right.
+PIXEL_PLEATS = {16: (6, 9), 24: (8, 10, 13, 15), 32: (11, 14, 17, 20),
+                48: (15, 18, 22, 25, 29, 32)}
+
+
+def pixel_icon(size):
+    """Draw the toque at `size` px on whole pixels (see PIXEL_SPEC)."""
+    from PIL import ImageDraw
+    corner, left, top, bottom, w, peak, widen, band, pleats = PIXEL_SPEC[size]
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, size - 1, size - 1), radius=corner, fill=FILL)
+    if size >= 48:
+        d.rounded_rectangle((1, 1, size - 2, size - 2), radius=corner - 1, outline=RIM)
+        d.rounded_rectangle((2, 2, size - 3, size - 3), radius=corner - 2, fill=FILL)
+    right = size - 1 - left
+    px = img.load()
+    black = (0, 0, 0, 255)
+    white = (255, 255, 255, 255)
+    cx = (left + right) / 2.0
+    band_line = bottom - w - band - w + 1       # first row of the line above the band
+
+    def edges(y):
+        """Left and right outer x of the hat on row y (it widens toward the top)."""
+        grow = int(round(widen * (band_line - y) / float(band_line - top))) if y < band_line \
+            else 0
+        return left - grow, right + grow
+
+    def top_of(x, lx, rx):
+        """The top outline row at column x: a small peak in the middle."""
+        half = (rx - lx) / 2.0
+        lift = peak * max(0.0, 1.0 - abs(x - cx) / half) if half else 0
+        return top - int(math.floor(lift + 0.5))
+
+    lx_top, rx_top = edges(top)
+    for y in range(top - peak, bottom + 1):
+        lx, rx = edges(max(y, top))
+        for x in range(lx, rx + 1):
+            t = top_of(x, lx_top, rx_top)
+            if y < t:
+                continue
+            on_edge = (x < lx + w or x > rx - w or y < t + w or y > bottom - w or
+                       band_line <= y < band_line + w)
+            px[x, y] = black if on_edge else white
+    # pleats: evenly spaced, straight 1-px lines on the body (a slanted line at this size
+    # breaks into steps, so they stay upright)
+    for x in PIXEL_PLEATS[size]:
+        for y in range(top + w, band_line):
+            t = top_of(x, lx_top, rx_top)
+            if y >= t + w + (1 if size >= 32 else 0):
+                px[x, y] = black if size >= 32 else (60, 60, 60, 255)
+    return img
+
+
 def render_svg(svg, size, dest):
     with tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False) as fh:
         fh.write(svg)
@@ -247,6 +312,9 @@ def main():
     with open(SVG_PATH, "w", encoding="utf-8") as fh:
         fh.write(toque_svg())
     for size in SIZES:
+        if size in PIXEL_SIZES:
+            pixel_icon(size).save(os.path.join(OUT, f"brigadeos-{size}.png"))
+            continue
         svg = toque_svg(
             stroke=stroke_for_size(size),
             fracs=pleat_fracs_for_size(size),
