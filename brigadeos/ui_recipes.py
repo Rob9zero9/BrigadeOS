@@ -360,9 +360,9 @@ class DishScreen(tk.Frame):
         left.pack(side="left", fill="both", expand=True)
         # 0.3.6: Title Case headers sized to fit, and the item's Yield % next to the Unit Cost.
         # Unit Cost is the EP cost: the AP price ÷ the Yield % (worked out in costing.py).
-        cols = [("name", "Ingredient", 200, "w"), ("qty", "Unit Qty", 70, "e"),
+        cols = [("name", "Ingredient", 180, "w"), ("qty", "Unit Qty", 70, "e"),
                 ("size", "Unit Size", 70, "w"), ("yield", "Yield %", 66, "e"),
-                ("ucost", "Unit Cost", 100, "e"), ("total", "Total Cost", 90, "e"),
+                ("ucost", "Unit Cost", 120, "e"), ("total", "Total Cost", 90, "e"),
                 ("main", "Main Item", 80, "center")]
         # button bar first (packed to the bottom) so a long list never hides it
         bar = tk.Frame(left, bg=BG)
