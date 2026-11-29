@@ -25,10 +25,7 @@ YIELD_UNITS = units.WEIGHT_UNITS + units.VOLUME_UNITS
 def money(app, v, small=False):
     if v is None:
         return "—"
-    cur = app.db.currency() or ""
-    if small and abs(v) < 1:
-        return f"{cur}{v:,.4f}"
-    return f"{cur}{v:,.2f}"
+    return rules.format_money(v, app.db.currency(), small)
 
 
 def open_file(path):
@@ -204,7 +201,7 @@ class DishScreen(tk.Frame):
             row=row, column=col, sticky="w", padx=(0, 4), pady=2)
         v = self.recipe[field]
         if money:
-            var = tk.StringVar(value=money_text(v))
+            var = tk.StringVar(value=money_text(v, self.app.db.currency()))
         else:
             var = tk.StringVar(value=units.fmt_input(v) if numeric and v is not None else (v or ""))
         e = ttk.Entry(parent, textvariable=var, width=width)
@@ -415,8 +412,10 @@ class DishScreen(tk.Frame):
             val.pack(side="right", padx=(18, 0))
             self.actual_rows[key] = (lab, val)
         cur = self.app.db.currency() or ""
+        ten, twelve = ((10000, 12500) if cur in rules.WHOLE_CURRENCIES else (10, 12.5))
         tk.Label(right, text="Unit Cost is the EP cost: the AP price\n÷ the Yield % from "
-                 f"Inventory.\nExample: {cur}10.00/kg at 80% = {cur}12.50/kg.",
+                 f"Inventory.\nExample: {rules.format_money(ten, cur)}/kg at 80% = "
+                 f"{rules.format_money(twelve, cur)}/kg.",
                  bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(10, 0))
         tk.Label(right, text="Seasonings and uncosted recipe\nlines are covered by the Q-factor.",
                  bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(10, 0))

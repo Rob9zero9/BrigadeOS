@@ -20,7 +20,7 @@ FLAG = (0.54, 0.11, 0.07)
 
 # Approximate Helvetica widths (per 1000 em) for wrapping and right-aligning.
 _NARROW = set("ijlI.,:;'!|() ")
-_WIDE = set("mwMW@%")
+_WIDE = set("mwMW@%₩")
 
 
 def text_width(s, size, bold=False):
@@ -59,6 +59,20 @@ def _esc(s):
     return b.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
+# 0.3.7: the won sign. The built-in PDF fonts (Helvetica, WinAnsi) have no ₩, so it is drawn
+# as a W with an = printed over its middle, in the same line of text: "(W) 764 (=) -180" moves
+# back half a W and half an = (Helvetica: W is 944 wide, = is 584), prints the =, then moves
+# on to the end of the W. It reads as ₩ and needs no extra font file.
+WON_TJ = b"W) 764 (=) -180 ("
+
+
+def _show(s):
+    """The PDF text operator for one string: '(...) Tj', or a TJ array when it has a ₩."""
+    if "₩" not in s:
+        return b"(" + _esc(s) + b") Tj"
+    return b"[(" + WON_TJ.join(_esc(p) for p in s.split("₩")) + b")] TJ"
+
+
 def page_size(name="A4"):
     return PAGE_SIZES.get(name, PAGE_SIZES["A4"])
 
@@ -80,8 +94,8 @@ class PDF:
         elif align == "center":
             x -= text_width(s, size, bold) / 2
         font = "/F2" if bold else "/F1"
-        self.ops.append(b"%.3f %.3f %.3f rg BT %s %.1f Tf %.2f %.2f Td (" %
-                        (*color, font.encode(), size, x, y) + _esc(s) + b") Tj ET")
+        self.ops.append(b"%.3f %.3f %.3f rg BT %s %.1f Tf %.2f %.2f Td " %
+                        (*color, font.encode(), size, x, y) + _show(s) + b" ET")
 
     def line(self, x1, y1, x2, y2, color=RULE, width=0.7):
         self.ops.append(b"%.3f %.3f %.3f RG %.2f w %.2f %.2f m %.2f %.2f l S" %
@@ -128,9 +142,7 @@ class PDF:
 def _money(cur, v, small=False):
     if v is None:
         return "—"
-    if small and abs(v) < 1:
-        return f"{cur}{v:,.4f}"
-    return f"{cur}{v:,.2f}"
+    return rules.format_money(v, cur, small)
 
 
 def _header(pdf, db, title, subtitle):

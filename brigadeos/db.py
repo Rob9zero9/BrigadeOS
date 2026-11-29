@@ -418,10 +418,10 @@ class Database:
         return self.get_setting("currency")
 
     def set_currency(self, symbol):
-        """Pick $, £ or €. It can be changed any time in Settings. Existing prices are NOT
+        """Pick $, ₩, £ or €. It can be changed any time in Settings. Existing prices are NOT
         converted: they stay the numbers that were typed, so they must be re-entered."""
         if symbol not in rules.CURRENCIES:
-            raise ValueError("Pick $, £ or € from the list.")
+            raise ValueError("Pick $, ₩, £ or € from the list.")
         self.set_setting("currency", symbol)
 
     def restaurant_name(self):

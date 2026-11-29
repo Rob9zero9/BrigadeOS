@@ -38,12 +38,16 @@ def confirm(parent, title, message, icon="warning"):
 
 
 # ---- shared widgets and keyboard help ----------------------------------------------------
-def money_text(v):
+def money_text(v, cur=None):
     """A price for a typing box: 45 -> '45.00'. A price with more than 2 decimals (like a cost
-    of 0.0044 per gram) keeps them, so saving the box again never changes the number."""
+    of 0.0044 per gram) keeps them, so saving the box again never changes the number.
+    0.3.7: in won (₩) a whole price stays whole: 9575 -> '9575' (no .00)."""
     if v is None or v == "":
         return ""
     v = float(v)
+    from . import rules
+    if cur in rules.WHOLE_CURRENCIES:
+        return f"{v:.6f}".rstrip("0").rstrip(".")
     if abs(v * 100 - round(v * 100)) < 1e-6:
         return f"{v:.2f}"
     return f"{v:.4f}".rstrip("0")

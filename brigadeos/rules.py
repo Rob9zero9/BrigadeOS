@@ -21,7 +21,30 @@ YIELD_SOURCES = ["Chef's list", "USDA AH-102 (1975)", "USDA AH-102", "My kitchen
 # House-Made items are costed per liter or per kilogram.
 COST_BASES = ["L", "kg"]
 
-CURRENCIES = ["$", "£", "€"]
+CURRENCIES = ["$", "₩", "£", "€"]
+# 0.3.7: what each sign is called in Settings. Won has no cents: it shows as whole won.
+CURRENCY_NAMES = {"$": "US dollar (USD)", "₩": "Korean won (KRW), whole won",
+                  "£": "British pound (GBP)", "€": "Euro (EUR)"}
+WHOLE_CURRENCIES = {"₩"}
+
+
+def format_money(v, cur, small=False):
+    """One place that writes a price or a cost. $ 1394.2 -> '$1,394.20'.
+    Won (₩) is written in whole won with commas and NO decimals, always rounded UP to the
+    next whole won so a plate is never under-costed: 1394.2 -> '₩1,395'. Display only: the
+    number kept in the file keeps every decimal. A cost below 1 (like 0.0044 a gram) shows
+    4 decimals when small=True (not for won). Returns '' for no value."""
+    import math
+    if v is None:
+        return ""
+    cur = cur or ""
+    if cur in WHOLE_CURRENCIES:
+        a = math.ceil(round(abs(v), 6))          # round(…, 6): 1395.0000001 stays 1395
+        sign = "-" if v < 0 and a else ""
+        return f"{sign}{cur}{a:,}"
+    if small and abs(v) < 1:
+        return f"{cur}{v:,.4f}"
+    return f"{cur}{v:,.2f}"
 
 # Home menu: (label, built yet?)
 MENU = [

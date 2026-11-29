@@ -461,12 +461,14 @@ def pour_cost(db, item, pour_size=None, pour_unit=None):
     return {"cost": per_ml * pour_ml, "pours": pours, "pour_ml": pour_ml, "per_ml": per_ml}
 
 
-def pour_text(db, item, money=lambda v: f"{v:.2f}"):
+def pour_text(db, item, money=None):
     """'$1.77 a pour (16.9 pours)' for the Inventory list, or '' when it can't be worked out."""
     try:
         p = pour_cost(db, item)
     except (CostError, units.UnitError):
         return ""
+    if money is None:
+        money = lambda v: rules.format_money(v, db.currency())  # noqa: E731
     txt = f"{money(p['cost'])}/pour"
     if p["pours"]:
         txt += f" ({units.fmt(round(p['pours'], 1))})"

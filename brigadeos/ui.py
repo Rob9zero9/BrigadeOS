@@ -135,7 +135,7 @@ class App(tk.Tk):
         self.show(HomeScreen)
 
     def money(self, v):
-        return "" if v is None else f"{self.db.currency() or ''}{v:,.2f}"
+        return rules.format_money(v, self.db.currency())
 
 
 # ----------------------------------------------------------------------
@@ -419,7 +419,7 @@ class ItemDialog(tk.Toplevel):
         self.resizable(False, False)
         def v(k, d=""):
             if item and k in ("price", "cost_per") and item.get(k) is not None:
-                return tk.StringVar(value=money_text(item[k]))      # 45 -> 45.00
+                return tk.StringVar(value=money_text(item[k], app.db.currency()))  # 45 -> 45.00
             return tk.StringVar(value=fmt_num(item[k]) if item and isinstance(item.get(k), float)
                                 else (item.get(k) if item and item.get(k) is not None else d))
         self.v = {
