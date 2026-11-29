@@ -9,7 +9,7 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 9        # 0.3.7: "ml" saved as "mL"
+SCHEMA_VERSION = 10       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle"
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -246,13 +246,13 @@ def clean_item(data):
         raise ValueError("Pack count must be a whole number more than 0, like 6 "
                          "(the number of units in the case).")
     # Can weights: each needs its own unit, and the drained weight cannot be more than the net.
-    for k, label in (("net_weight", "Can net weight"), ("drained_weight", "Can drained weight")):
+    for k, label in (("net_weight", "Label net weight"), ("drained_weight", "Drained weight")):
         if item[k] is None:
             item[k + "_unit"] = None
         elif item[k + "_unit"] not in rules.WEIGHT_UNITS:
             raise ValueError(f"{label} needs a weight (g, kg, oz or lb), not "
-                             f"'{item[k + '_unit']}'. BrigadeOS doesn't convert a volume or "
-                             "a count into a weight without knowing how heavy it is.")
+                             f"'{item[k + '_unit']}'. Type what the label says it weighs, "
+                             "like 1,150 g.")
     if item["net_weight"] is not None and item["drained_weight"] is not None:
         from . import units
         if (units.convert(item["drained_weight"], item["drained_weight_unit"], "g") >
@@ -277,12 +277,11 @@ def clean_item(data):
         item[k] = (item[k] or "").strip() or None
     if item["purchase_weight"] is None:
         item["weight_unit"] = None
-    elif item["weight_unit"] not in rules.PURCHASE_UNITS:
-        # 0.3.6: bought by weight (g, kg, oz, lb) OR by volume (L, mL, gal, fl oz ...).
-        raise ValueError("Purchase weight or volume needs a weight (g, kg, oz or lb) or a "
-                         "volume (L, mL, gal, fl oz ...), not "
-                         f"'{item['weight_unit'] or 'a blank unit'}'. A count (each, case, "
-                         "btl, keg) goes in On hand instead.")
+    elif item["weight_unit"] not in rules.LINE_UNITS:
+        # 0.3.8: any unit from the standard list: a weight, a volume or a count (a case
+        # of 24, a bottle, a bag). The price is for that much.
+        raise ValueError("Purchase weight or volume needs a unit from the list (kg, L, case, "
+                         f"bottle ...), not '{item['weight_unit'] or 'a blank unit'}'.")
     # 0.3.6 bar pours: a pour size is a volume, and only Bar items keep one.
     if item["pour_size"] is None or item["area"] != "Bar":
         item["pour_size"], item["pour_unit"] = None, None
@@ -353,7 +352,7 @@ class Database:
             # Keep a yield that was already typed: do not overwrite it with a new automatic sum.
             self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
         self.rebuild_items_if_old()
-        self.write_ml_as_mL()
+        self.write_unit_names()
         self.seed_yields_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
@@ -379,16 +378,23 @@ class Database:
             out.close()
         return path
 
-    def write_ml_as_mL(self):
-        """0.3.7: milliliters are written mL. A file from 0.3.6 or older that has "ml" in it
-        is changed to "mL" (same amount, same unit, only the spelling), after a safety copy
-        of the file is saved in snapshots/ (before-upgrade-<date>.db). Runs in one
-        transaction: any problem undoes all of it."""
+    # 0.3.8: the old names an older file can hold, and the one name each is saved as now.
+    UNIT_RENAMES = (("ml", "mL"), ("ML", "mL"), ("Ml", "mL"), ("btl", "bottle"),
+                    ("btls", "bottle"), ("bottles", "bottle"))
+
+    def write_unit_names(self):
+        """0.3.7 / 0.3.8: a file from an older BrigadeOS that has an old unit name in it ("ml",
+        "btl") is changed to the one name used now ("mL", "bottle"): same amount, same thing,
+        only the name. A safety copy of the file is saved in snapshots/
+        (before-upgrade-<date>.db) first. Runs in one transaction: any problem undoes all of
+        it. A file with nothing old in it is not touched (and no copy is made)."""
         have = {t: {r["name"] for r in self.conn.execute(f"PRAGMA table_info({t})")}
                 for t in ("items", "recipes", "recipe_lines")}
         cols = [(t, c) for t, c in self.ML_COLUMNS if c in have.get(t, ())]
-        found = any(self.conn.execute(f"SELECT 1 FROM {t} WHERE {c} IN ('ml','ML','Ml') "
-                                      "LIMIT 1").fetchone() for t, c in cols)
+        olds = [o for o, _n in self.UNIT_RENAMES]
+        marks = ",".join("?" * len(olds))
+        found = any(self.conn.execute(f"SELECT 1 FROM {t} WHERE {c} IN ({marks}) LIMIT 1",
+                                      olds).fetchone() for t, c in cols)
         if not found and "pack_size" in have["items"]:
             found = self.conn.execute("SELECT 1 FROM items WHERE pack_size LIKE '% ml bottle' "
                                       "LIMIT 1").fetchone() is not None
@@ -398,7 +404,8 @@ class Database:
         self.safety_copy()
         try:
             for t, c in cols:
-                self.conn.execute(f"UPDATE {t} SET {c}='mL' WHERE {c} IN ('ml','ML','Ml')")
+                for old, new in self.UNIT_RENAMES:
+                    self.conn.execute(f"UPDATE {t} SET {c}=? WHERE {c}=?", (new, old))
             if "pack_size" in have["items"]:
                 self.conn.execute("UPDATE items SET pack_size=REPLACE(pack_size, ' ml ', "
                                   "' mL ') WHERE pack_size LIKE '% ml bottle'")
@@ -407,6 +414,8 @@ class Database:
             self.conn.rollback()
             raise
         return True
+
+    write_ml_as_mL = write_unit_names        # the 0.3.7 name
 
     def rebuild_items_if_old(self):
         """Files made before 0.3.2 lock the unit column to the old unit list. Rebuild the items
@@ -832,6 +841,26 @@ class Database:
             self.conn.execute("UPDATE method_steps SET position=? WHERE id=?", (pos, sid))
         self.conn.commit()
         return new_id
+
+    def place_line(self, line_id, ref_line_id, where):
+        """0.3.8: move a recipe line to directly above or below another one (Insert Above /
+        Insert Below on the right-click menu)."""
+        if where not in ("above", "below"):
+            raise ValueError("Insert above or below.")
+        row = self.conn.execute("SELECT recipe_id FROM recipe_lines WHERE id=?",
+                                (line_id,)).fetchone()
+        if row is None:
+            raise ValueError("That line no longer exists.")
+        ids = [r["id"] for r in self.conn.execute(
+            "SELECT id FROM recipe_lines WHERE recipe_id=? ORDER BY position, id",
+            (row["recipe_id"],))]
+        if ref_line_id not in ids or ref_line_id == line_id:
+            return
+        ids.remove(line_id)
+        ids.insert(ids.index(ref_line_id) + (0 if where == "above" else 1), line_id)
+        for pos, lid in enumerate(ids, 1):
+            self.conn.execute("UPDATE recipe_lines SET position=? WHERE id=?", (pos, lid))
+        self.conn.commit()
 
     def update_step(self, step_id, text, temp=None, temp_unit=None, time=None, time_unit=None):
         vals = self._clean_step(text, temp, temp_unit, time, time_unit)

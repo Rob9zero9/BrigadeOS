@@ -388,9 +388,8 @@ class BarAndChemicalForm(unittest.TestCase):
         try:
             cb, units = self.unit_box(dlg)
             vals = list(cb.cget("values"))
-            self.assertEqual(vals, units.PURCHASE_UNITS)
-            for count in ("btl", "keg", "each", "case", "can"):
-                self.assertNotIn(count, vals)
+            # 0.3.8: the one standard list (it was weights and volumes only in 0.3.7)
+            self.assertEqual(vals, units.STANDARD_UNITS)
         finally:
             app.destroy()
 
@@ -412,13 +411,17 @@ class BarAndChemicalForm(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_friendly_message_for_a_count_unit(self):
+    def test_friendly_message_for_a_unit_not_on_the_list(self):
+        # 0.3.8: a count (bottle) is fine now; a unit not on the list gets a plain message
         from brigadeos.db import clean_item
+        ok = clean_item(dict(area="Bar", description="Vodka", unit="btl", purchase_weight=1,
+                             weight_unit="btl"))
+        self.assertEqual((ok["unit"], ok["weight_unit"]), ("bottle", "bottle"))
         with self.assertRaises(ValueError) as e:
-            clean_item(dict(area="Bar", description="Vodka", unit="btl", purchase_weight=1,
-                            weight_unit="btl"))
+            clean_item(dict(area="Bar", description="Vodka", unit="bottle", purchase_weight=1,
+                            weight_unit="jeroboam"))
         msg = str(e.exception)
-        self.assertIn("goes in On hand", msg)
+        self.assertIn("unit from the list", msg)
         self.assertNotIn("Traceback", msg)
 
 
@@ -649,8 +652,9 @@ class Version(unittest.TestCase):
         from brigadeos import __version__
         from brigadeos.db import SCHEMA_VERSION
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, "0.3.7-beta")
-        self.assertEqual(SCHEMA_VERSION, 9)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split("-")[0].split(".")),
+                                (0, 3, 7))
+        self.assertGreaterEqual(SCHEMA_VERSION, 9)
         self.assertIn("0.3.7-beta", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
         src = (root / "brigadeos" / "ui_settings.py").read_text(encoding="utf-8")
         self.assertIn("Cooked up by Robert & Grok Bot", src)

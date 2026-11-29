@@ -9,7 +9,8 @@ from tkinter import messagebox, ttk
 
 from . import pdf, rules, units
 from .labels import title_case
-from .ui_common import (BG, CHARCOAL, STEEL, confirm, focus_list, modal, set_heading)
+from .ui_common import (BG, CHARCOAL, STEEL, confirm, focus_list, modal, row_menu,
+                        set_heading)
 from .ui_count import _PrintMixin
 
 COLS = [("item", "Item", 330, "w"), ("trim", "Trim Yield %", 100, "e"),
@@ -53,6 +54,9 @@ class YieldsScreen(_PrintMixin, tk.Frame):
             sb.pack(side="right", fill="y")
             tree.bind("<Double-1>", lambda e: self.edit())
             tree.bind("<Return>", lambda e: e.widget.selection() and self.edit())
+            row_menu(tree, lambda iid: ([("Edit", self.edit), ("Delete", self.delete), None,
+                                         ("Add Item", self.add)] if iid else
+                                        [("Add Item", self.add)]))
             self.trees[cat] = tree
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")

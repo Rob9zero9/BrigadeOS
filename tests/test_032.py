@@ -16,8 +16,11 @@ from brigadeos import backup, costing, pdf, rules, units  # noqa: E402
 from brigadeos.db import Database  # noqa: E402
 from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, texts  # noqa: E402
 
+# 0.3.8: the one standard list (20 units) plus tsp, tbsp, cup and pt for recipe lines
 MASTER = ["g", "kg", "oz", "lb", "mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
-          "each", "dozen", "case", "btl", "keg", "half keg", "can"]   # 0.3.6: btl, keg, half keg
+          "each", "dozen", "can", "bottle", "case", "half case", "keg", "half keg", "bag",
+          "box", "pack"]
+STANDARD = [u for u in MASTER if u not in ("tsp", "tbsp", "cup", "pt")]
 
 
 def _fresh_tk(case):
@@ -57,9 +60,8 @@ class MasterUnitList(unittest.TestCase):
     def test_the_one_list_is_in_the_order_asked_for(self):
         self.assertEqual(units.MASTER_UNITS, MASTER)
         self.assertEqual(rules.LINE_UNITS, MASTER)
-        self.assertEqual(rules.UNITS, [u for u in MASTER if u != "can"])
-        self.assertEqual(units.WEIGHT_UNITS + units.VOLUME_UNITS + units.COUNT_UNITS + ["can"],
-                         MASTER)
+        self.assertEqual(rules.UNITS, STANDARD)
+        self.assertEqual(units.WEIGHT_UNITS + units.VOLUME_UNITS + units.COUNT_UNITS, MASTER)
 
     def test_every_unit_in_the_list_converts(self):
         for u in MASTER:
@@ -85,8 +87,8 @@ class MasterUnitList(unittest.TestCase):
     def test_family_lists_come_from_the_master_list(self):
         self.assertEqual(units.family_units("kg"), ["g", "kg", "oz", "lb"])
         self.assertEqual(units.family_units("cup"), units.VOLUME_UNITS)
-        self.assertEqual(units.family_units("case", 6), ["each", "dozen", "case", "btl", "keg", "half keg"])
-        self.assertEqual(units.family_units("each"), ["each", "dozen", "case", "btl", "keg", "half keg"])
+        self.assertEqual(units.family_units("case", 6), units.COUNT_UNITS)
+        self.assertEqual(units.family_units("each"), units.COUNT_UNITS)
 
     def test_new_volume_units_cost_correctly(self):
         db = Database(":memory:")
@@ -125,9 +127,9 @@ class MasterUnitList(unittest.TestCase):
         self.assertEqual(costing.line_unit_choices(db, db.get_item(gal)), units.VOLUME_UNITS)
         self.assertEqual(costing.line_unit_choices(db, db.get_item(each)), ["each", "dozen"])
         self.assertEqual(costing.line_unit_choices(db, db.get_item(case)),
-                         ["each", "dozen", "case"])
+                         ["each", "dozen", "case", "half case"])
         self.assertEqual(costing.line_unit_choices(db, db.get_item(b)),   # can weight entered
-                         ["g", "kg", "oz", "lb", "each", "dozen", "case", "can"])
+                         ["g", "kg", "oz", "lb", "each", "dozen", "can", "case", "half case"])
 
     def test_can_is_allowed_as_an_item_unit(self):
         db = Database(":memory:")
@@ -589,7 +591,7 @@ class UnitBoxesEverywhere(unittest.TestCase):
         app, db = make_app()
         dlg = self.item_dialog(app, db)
         boxes = [tuple(c.cget("values")) for c in self.combos(dlg)]
-        self.assertIn(tuple(units.MASTER_UNITS), boxes)
+        self.assertIn(tuple(units.STANDARD_UNITS), boxes)          # 0.3.8 standard list
         for u in ("kg", "g", "tsp", "tbsp", "cup", "pt", "each", "can"):
             self.assertIn(u, units.MASTER_UNITS)
         app.destroy()
@@ -597,15 +599,12 @@ class UnitBoxesEverywhere(unittest.TestCase):
     def test_purchase_weight_can_weights_and_vendor_sells_by_use_the_full_master_list(self):
         app, db = make_app()
         dlg = self.item_dialog(app, db)
-        full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.MASTER_UNITS)]
-        # area is not units; on hand, net, drained, vendor sells by = 4
-        self.assertGreaterEqual(len(full), 4)
-        # 0.3.7: Purchase Weight or Volume is weights and volumes only (no btl, keg, each)
-        self.assertEqual(len([c for c in self.combos(dlg) if tuple(c.cget("values")) ==
-                              tuple(units.PURCHASE_UNITS)]), 1)
+        # 0.3.8: on hand, purchase weight or volume, vendor sells by = the standard list
+        full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
+        self.assertEqual(len(full), 3)
         for unit in ("lb", "cup", "each", "can"):
             dlg.v["unit"].set(unit); app.update()
-            self.assertEqual(list(dlg.case_cb.cget("values")), list(units.MASTER_UNITS), unit)
+            self.assertEqual(list(dlg.case_cb.cget("values")), list(units.STANDARD_UNITS), unit)
         app.destroy()
 
     def test_every_unit_box_is_tall_enough_to_show_the_whole_list(self):
@@ -803,7 +802,7 @@ class ArrowKeys(unittest.TestCase):
         self.assertEqual(app.focus_get(), area)
         # a closed unit drop-down must not change its value either
         cb = [c for c in _walk(dlg) if c.winfo_class() == "TCombobox"
-              and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)][0]
+              and tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)][0]
         seen = []
         cb.bind("<<ComboboxSelected>>", lambda e: seen.append(cb.get()), add="+")
         cb.set("kg"); cb.focus_force(); app.update()
@@ -822,7 +821,7 @@ class ArrowKeys(unittest.TestCase):
         ItemDialog(app, "Dry", None, lambda: None); app.update()
         (dlg,) = dialogs(app)
         cb = [c for c in _walk(dlg) if c.winfo_class() == "TCombobox"
-              and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)][0]
+              and tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)][0]
         cb.set("kg"); cb.focus_force(); app.update()
         cb.tk.call("ttk::combobox::Post", str(cb)); app.update()
         pop = str(cb.tk.call("ttk::combobox::PopdownWindow", str(cb)))

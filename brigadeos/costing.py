@@ -27,7 +27,9 @@ def item_cost_per_base(db, item, _seen=None):
     yield_frac = (item.get("yield_pct") or 100.0) / 100.0
     if item.get("purchase_weight"):
         # Bought by weight: EP cost per gram = price / grams bought / yield.
-        dim, grams = units.to_base(item["purchase_weight"], item["weight_unit"])
+        # 0.3.8: or by a count (1 case of 24, 1 bottle): the price is for that many.
+        dim, grams = units.to_base(item["purchase_weight"], item["weight_unit"],
+                                   item.get("pack_count"))
         return dim, item["price"] / grams / yield_frac
     # Otherwise the price covers one of the item's own unit (1 qt, 1 each, 1 case...).
     dim, base = units.to_base(1.0, item["unit"], item.get("pack_count"))
@@ -84,41 +86,135 @@ def can_weight(item):
 
 
 def weight_note(item):
-    """One plain sentence naming the can weight used to cost g, kg, oz and lb lines."""
+    """One plain sentence naming the weight used to cost g, kg, oz and lb lines."""
     cw = can_weight(item)
     if not cw:
         return ""
     _, kind, amt, u = cw
-    other = ("" if kind == "drained" else
-             " (no drained weight is entered, so the net weight is used)")
-    return f"Weights are costed from the {kind} weight: {units.fmt(amt)} {u} per can{other}."
+    if kind == "drained":
+        return f"Weights are costed from the drained weight: {units.fmt(amt)} {u} per can."
+    return (f"Weights are costed from the label net weight: {units.fmt(amt)} {u} for one "
+            "(no drained weight is entered, so the net weight is used).")
+
+
+# ---- 0.3.8: weight <-> volume from the label ---------------------------------------------
+def size_from_text(text):
+    """'1 L bottle' -> (1.0, 'L'); '12 fl oz can' -> (12.0, 'fl oz'); '#10 can' -> None.
+    Reads a typed Pack Size the same way as a picked one."""
+    import re
+    for m in re.finditer(r"(?<![#\d.])(\d+(?:\.\d+)?)\s*(fl\.?\s*oz|[a-zA-Z]+)\b", text or ""):
+        unit = m.group(2)
+        unit = "fl oz" if re.fullmatch(r"fl\.?\s*oz", unit, re.I) else units.normalize(unit)
+        if unit in units.GRAMS or unit in units.MILLILITERS:
+            return float(m.group(1)), unit
+    return None
+
+
+def one_size(item):
+    """How much ONE of the item is (one bottle, can, jar or bag), from what is typed.
+    Returns (grams or None, mL or None). Nothing is guessed:
+      grams: the Label Net Weight; else a purchase by weight (÷ the Pack Count, if any);
+             else a Pack Size with a weight in it (25 lb bag).
+      mL:    a Pack Size with a volume in it (1 L bottle, 12 fl oz can); else a purchase by
+             volume (÷ the Pack Count, if any)."""
+    pack = item.get("pack_count") or 1
+    size = rules.pack_size_each(item.get("pack_size")) or size_from_text(item.get("pack_size"))
+    pw, pu = item.get("purchase_weight"), units.normalize(item.get("weight_unit"))
+    grams = ml = None
+    if item.get("net_weight") and item.get("net_weight_unit") in units.GRAMS:
+        grams = item["net_weight"] * units.GRAMS[item["net_weight_unit"]]
+    elif pw and pu in units.GRAMS:
+        grams = pw * units.GRAMS[pu] / pack
+    elif size and size[1] in units.GRAMS:
+        grams = size[0] * units.GRAMS[size[1]]
+    if size and size[1] in units.MILLILITERS:
+        ml = size[0] * units.MILLILITERS[size[1]]
+    elif pw and pu in units.MILLILITERS:
+        ml = pw * units.MILLILITERS[pu] / pack
+    return grams, ml
+
+
+def grams_per_ml(item):
+    """The item's own weight per mL, from its label: 1,150 g in a 1 L bottle = 1.15 g/mL.
+    None unless BOTH a weight and a volume for one are typed. Never assumes 1 g = 1 mL."""
+    grams, ml = one_size(item)
+    if grams and ml:
+        return grams / ml
+    return None
+
+
+def _no_bridge(item, have, want, unit):
+    name = item["description"]
+    if have == "volume" and want == "weight":
+        return (f"{name} is stocked by volume, so {unit} can't be costed yet. Add its Label "
+                "Net Weight in Inventory (what the label says it weighs, like 1,150 g for a "
+                "1 L bottle). Or use a volume here: mL, L, fl oz ...")
+    if have == "weight" and want == "volume":
+        return (f"{name} is stocked by weight, so {unit} can't be costed yet. In Inventory, "
+                "set its Pack Size to the volume on the label (like 1 L bottle) and add the "
+                "Label Net Weight. Or use a weight here: g, kg, oz, lb.")
+    if have == "count" and want == "weight":
+        return (f"{name} is counted ({item.get('unit')}), so {unit} can't be costed yet. "
+                "Add its Label Net Weight in Inventory (what one weighs, like 400 g), "
+                "or use each, can, dozen or case here.")
+    if have == "count" and want == "volume":
+        return (f"{name} is counted ({item.get('unit')}), so {unit} can't be costed yet. "
+                "Type the volume of one in its Pack Size in Inventory (like 12 fl oz can), "
+                "or use each, can, dozen or case here.")
+    need = {"weight": "a weight (g, kg, oz, lb)", "volume": "a volume (mL, L, fl oz...)",
+            "count": "a count (each, can, dozen, case)", "case": "case"}[have]
+    return f"{name}: amount must be in {need}."
+
+
+def item_base_per(item, have, want):
+    """How much of the item's own base (g, mL or each) one base unit of `want` is, or None.
+    have/want are 'weight', 'volume' or 'count'."""
+    if have == want:
+        return 1.0
+    if have == "count":
+        if want == "weight":
+            cw = can_weight(item)
+            return 1.0 / cw[0] if cw else None
+        if want == "volume":
+            ml = one_size(item)[1]
+            return 1.0 / ml if ml else None
+        return None
+    if want == "count":                      # one each (one can, one bottle) of it
+        if have == "weight":
+            cw = can_weight(item)
+            return cw[0] if cw else None
+        if have == "volume":
+            ml = one_size(item)[1]
+            return ml if ml and item.get("pack_size") else None
+        return None
+    d = grams_per_ml(item)
+    if not d:
+        return None
+    if have == "volume" and want == "weight":
+        return 1.0 / d                       # 1 g of it is 1/d mL
+    if have == "weight" and want == "volume":
+        return d                             # 1 mL of it weighs d g
+    return None
 
 
 def line_cost(db, line, factor=1.0, _seen=None):
     """Cost one costed line. Returns dict with unit_cost (per entered unit) and total.
 
-    A counted item (case with a pack count, or each) that has a can weight entered can also
-    be used by weight: cost per gram = cost per can / grams in the can. Example: a case of 6
-    cans at $45 is $7.50 a can; with a 2 lb drained weight that is $3.75 per lb."""
+    A counted item with a label net weight can be used by weight: a case of 6 cans at $45 is
+    $7.50 a can; with a 2 lb drained weight that is $3.75 per lb. 0.3.8: an item with BOTH a
+    volume and a weight for one (1 L bottle, label 1,150 g) can be used in g OR mL."""
     item = db.get_item(line["item_id"])
     dim, per_base = item_cost_per_base(db, item, _seen)
-    ldim = units.dimension(line["unit"], item.get("pack_count"))
-    if dim == "count" and ldim == "weight":
-        cw = can_weight(item)
-        if cw is None:
-            raise CostError(f"{item['description']}: enter the can net or drained weight on the "
-                            "item (with its unit) to use it by weight, or use each, can, "
-                            "dozen or case.")
-        per_gram = per_base / cw[0]       # per_base is the cost of one can (one each)
-        unit_cost = per_gram * units.GRAMS[line["unit"]]
+    unit = units.normalize(line["unit"])
+    ldim = units.dimension(unit, item.get("pack_count"))
+    if ldim != dim:
+        k = item_base_per(item, dim, ldim) if "case" not in (dim, ldim) else None
+        if k is None:
+            raise CostError(_no_bridge(item, dim, ldim, unit))
+        unit_cost = per_base * k * units.base_per_unit(unit, item.get("pack_count"))
         return {"item": item, "unit_cost": unit_cost,
                 "total": unit_cost * line["amount"] * factor}
-    ldim, base_amt = units.to_base(line["amount"] * factor, line["unit"], item.get("pack_count"))
-    if ldim != dim:
-        need = {"weight": "a weight (g, kg, oz, lb)", "volume": "a volume (ml, L, fl oz...)",
-                "count": "a count (each, can, dozen, case)", "case": "case"}[dim]
-        raise CostError(f"{item['description']}: amount must be in {need}.")
-    unit_cost = per_base * units.base_per_unit(line["unit"], item.get("pack_count"))
+    unit_cost = per_base * units.base_per_unit(unit, item.get("pack_count"))
     return {"item": item, "unit_cost": unit_cost, "total": unit_cost * line["amount"] * factor}
 
 
@@ -167,21 +263,23 @@ def line_unit_choices(db, item):
                 dim = units.dimension(item["unit"], item.get("pack_count"))
             except units.UnitError:
                 dim = None
+    both = dim in ("weight", "volume") and grams_per_ml(item)
     if dim == "weight":
-        return list(units.WEIGHT_UNITS)
+        return list(units.WEIGHT_UNITS) + (list(units.VOLUME_UNITS) if both else [])
     if dim == "volume":
-        return list(units.VOLUME_UNITS)
+        return list(units.VOLUME_UNITS) + (list(units.WEIGHT_UNITS) if both else [])
     if dim == "count":
-        out = ["each", "dozen"] + (["case"] if item.get("pack_count") else [])
+        out = ["each", "dozen"] + (["case", "half case"] if item.get("pack_count") else [])
+        if item.get("unit") in units.COUNT:
+            out.append(item["unit"])                 # its own container: bottle, bag, keg ...
         if can_weight(item):
-            out = ["each", "can", "dozen"] + (["case"] if item.get("pack_count") else [])
-            out += units.WEIGHT_UNITS
-        if item.get("unit") in ("btl", "keg", "half keg"):   # 0.3.6: a bar container
-            out.append(item["unit"])
+            out += ["can"] + units.WEIGHT_UNITS
+        if one_size(item)[1]:
+            out += units.VOLUME_UNITS
         return [u for u in units.MASTER_UNITS if u in out]
     if dim == "case":
-        return ["case"]
-    return [u for u in units.MASTER_UNITS if u != "can"]
+        return ["case", "half case"]
+    return list(units.MASTER_UNITS)
 
 
 # ---- scaling (spec section 7) ---------------------------------------------------------
@@ -227,19 +325,20 @@ def convert_for_scale(amount, from_unit, to_unit, item=None, name=""):
         raise CostError(str(e))
     if d1 == d2:
         return units.convert(amount, from_unit, to_unit, pack)
-    cw = can_weight(item) if item else None
-    if cw and {d1, d2} == {"count", "weight"}:
-        grams_per_can = cw[0]
-        if d1 == "count":
-            cans = units.to_base(amount, from_unit, pack)[1]
-            return cans * grams_per_can / units.GRAMS[to_unit]
-        grams = amount * units.GRAMS[from_unit]
-        return grams / grams_per_can / units.base_per_unit(to_unit, pack)
+    if item and "case" not in (d1, d2):
+        # amount in from_unit -> the item's own base of from's kind -> to_unit, through the
+        # label (net weight per can, or weight per mL). Only with numbers typed on the item.
+        k = item_base_per(item, d2, d1)      # one base of d1 is k base of d2
+        if k is not None:
+            base_from = units.to_base(amount, from_unit, pack)[1]
+            return base_from * k / units.base_per_unit(to_unit, pack)
     who = f" for {name}" if name else ""
     if {d1, d2} == {"weight", "volume"}:
         raise CostError(f"A weight can't be turned into a volume (or the other way round){who}: "
                         "BrigadeOS doesn't know how heavy a cup of it is. Pick "
-                        f"{KIND_WORDS[d1]} for the new amount, the same kind as the main item.")
+                        f"{KIND_WORDS[d1]} for the new amount, the same kind as the main item, "
+                        "or add the Label Net Weight (and a Pack Size with the volume, like "
+                        "1 L bottle) on the item in Inventory.")
     if {d1, d2} <= {"count", "case"} or "case" in (d1, d2):
         raise CostError(f"'{from_unit}' and '{to_unit}' can't be matched{who}: a case needs a "
                         "pack count on the inventory item. Pick "

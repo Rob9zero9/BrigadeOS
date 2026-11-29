@@ -455,10 +455,13 @@ class BakersScreenGUI(unittest.TestCase):
 # ======================================================================
 class VolumeAndBarUnits(unittest.TestCase):
     def test_new_units_are_in_the_one_master_list(self):
-        for u in ("L", "mL", "gal", "fl oz", "btl", "keg", "half keg"):
+        for u in ("L", "mL", "gal", "fl oz", "bottle", "keg", "half keg"):   # 0.3.8: bottle
             self.assertIn(u, units.MASTER_UNITS)
             units.to_base(1, u)
-        self.assertEqual(units.COUNT_UNITS, ["each", "dozen", "case", "btl", "keg", "half keg"])
+        self.assertEqual(units.COUNT_UNITS, ["each", "dozen", "can", "bottle", "case",
+                                             "half case", "keg", "half keg", "bag", "box",
+                                             "pack"])
+        self.assertEqual(units.normalize("btl"), "bottle")
 
     def test_buy_by_volume_and_cost_by_volume(self):
         db = mem_db()
@@ -470,12 +473,15 @@ class VolumeAndBarUnits(unittest.TestCase):
             self.assertEqual(dim, "volume")
             self.assertAlmostEqual(per_ml, 20 / ml)
 
-    def test_a_count_is_still_refused_as_a_purchase_amount(self):
+    def test_a_count_is_now_fine_as_a_purchase_amount(self):
+        # 0.3.8: one standard list; 1 case of 12 at $120 is $10 a bottle
         db = mem_db()
-        with self.assertRaises(ValueError) as e:
-            db.add_item(dict(area="Bar", description="Wine", unit="btl", price=10,
-                             purchase_weight=1, weight_unit="case"))
-        self.assertIn("volume", str(e.exception))
+        i = db.add_item(dict(area="Bar", description="Wine", unit="btl", price=120,
+                             pack_count=12, purchase_weight=1, weight_unit="case"))
+        self.assertEqual(db.get_item(i)["unit"], "bottle")
+        dim, per_each = costing.item_cost_per_base(db, db.get_item(i))
+        self.assertEqual(dim, "count")
+        self.assertAlmostEqual(per_each, 10)
 
     def test_bottle_and_keg_lines(self):
         db = mem_db()

@@ -17,6 +17,13 @@ from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm,
                         focus_list, modal, money_text, release_grab, restore_grab,
                         searchable_combo, unit_combo)
+from .ui_common import RIGHT_CLICK, build_menu, order_entries, row_menu
+
+
+def button_width(text):
+    """0.3.8: a minimum width (negative in ttk) of the whole label plus one, so a button is
+    never cut short ('Add Uncosted Lin' in 0.3.7). It can still grow to fit."""
+    return -(len(text) + 1)
 
 # Batch yield is a weight or a volume (a House-Made item is costed per kg or per L).
 YIELD_UNITS = units.WEIGHT_UNITS + units.VOLUME_UNITS
@@ -63,6 +70,10 @@ class RecipeListScreen(tk.Frame):
         self.tree.pack(fill="both", expand=True, pady=12)
         self.tree.bind("<Double-1>", lambda e: self.open())
         self.tree.bind("<Return>", lambda e: self.tree.selection() and self.open())
+        row_menu(self.tree, lambda iid: (
+            [("Edit", self.open), ("Delete", self.delete), None,
+             (title_case(f"New {self.noun}"), self.new)] if iid else
+            [(title_case(f"New {self.noun}"), self.new)]))
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
         ttk.Button(bar, text=title_case(f"New {self.noun}"), command=self.new).pack(side="left")
@@ -115,9 +126,8 @@ class RecipeListScreen(tk.Frame):
         extra = (f"\n\nThe House-Made item '{linked['description']}' is linked to it. It will "
                  "lose its recipe cost until you type a cost or link another recipe."
                  if linked else "")
-        if messagebox.askyesno(f"Delete {self.noun}", f"Delete '{r['name']}' (both views)?\n"
-                               f"This cannot be undone.{extra}", icon="warning",
-                               default="no", parent=self):
+        if confirm(self, f"Delete {self.noun}", f"Delete '{r['name']}' (both views)?\n"
+                   f"This cannot be undone.{extra}"):
             self.app.db.delete_recipe(rid)
             self.refresh()
 
@@ -142,7 +152,7 @@ class DishScreen(tk.Frame):
         self.bind_save(name, "name", self.name_var)
         self.view_btns = {}
         for key, label in (("cost", "Cost Card"), ("recipe", "Recipe")):
-            b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k), width=10,
+            b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k), width=-11,
                            style="Small.TButton")
             b.pack(side="left", padx=(0 if key == "recipe" else 8, 0))
             self.view_btns[key] = b
@@ -371,10 +381,11 @@ class DishScreen(tk.Frame):
         self.lines.tag_configure("text", foreground=STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
+        row_menu(self.lines, self.line_menu_entries)
         for text, cmd in (("Add Ingredient", self.add_costed), ("Edit", self.edit_line),
                           ("Remove", self.remove_line), ("Up", lambda: self.move_line(-1)),
                           ("Down", lambda: self.move_line(1)), ("Set Main Item", self.set_main)):
-            ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=(len(text) + 1 if len(text) <= 8 else int(len(text) * 0.8) + 1)).pack(side="left", padx=(0, 6))
+            ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=button_width(text)).pack(side="left", padx=(0, 6))
 
         right = tk.Frame(mid, bg="#FFFFFF", padx=16, pady=12, highlightthickness=1,
                          highlightbackground="#D5D9DD")
@@ -460,6 +471,7 @@ class DishScreen(tk.Frame):
         self.lines.tag_configure("text", foreground=STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
+        row_menu(self.lines, self.line_menu_entries)
         bar1 = tk.Frame(bar, bg=BG)
         bar1.pack(fill="x")
         bar2 = tk.Frame(bar, bg=BG)
@@ -469,17 +481,15 @@ class DishScreen(tk.Frame):
                                (bar2, "Edit", self.edit_line), (bar2, "Remove", self.remove_line),
                                (bar2, "Up", lambda: self.move_line(-1)),
                                (bar2, "Down", lambda: self.move_line(1))):
-            ttk.Button(row, text=text, command=cmd, style="Small.TButton", width=(len(text) + 1 if len(text) <= 8 else int(len(text) * 0.8) + 1)).pack(side="left", padx=(0, 4))
+            ttk.Button(row, text=text, command=cmd, style="Small.TButton", width=button_width(text)).pack(side="left", padx=(0, 4))
 
         right = tk.Frame(mid, bg=BG)
         right.grid(row=0, column=1, sticky="nsew", padx=(16, 0))
         head = tk.Frame(right, bg=BG)
         head.pack(fill="x")
         tk.Label(head, text="Method", bg=BG, fg=CHARCOAL, font=(f, 12, "bold")).pack(side="left")
-        # Add step lives in the header too, so it is always on screen however long the list gets.
-        self.add_step_top = ttk.Button(head, text="+ Add Step", command=self.add_step,
-                                       style="Small.TButton")
-        self.add_step_top.pack(side="right")
+        # 0.3.8: the top "+ Add Step" is gone; Add Step is at the bottom (packed before the
+        # list, so it is always on screen) and on the right-click menu.
         tk.Label(head, text="  (double-click or right-click a step)", bg=BG, fg=STEEL,
                  font=(f, 9)).pack(side="left")
         self.step_bar = bar = tk.Frame(right, bg=BG)
@@ -490,21 +500,18 @@ class DishScreen(tk.Frame):
         self.steps.configure(style="Steps.Treeview")
         self.steps.bind("<Double-1>", self.dbl_step)
         self.steps.bind("<Return>", lambda e: self.steps.selection() and self.edit_step())
-        for seq in self.RIGHT_CLICK:
-            self.steps.bind(seq, self.step_menu)
+        row_menu(self.steps, self.step_menu_entries)
         self.steps.bind("<Configure>", self._on_steps_resize)
         self._steps_last_width = 0
         self.step_buttons = {}
         for text, cmd in (("Add Step", self.add_step), ("Edit", self.edit_step),
                           ("Remove", self.remove_step), ("Up", lambda: self.move_step(-1)),
                           ("Down", lambda: self.move_step(1))):
-            b = ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=(len(text) + 1 if len(text) <= 8 else int(len(text) * 0.8) + 1))
+            b = ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=button_width(text))
             b.pack(side="left", padx=(0, 4))
             self.step_buttons[text] = b
 
-    # Right mouse button: Button-3 on Windows and Linux; Button-2 and Control-click on a Mac.
-    RIGHT_CLICK = (("<Button-3>",) if sys.platform != "darwin"
-                   else ("<Button-2>", "<Control-Button-1>", "<Button-3>"))
+    RIGHT_CLICK = RIGHT_CLICK       # Button-3; on a Mac also Button-2 and Control-click
 
     def save_notes(self, _e=None):
         text = self.notes.get("1.0", "end-1c")
@@ -721,10 +728,50 @@ class DishScreen(tk.Frame):
 
     def remove_line(self):
         lid = self.selected(self.lines)
-        if lid is not None and messagebox.askyesno("Remove", "Remove this line from the dish?",
-                                                   parent=self):
+        if lid is not None and confirm(self, "Remove", "Remove this line from the dish?",
+                                       icon="question"):
             self.app.db.delete_line(lid)
             self.refresh()
+
+    def insert_line(self, where):
+        """0.3.8 right-click Insert Above / Insert Below: add an ingredient right there."""
+        ref = self.selected(self.lines)
+        if ref is None:
+            return None
+        before = {ln["id"] for ln in self.app.db.list_lines(self.rid)}
+        dlg = IngredientDialog(self, None)
+
+        def placed(e):
+            if e.widget is not dlg:
+                return
+            new = [ln["id"] for ln in self.app.db.list_lines(self.rid) if ln["id"] not in before]
+            if new and self.winfo_exists():
+                self.app.db.place_line(new[0], ref, where)
+                self.refresh()
+                if self.lines.exists(str(new[0])):
+                    self.lines.selection_set(str(new[0]))
+        dlg.bind("<Destroy>", placed, add="+")
+        return dlg
+
+    def line_menu_entries(self, iid):
+        """Right-click menu on the ingredient list."""
+        if not iid:
+            return [("Add Ingredient", self.add_costed), ("Add Uncosted Line", self.add_text)]
+        extra = [("Set Main Item", self.set_main)] if self.view == "cost" else []
+        return order_entries(list(self.lines.get_children()), iid, self.edit_line,
+                             self.remove_line, self.insert_line, self.move_line, extra)
+
+    def step_menu_entries(self, iid):
+        """Right-click menu on the Method list (or just Add Step on empty space)."""
+        if not iid:
+            return [("Add Step", self.add_step)]
+        ids = list(self.steps.get_children())
+        first, last = bool(ids) and iid == ids[0], bool(ids) and iid == ids[-1]
+        return [("Edit", self.edit_step), ("Delete", self.remove_step), None,
+                ("Insert Step Above", lambda: self.insert_step("above")),
+                ("Insert Step Below", lambda: self.insert_step("below")), None,
+                ("Move Up", lambda: self.move_step(-1), not first),
+                ("Move Down", lambda: self.move_step(1), not last)]
 
     def move_line(self, d):
         lid = self.selected(self.lines)
@@ -789,36 +836,11 @@ class DishScreen(tk.Frame):
             self.edit_line()
 
     def build_step_menu(self, iid):
-        """The right-click menu for a step (iid), or just 'Add step' on empty space."""
-        menu = tk.Menu(self, tearoff=0)
-        if not iid:
-            menu.add_command(label="Add Step", command=self.add_step)
-            return menu
-        ids = list(self.steps.get_children())
-        first, last = ids and iid == ids[0], ids and iid == ids[-1]
-        menu.add_command(label="Edit", command=self.edit_step)
-        menu.add_command(label="Delete", command=self.remove_step)
-        menu.add_separator()
-        menu.add_command(label="Insert Step Above", command=lambda: self.insert_step("above"))
-        menu.add_command(label="Insert Step Below", command=lambda: self.insert_step("below"))
-        menu.add_separator()
-        menu.add_command(label="Move Up", command=lambda: self.move_step(-1),
-                         state="disabled" if first else "normal")
-        menu.add_command(label="Move Down", command=lambda: self.move_step(1),
-                         state="disabled" if last else "normal")
-        return menu
+        """The right-click menu for a step (iid), or just 'Add Step' on empty space."""
+        return build_menu(self, self.step_menu_entries(iid))
 
     def step_menu(self, event):
-        iid = self.steps.identify_row(event.y)
-        if iid:
-            self.steps.selection_set(iid)
-            self.steps.focus(iid)
-        self.step_popup = self.build_step_menu(iid)
-        try:
-            self.step_popup.tk_popup(event.x_root, event.y_root)
-        finally:
-            self.step_popup.grab_release()
-        return "break"
+        return self.steps._menu_show(event) if hasattr(self.steps, "_menu_show") else None
 
     def make_house_item(self):
         r = self.recipe

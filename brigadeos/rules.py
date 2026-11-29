@@ -186,17 +186,29 @@ def order_plan(item):
             "text": f"{qty} {unit_label(qty, item['unit'])}", "shortfall": short}
 
 
-# ---- 0.3.6: pack size drop-down -------------------------------------------------------
-# Pick one, or type your own: the box still takes any text. A size with an amount fills in
-# Purchase Weight or Volume when that box is empty (times the pack count when the item is
-# counted by the case: 12 x 750 mL = 9000 mL).
+# ---- pack size drop-down (0.3.6; cases and cans 0.3.8) ----------------------------------
+# Pick one, or type your own: the box still takes any text. Picking one only SUGGESTS
+# Purchase Weight or Volume (amount and unit); both stay free to change. A case is never a
+# fixed number: how many are in it comes from the Pack Count (12 x 750 mL = 9,000 mL).
 PACK_SIZES = [
+    ("12 fl oz can", 12.0, "fl oz"),
+    ("16 fl oz can", 16.0, "fl oz"),
+    ("355 mL can", 355.0, "mL"),
+    ("500 mL can", 500.0, "mL"),
+    ("15 oz can", 15.0, "oz"),
+    ("28 oz can", 28.0, "oz"),
     ("#10 can", None, None),
     ("750 mL bottle", 750.0, "mL"),
     ("1 L bottle", 1.0, "L"),
     ("1.75 L bottle", 1.75, "L"),
     ("12 fl oz bottle", 12.0, "fl oz"),
-    ("12 fl oz can", 12.0, "fl oz"),
+    ("Case of 12 fl oz cans", 12.0, "fl oz"),
+    ("Case of 355 mL cans", 355.0, "mL"),
+    ("Case of 12 fl oz bottles", 12.0, "fl oz"),
+    ("Case of 750 mL bottles", 750.0, "mL"),
+    ("Case of 1 L bottles", 1.0, "L"),
+    ("Case of 28 oz cans", 28.0, "oz"),
+    ("Case of #10 cans", None, None),
     ("Half keg (15.5 gal)", 15.5, "gal"),
     ("Quarter keg (7.75 gal)", 7.75, "gal"),
     ("Sixth keg (5.16 gal)", 5.16, "gal"),
@@ -215,14 +227,35 @@ PACK_SIZES = [
 PACK_SIZE_LABELS = [p[0] for p in PACK_SIZES]
 
 
-def pack_size_amount(label, unit=None, pack_count=None):
-    """(amount, unit) that a picked pack size puts in Purchase Weight or Volume, or None for
-    a label-only size (#10 can) or a size you typed yourself.
-    Counted by the case with a pack count: one size x the pack count (12 x 750 mL = 9000 mL)."""
+def _pack_entry(label):
     want = " ".join((label or "").split()).lower()       # '750 ml bottle' still matches
-    for name, amt, u in PACK_SIZES:
-        if name.lower() == want and amt is not None:
-            if unit == "case" and pack_count:
-                return amt * pack_count, u
-            return amt, u
+    for entry in PACK_SIZES:
+        if entry[0].lower() == want:
+            return entry
     return None
+
+
+def is_case_pack(label):
+    """'Case of 750 mL bottles' (a preset or typed): the item is bought by the case."""
+    return " ".join((label or "").split()).lower().startswith("case of")
+
+
+def pack_size_each(label):
+    """(amount, unit) in ONE can or bottle of a picked size, or None."""
+    e = _pack_entry(label)
+    return (e[1], e[2]) if e and e[1] is not None else None
+
+
+def pack_size_amount(label, unit=None, pack_count=None):
+    """(amount, unit) a picked pack size suggests for Purchase Weight or Volume, or None (a
+    label-only size like #10 can, a size you typed yourself, or a case with no Pack Count
+    yet). A case is one size x the Pack Count (12 x 750 mL = 9,000 mL); a half case is half."""
+    each = pack_size_each(label)
+    if not each:
+        return None
+    amt, u = each
+    if is_case_pack(label) or unit in ("case", "half case"):
+        if not pack_count:
+            return None if is_case_pack(label) else (amt, u)
+        return amt * pack_count * (0.5 if unit == "half case" else 1.0), u
+    return amt, u

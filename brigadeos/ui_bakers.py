@@ -154,6 +154,17 @@ class BakersScreen(tk.Frame):
         self.steps.config(text="")
         self.error.config(text=str(e))
 
+    def _clear_weight_pcts(self):
+        """0.3.8: on a typo, the % worked out from the weights is cleared (not left showing an
+        old answer next to the error). Lines with no weight keep their %, for % to weights."""
+        self._busy = True
+        try:
+            for ln in self.lines:
+                if ln["weight"].get().strip():
+                    ln["pct"].set("")
+        finally:
+            self._busy = False
+
     def live(self):
         """0.3.7: weights first. As soon as a weight is typed or changed, the % of every line
         with a weight is worked out again. Lines with no weight yet are left alone, so the
@@ -163,6 +174,7 @@ class BakersScreen(tk.Frame):
         try:
             rows = [r for r in self._rows("weight") if r["weight"] is not None]
         except bakers.BakersError as e:
+            self._clear_weight_pcts()
             return self._fail(e)
         if not rows:
             self.flour_note.config(text="")
@@ -177,6 +189,7 @@ class BakersScreen(tk.Frame):
             rows = self._pick_flour(rows)
             done, flour, dough, total_pct, steps = bakers.percentages(rows)
         except bakers.BakersError as e:
+            self._clear_weight_pcts()
             return self._fail(e)
         u = self.unit.get()
         self._busy = True

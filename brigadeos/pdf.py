@@ -81,11 +81,14 @@ class PDF:
     def __init__(self, size="A4"):
         self.size = page_size(size)
         self.pages = []
+        self.page_links = []     # 0.3.8: clickable web links, one list per page
         self.new_page()
 
     def new_page(self):
         self.ops = []
         self.pages.append(self.ops)
+        self.links = []
+        self.page_links.append(self.links)
         self.y = self.size[1] - MARGIN
 
     def text(self, x, y, s, size=10, bold=False, color=CHARCOAL, align="left"):
@@ -104,6 +107,10 @@ class PDF:
     def rect(self, x, y, w, h, color):
         self.ops.append(b"%.3f %.3f %.3f rg %.2f %.2f %.2f %.2f re f" % (*color, x, y, w, h))
 
+    def link(self, x, y, w, h, url):
+        """Make the box (x, y, w, h) a clickable web link (opens in the browser)."""
+        self.links.append((x, y, w, h, url))
+
     def need(self, height):
         if self.y - height < MARGIN:
             self.new_page()
@@ -113,13 +120,23 @@ class PDF:
                 b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
                 b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
         kids = []
-        for ops in self.pages:
+        for ops, links in zip(self.pages, self.page_links):
             stream = b"\n".join(ops)
             objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
             content_no = len(objs)
+            annots = []
+            for x, y, w, h, url in links:
+                safe = url.encode("ascii", "ignore").replace(b"\\", b"\\\\") \
+                          .replace(b"(", b"\\(").replace(b")", b"\\)")
+                objs.append(b"<< /Type /Annot /Subtype /Link /Rect [%.2f %.2f %.2f %.2f] "
+                            b"/Border [0 0 0] /A << /S /URI /URI (%s) >> >>"
+                            % (x, y, x + w, y + h, safe))
+                annots.append(len(objs))
+            extra = (b" /Annots [" + b" ".join(b"%d 0 R" % a for a in annots) + b"]"
+                     if annots else b"")
             objs.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] "
-                        b"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>"
-                        % (self.size[0], self.size[1], content_no))
+                        b"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R%s >>"
+                        % (self.size[0], self.size[1], content_no, extra))
             kids.append(len(objs))
         objs[1] = (b"<< /Type /Pages /Kids [" + b" ".join(b"%d 0 R" % k for k in kids) +
                    b"] /Count %d >>" % len(kids))
@@ -139,6 +156,9 @@ class PDF:
 
 
 # ----------------------------------------------------------------------
+LINK = (0.05, 0.33, 0.70)          # a clickable web link: blue, underlined
+
+
 def _money(cur, v, small=False):
     if v is None:
         return "—"
@@ -592,11 +612,19 @@ def sds_list_pdf(db, path, size=None):
             pdf.new_page()
             heads()
         top = pdf.y
+        from . import sds as _sds
+        web = _sds.is_link(link)
         for (x, lines), sz in zip(zip((MARGIN, xv, xa, xl), cols), (10, 10, 10, 8.5)):
             y = top
-            color = FLAG if (x == xl and not link) else (STEEL if x == xl else CHARCOAL)
+            color = (FLAG if (x == xl and not link) else
+                     (LINK if (x == xl and web) else (STEEL if x == xl else CHARCOAL)))
             for ln in lines:
                 pdf.text(x, y, ln, sz, color=color)
+                if x == xl and web:
+                    # 0.3.8: the link is clickable in the PDF (opens the sheet in a browser)
+                    lw = text_width(ln, sz)
+                    pdf.line(x, y - 1.5, x + lw, y - 1.5, color=LINK, width=0.4)
+                    pdf.link(x, y - 3, lw, sz + 3, _sds.web_address(link))
                 y -= 12
         pdf.y = top - h + 6
         pdf.line(MARGIN, pdf.y + 8, W - MARGIN, pdf.y + 8, width=0.3)

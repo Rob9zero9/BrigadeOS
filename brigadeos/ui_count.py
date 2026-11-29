@@ -13,6 +13,7 @@ from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, focus_list,
                         step_tree)
+from .ui_common import row_menu
 from .ui_recipes import open_file
 
 
@@ -97,6 +98,8 @@ class CountScreen(_PrintMixin, tk.Frame):
             tree.pack(side="left", fill="both", expand=True)
             sb.pack(side="right", fill="y")
             tree.bind("<<TreeviewSelect>>", lambda e: self.on_select())
+            row_menu(tree, lambda iid: [("Edit", self.edit), ("Delete", self.delete)]
+                     if iid else [])
             self.trees[area] = tree
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.on_tab())
 
@@ -183,6 +186,20 @@ class CountScreen(_PrintMixin, tk.Frame):
         else:
             self.status.config(text=f"End of {self.current_area()}. Pick the next tab.", fg=STEEL)
 
+    def edit(self):
+        """0.3.8 right-click: open the item, as in Inventory."""
+        item_id = self.selected_id()
+        if item_id is not None:
+            from .ui import ItemDialog
+            ItemDialog(self.app, self.current_area(), self.app.db.get_item(item_id),
+                       lambda: self.refresh(keep=item_id))
+
+    def delete(self):
+        item_id = self.selected_id()
+        if item_id is not None:
+            from .ui import delete_item
+            delete_item(self, self.app, item_id, self.refresh)
+
     def write_pdf(self, path):
         pdf.count_sheet_pdf(self.app.db, path)
 
@@ -219,9 +236,29 @@ class OrderScreen(_PrintMixin, tk.Frame):
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
+        row_menu(self.tree, lambda iid: [("Edit", self.edit), ("Delete", self.delete)]
+                 if iid.startswith("i") else [])
         self.status = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), anchor="w")
         self.status.pack(fill="x")
         self.refresh()
+
+    def selected_id(self):
+        sel = self.tree.selection()
+        return int(sel[0][1:]) if sel and sel[0].startswith("i") else None
+
+    def edit(self):
+        """0.3.8 right-click: open the item, as in Inventory."""
+        item_id = self.selected_id()
+        if item_id is not None:
+            from .ui import ItemDialog
+            item = self.app.db.get_item(item_id)
+            ItemDialog(self.app, item["area"], item, self.refresh)
+
+    def delete(self):
+        item_id = self.selected_id()
+        if item_id is not None:
+            from .ui import delete_item
+            delete_item(self, self.app, item_id, self.refresh)
 
     def empty_message(self):
         """Say WHY the sheet is empty: it lists only items that have a par and are below it."""
@@ -247,7 +284,7 @@ class OrderScreen(_PrintMixin, tk.Frame):
         for vendor, lines in groups:
             self.tree.insert("", "end", tags=("vendor",), values=(vendor, "", ""))
             for ln in lines:
-                self.tree.insert("", "end", values=(
+                self.tree.insert("", "end", iid=f"i{ln['id']}", values=(
                     "    " + ln["description"], f"{units.fmt(ln['par'])} {rules.unit_label(ln['par'], ln['unit'])}",
                     ln["qty_text"]))
         focus_list(self.tree)

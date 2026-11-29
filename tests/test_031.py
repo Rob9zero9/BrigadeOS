@@ -139,7 +139,7 @@ class CanWeightCosting(unittest.TestCase):
                   drained_weight_unit=None)
         with self.assertRaises(costing.CostError) as e:
             cost(self.db, i, 1, "lb")
-        self.assertIn("can net or drained weight", str(e.exception))
+        self.assertIn("Label Net Weight", str(e.exception))      # 0.3.8 wording
         self.assertAlmostEqual(cost(self.db, i, 1, "can")["total"], 7.50)   # can still works
 
     def test_a_weight_item_cannot_be_used_by_the_can(self):
@@ -534,7 +534,8 @@ class StepDialogsAndLayout(unittest.TestCase):
                     dlg.text.insert("1.0", f"Long step number {n}: " + "mix and fold gently " * 8)
                     dlg.save_btn.invoke(); app.update()
                 self.assertEqual(len(db.list_steps(r)), 9)
-                for btn in (scr.add_step_top, *scr.step_buttons.values()):
+                self.assertFalse(hasattr(scr, "add_step_top"))     # 0.3.8: top one removed
+                for btn in scr.step_buttons.values():
                     self.assertTrue(fully_visible(app, btn), btn.cget("text"))
             else:
                 for n in range(12):
@@ -554,7 +555,7 @@ class StepDialogsAndLayout(unittest.TestCase):
 
     def test_add_step_still_visible_at_a_smaller_window(self):
         app, db, r, scr = self.open_dish(steps=6, size="900x600+0+0")
-        for btn in (scr.add_step_top, *scr.step_buttons.values()):
+        for btn in scr.step_buttons.values():
             self.assertTrue(fully_visible(app, btn), btn.cget("text"))
         app.destroy()
 
@@ -607,7 +608,7 @@ class StepDialogsAndLayout(unittest.TestCase):
             app.update()
             popup.assert_called_once()
         self.assertEqual(scr.steps.selection(), (ids[2],))
-        self.assertEqual(scr.step_popup.entrycget(0, "label"), "Edit")
+        self.assertEqual(scr.steps._popup.entrycget(0, "label"), "Edit")
         app.destroy()
 
     def test_menu_actions_edit_delete_insert_and_move(self):
@@ -750,12 +751,13 @@ class AddItemDialog(unittest.TestCase):
             for c in w.winfo_children():
                 yield c
                 yield from walk(c)
-        weight_boxes = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
-                        and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)]
-        self.assertGreaterEqual(len(weight_boxes), 4)  # on hand, net, drained, vendor
-        # 0.3.7: Purchase Weight or Volume offers only weights and volumes
+        # 0.3.8: On Hand, Purchase Weight or Volume and Vendor Sells By use the one
+        # standard list; the label net and drained weights take weights only
+        std = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
+               and tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
+        self.assertEqual(len(std), 3)
         self.assertEqual(len([c for c in walk(dlg) if c.winfo_class() == "TCombobox" and
-                              tuple(c.cget("values")) == tuple(units.PURCHASE_UNITS)]), 1)
+                              tuple(c.cget("values")) == tuple(units.WEIGHT_UNITS)]), 2)
         app.destroy()
 
     def test_par_shows_the_items_unit_and_follows_it(self):

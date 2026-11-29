@@ -14,6 +14,7 @@ from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, modal, money_text, release_grab,
                         restore_grab, searchable_combo, unit_combo)
+from .ui_common import confirm, row_menu
 
 
 def pick_font(root):
@@ -332,6 +333,7 @@ class InventoryScreen(tk.Frame):
             page.grid_columnconfigure(0, weight=1)
             tree.hsb = hsb
             tree.bind("<Double-1>", lambda e: self.edit())
+            row_menu(tree, self.menu_entries)       # 0.3.8: right-click Edit / Delete
             self.trees[area] = tree
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.update_empty_hint())
         self.nb.bind("<Down>", lambda e: focus_list(self.trees[self.current_area()]))
@@ -414,7 +416,8 @@ class InventoryScreen(tk.Frame):
                 pour = (costing.pour_text(db, item, app.money)
                         if item["area"] == "Bar" else "")
                 from . import sds as _sds
-                sds_txt = _sds.describe(item.get("sds"))
+                # 0.3.8: just "Link" when a web link is saved, else blank.
+                sds_txt = "Link" if _sds.is_link(item.get("sds")) else ""
                 status = ""
                 if rules.is_low(item):
                     status = "LOW"
@@ -446,20 +449,32 @@ class InventoryScreen(tk.Frame):
             return
         ItemDialog(self.app, self.current_area(), self.app.db.get_item(item_id), self.refresh)
 
+    def menu_entries(self, iid):
+        if not iid:
+            return [("Add Item", self.add)]
+        return [("Edit", self.edit), ("Delete", self.delete), None, ("Add Item", self.add)]
+
     def delete(self):
         item_id = self.selected_id()
         if item_id is None:
             messagebox.showinfo("Delete", "Click an item first.", parent=self)
             return
-        item = self.app.db.get_item(item_id)
-        if messagebox.askyesno("Delete item", f"Delete '{item['description']}'?\nThis cannot be undone.",
-                               icon="warning", default="no", parent=self):
-            try:
-                self.app.db.delete_item(item_id)
-            except ValueError as e:
-                messagebox.showerror("Cannot delete", str(e), parent=self)
-                return
-            self.refresh()
+        delete_item(self, self.app, item_id, self.refresh)
+
+
+def delete_item(parent, app, item_id, done):
+    """Ask, then delete one inventory item (Inventory, Inventory Count and the Order Sheet)."""
+    item = app.db.get_item(item_id)
+    if item and confirm(parent, "Delete item", f"Delete '{item['description']}'?\n"
+                        "This cannot be undone."):
+        try:
+            app.db.delete_item(item_id)
+        except ValueError as e:
+            messagebox.showerror("Cannot delete", str(e), parent=parent)
+            return False
+        done()
+        return True
+    return False
 
 
 # ----------------------------------------------------------------------
@@ -505,21 +520,27 @@ class ItemDialog(tk.Toplevel):
         self.row = 0
         self.field("Storage area", self.combo("area", rules.AREAS))
         self.field("Description", ttk.Entry(self.body, textvariable=self.v["description"], width=38))
-        self.field("On hand", self.pair("on_hand", "unit", units.MASTER_UNITS, "Unit"))
+        # 0.3.8: On Hand, Purchase Weight or Volume and Vendor Sells By all use the ONE
+        # standard unit list, in every storage area.
+        self.field("On hand", self.pair("on_hand", "unit", units.STANDARD_UNITS, "Unit"))
         # purchased-only
         self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
         self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
                                              "number of units in the case, e.g. 6"), "p")
         self.field("Pack size", self.pack_size_box(), "p")
-        # 0.3.7: only weights and volumes here (a count like btl goes in On hand).
         self.field("Purchase weight or volume", self.pair(
-            "purchase_weight", "weight_unit", units.PURCHASE_UNITS, None,
-            "what the price buys, e.g. 18 kg, 750 mL, 1 gal"), "p")
+            "purchase_weight", "weight_unit", units.STANDARD_UNITS, None,
+            "what the price buys, e.g. 18 kg, 750 mL, 1 case"), "p")
         self.field("Price", self.money_box("price"), "p")
-        self.field("Can net weight", self.pair("net_weight", "net_weight_unit",
-                                               units.MASTER_UNITS, None), "p")
-        self.field("Can drained weight", self.pair("drained_weight", "drained_weight_unit",
-                                                   units.MASTER_UNITS, None), "p")
+        # 0.3.8: the label net weight works for ANY item (a can, a bottle of beer, a jar of
+        # oyster sauce). With a volume too, the item can be used in g or mL on a recipe.
+        self.field("Label net weight", self.pair("net_weight", "net_weight_unit",
+                                                 units.WEIGHT_PICK, None,
+                                                 "what the label says one weighs, e.g. 1,150 g"),
+                   "p")
+        self.field("Drained weight", self.pair("drained_weight", "drained_weight_unit",
+                                               units.WEIGHT_PICK, None,
+                                               "cans only, optional"), "p")
         par_row = tk.Frame(self.body, bg=BG)
         ttk.Entry(par_row, textvariable=self.v["par"], width=12).pack(side="left")
         self.par_unit = tk.Label(par_row, text="", bg=BG, fg=CHARCOAL,
@@ -615,7 +636,7 @@ class ItemDialog(tk.Toplevel):
         so the person has to pick one (nothing is guessed)."""
         if item and item.get(kind + "_weight") is not None:
             return tk.StringVar(value=item.get(kind + "_weight_unit") or "")
-        return tk.StringVar(value="lb")
+        return tk.StringVar(value="g")
 
     def hinted(self, widget_cls, key, width, hint):
         fr = tk.Frame(self.body, bg=BG)
@@ -634,8 +655,11 @@ class ItemDialog(tk.Toplevel):
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self.fill_from_pack_size())
         self.pack_cb = cb
-        tk.Label(fr, text="  pick one, or type your own", bg=BG, fg=STEEL,
-                 font=(self.app.family, 10)).pack(side="left")
+        self.pack_hint = tk.Label(fr, text="  pick one, or type your own", bg=BG, fg=STEEL,
+                                  font=(self.app.family, 10))
+        self.pack_hint.pack(side="left")
+        self._suggested = None
+        self.v["pack_count"].trace_add("write", lambda *a: self.refill_from_pack_count())
         return fr
 
     def liquid_default(self):
@@ -650,17 +674,48 @@ class ItemDialog(tk.Toplevel):
         elif not liquid and cur in ("", "L"):
             self.v["weight_unit"].set("kg")
 
-    def fill_from_pack_size(self):
-        """Picking a size from the list (1 L bottle, Half keg ...) fills Purchase Weight or
-        Volume, every time: picking is a choice. Typing your own size never changes it."""
+    def pack_count_value(self):
         try:
             pc = float(self.v["pack_count"].get())
+            return pc if pc > 0 else None
         except (TypeError, ValueError):
-            pc = None
-        got = rules.pack_size_amount(self.v["pack_size"].get(), self.v["unit"].get(), pc)
+            return None
+
+    def fill_from_pack_size(self):
+        """Picking a size from the list SUGGESTS Purchase Weight or Volume (the amount and
+        its unit). Both stay free: change either one afterwards and nothing snaps back, and
+        the unit list is never cut down. A case uses the Pack Count (12 x 750 mL); a case
+        with no Pack Count yet says to type it. Typing your own size never changes anything."""
+        label = self.v["pack_size"].get()
+        pc = self.pack_count_value()
+        if rules.is_case_pack(label) and self.v["unit"].get() in ("", "each"):
+            self.v["unit"].set("case")
+        got = rules.pack_size_amount(label, self.v["unit"].get(), pc)
         if got:
             self.v["purchase_weight"].set(fmt_num(got[0]))
             self.v["weight_unit"].set(got[1])
+            self._suggested = (fmt_num(got[0]), got[1])
+            self.pack_hint.config(text="  suggested Purchase Weight or Volume (change it freely)",
+                                  fg=STEEL)
+        elif rules.is_case_pack(label) and rules.pack_size_each(label):
+            self._suggested = None
+            self.pack_hint.config(text="  type the Pack Count (how many in the case)",
+                                  fg="#9A6700")
+        else:
+            self._suggested = None
+            self.pack_hint.config(text="  pick one, or type your own", fg=STEEL)
+
+    def refill_from_pack_count(self):
+        """A case size follows the Pack Count, but only while Purchase Weight or Volume is
+        still the suggestion (or empty). A number you typed yourself is never overwritten."""
+        label = self.v["pack_size"].get()
+        if not (rules.pack_size_each(label) and
+                (rules.is_case_pack(label) or self.v["unit"].get() in ("case", "half case"))):
+            return
+        now = ((self.v["purchase_weight"].get() or "").strip(), self.v["weight_unit"].get())
+        if now[0] and now != self._suggested:
+            return
+        self.fill_from_pack_size()
 
     def show_pour(self):
         """Live 'Cost per Pour' on a Bar item, worked out from what is typed (not saved yet)."""
@@ -753,7 +808,7 @@ class ItemDialog(tk.Toplevel):
     def update_case_units(self):
         """Every unit box uses the same master list. A unit that cannot convert is caught
         on Save, with a plain message, rather than hidden."""
-        values = list(units.MASTER_UNITS)
+        values = list(units.STANDARD_UNITS)
         self.case_cb.configure(values=values, height=len(values))
 
     def linked_recipe_id(self):

@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from brigadeos import costing, pdf, units  # noqa: E402
 from brigadeos.db import Database, friendly_number  # noqa: E402
 from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, texts  # noqa: E402
-from test_032 import MASTER, _fresh_tk, gui  # noqa: E402
+from test_032 import MASTER, STANDARD, _fresh_tk, gui  # noqa: E402
 
 
 def ciabatta(db):
@@ -154,10 +154,11 @@ class UnitChoicesAndMessages(unittest.TestCase):
             self.db.add_item(dict(area="Dry", description="Flour", unit="kg",
                                   vendor_case_amount=10, vendor_case_unit="cup"))
         self.assertIn("convert", str(e.exception).lower())
+        # 0.3.8: a count is fine to buy by (1 case, 1 bag); a made-up unit is not
         with self.assertRaises(ValueError) as e:
             self.db.add_item(dict(area="Dry", description="Flour 2", unit="kg",
-                                  purchase_weight=1, weight_unit="each"))
-        self.assertIn("weight", str(e.exception).lower())
+                                  purchase_weight=1, weight_unit="splash"))
+        self.assertIn("unit from the list", str(e.exception).lower())
 
 
 class OlderFilesCarryOver(unittest.TestCase):
@@ -400,16 +401,16 @@ class UnitDropdowns(unittest.TestCase):
         dlg = dialogs(app)[0]
         values_sets = [list(cb.cget("values")) for cb in self.combos(dlg)]
         # On hand and Vendor sells by (and the other unit boxes) are the full master list
-        master_boxes = [v for v in values_sets if v == MASTER]
-        self.assertGreaterEqual(len(master_boxes), 2, values_sets)
+        # 0.3.8: On hand, Purchase and Vendor sells by are the one standard list
+        master_boxes = [v for v in values_sets if v == STANDARD]
+        self.assertEqual(len(master_boxes), 3, values_sets)
         from brigadeos import units as _u
         for v in values_sets:
             if v:  # skip empty / non-unit boxes such as area
-                if v == list(_u.PURCHASE_UNITS):
-                    continue           # 0.3.7: Purchase Weight or Volume (weights, volumes)
-                if "g" in v or "each" in v:
-                    self.assertEqual(v, MASTER)
-                    self.assertIn("each", v)
+                if v == list(_u.WEIGHT_UNITS):
+                    continue           # label net weight and drained weight: weights only
+                if "each" in v:
+                    self.assertEqual(v, STANDARD)
         dlg.destroy()
         # Add ingredient
         app.show(DishScreen, rid, "recipe"); app.update()
@@ -451,13 +452,13 @@ class InventoryEditArrows(unittest.TestCase):
         cb = None
         def walk(w):
             nonlocal cb
-            if w.winfo_class() == "TCombobox" and list(w.cget("values") or []) == MASTER:
+            if w.winfo_class() == "TCombobox" and list(w.cget("values") or []) == STANDARD:
                 cb = cb or w
             for c in w.winfo_children():
                 walk(c)
         walk(dlg)
         self.assertIsNotNone(cb)
-        self.assertEqual(list(cb.cget("values")), MASTER)
+        self.assertEqual(list(cb.cget("values")), STANDARD)
         cb.set("g"); app.update()
         cb.focus_force(); app.update()
         cb.event_generate("<Down>"); app.update()

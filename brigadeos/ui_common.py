@@ -712,3 +712,121 @@ def set_heading(tree, key, title, width, anchor="w", stretch=False):
     tree.column(key, width=max(int(width), need), minwidth=need, anchor=anchor,
                 stretch=stretch)
     return need
+
+
+# ---- 0.3.8: right-click menus on every list ---------------------------------------------
+import sys as _sys
+# Right mouse button: Button-3 on Windows and Linux; Button-2 and Control-click on a Mac.
+RIGHT_CLICK = (("<Button-3>",) if _sys.platform != "darwin"
+               else ("<Button-2>", "<Control-Button-1>", "<Button-3>"))
+OPEN_MENUS = []           # menus showing right now (tests read it)
+
+
+def close_menu(menu):
+    """Close a right-click menu and give back any grab it held. Safe to call twice."""
+    try:
+        if menu.winfo_exists() and menu.winfo_ismapped():
+            menu.tk.call("tk::MenuUnpost", menu)
+    except Exception:
+        try:
+            menu.unpost()
+        except Exception:
+            pass
+    if menu in OPEN_MENUS:
+        OPEN_MENUS.remove(menu)
+
+
+def popup_menu(menu, x, y):
+    """Show a right-click menu at (x, y) on the screen.
+
+    It closes on a click anywhere else, on Esc, or when BrigadeOS loses focus; picking a
+    choice runs it. (0.3.7 and older released the menu's grab right after showing it: on
+    Linux that left it stuck open until a choice was made.)"""
+    def lost_focus(_e=None):
+        def check():
+            try:
+                f = menu.focus_get()
+            except Exception:
+                f = None
+            if f is not menu:
+                close_menu(menu)
+        menu.after(60, check)
+    menu.bind("<Escape>", lambda e: (close_menu(menu), "break")[1])
+    menu.bind("<FocusOut>", lost_focus)
+    menu.bind("<Unmap>", lambda e: OPEN_MENUS.remove(menu) if menu in OPEN_MENUS else None)
+    OPEN_MENUS.append(menu)
+    try:
+        menu.tk_popup(x, y)
+    except Exception:
+        close_menu(menu)
+        return
+    if _sys.platform.startswith("win") or _sys.platform == "darwin":
+        if menu in OPEN_MENUS:          # Windows and Mac wait for the menu, then it is gone
+            OPEN_MENUS.remove(menu)
+
+
+def build_menu(parent, entries):
+    """entries: (label, command) or (label, command, enabled) tuples; None is a line."""
+    import tkinter as tk
+    menu = tk.Menu(parent, tearoff=0)
+    for e in entries:
+        if e is None:
+            menu.add_separator()
+            continue
+        label, cmd = e[0], e[1]
+        on = e[2] if len(e) > 2 else True
+        menu.add_command(label=label, command=cmd, state="normal" if on else "disabled")
+    return menu
+
+
+def row_menu(tree, entries_for):
+    """Give a list (Treeview) a right-click menu. entries_for(iid) returns the menu entries
+    for the row under the mouse (iid is '' on empty space). The row is selected first, so
+    Edit and Delete act on the row you clicked. The Menu key or Shift+F10 opens it for the
+    selected row from the keyboard."""
+    def show(event, keyboard=False):
+        if keyboard:
+            sel = tree.selection()
+            iid = sel[0] if sel else ""
+            bbox = tree.bbox(iid) if iid else None
+            x = tree.winfo_rootx() + (bbox[0] + 20 if bbox else 20)
+            y = tree.winfo_rooty() + (bbox[1] + bbox[3] if bbox else 20)
+        else:
+            iid = tree.identify_row(event.y)
+            x, y = event.x_root, event.y_root
+        if iid:
+            tree.selection_set(iid)
+            tree.focus(iid)
+        tree.focus_set()
+        entries = entries_for(iid)
+        if not entries:
+            return "break"
+        menu = build_menu(tree, entries)
+        tree._popup = menu
+        popup_menu(menu, x, y)
+        return "break"
+    for seq in RIGHT_CLICK:
+        tree.bind(seq, show)
+    tree.bind("<Shift-F10>", lambda e: show(e, True))
+    if not _sys.platform.startswith("win") and _sys.platform != "darwin":
+        tree.bind("<Menu>", lambda e: show(e, True))
+    else:
+        tree.bind("<App>", lambda e: show(e, True))
+    tree._menu_entries = entries_for
+    tree._menu_show = show
+    return show
+
+
+def order_entries(ids, iid, edit, delete, insert=None, move=None, extra=()):
+    """The menu for a list where order matters: Edit, Delete, Insert Above/Below, Move Up/Down."""
+    first, last = bool(ids) and iid == ids[0], bool(ids) and iid == ids[-1]
+    out = [("Edit", edit), ("Delete", delete)]
+    if insert:
+        out += [None, ("Insert Above", lambda: insert("above")),
+                ("Insert Below", lambda: insert("below"))]
+    if move:
+        out += [None, ("Move Up", lambda: move(-1), not first),
+                ("Move Down", lambda: move(1), not last)]
+    if extra:
+        out += [None] + list(extra)
+    return out

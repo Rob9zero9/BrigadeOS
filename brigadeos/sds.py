@@ -18,7 +18,14 @@ class SDSError(ValueError):
 
 
 def is_link(ref):
-    return bool(re.match(r"^https?://\S+$", (ref or "").strip(), re.I))
+    """A web link: https://... or http://..., or www.... (0.3.8)."""
+    return bool(re.match(r"^(https?://|www\.)\S+$", (ref or "").strip(), re.I))
+
+
+def web_address(ref):
+    """The address to open for a link: 'www.x.com/a.pdf' -> 'https://www.x.com/a.pdf'."""
+    ref = (ref or "").strip()
+    return ref if re.match(r"^https?://", ref, re.I) else "https://" + ref
 
 
 def sds_dir(db):

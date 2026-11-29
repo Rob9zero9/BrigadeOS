@@ -9,23 +9,28 @@ GRAMS = {"kg": 1000.0, "g": 1.0, "lb": 453.59237, "oz": 28.349523125}
 MILLILITERS = {"L": 1000.0, "mL": 1.0, "gal": 3785.411784, "qt": 946.352946,
                "pt": 473.176473, "cup": 236.5882365, "fl oz": 29.5735295625,
                "tbsp": 14.78676478125, "tsp": 4.92892159375}
-# "can" is one pack unit, exactly the same as "each".
-# 0.3.6 bar units: a bottle (btl), a keg and a half keg each count as ONE container. How much
-# is in it (750 mL, 15.5 gal) goes in Purchase Weight or Volume, so pours can be costed.
-COUNT = {"each": 1.0, "can": 1.0, "dozen": 12.0, "btl": 1.0, "keg": 1.0, "half keg": 1.0}
+# 0.3.8: ONE standard list of item units, the same for every storage area. Counted
+# containers (each, can, bottle, bag, box, pack, keg, half keg) are ONE container each; what
+# is in it (750 mL, 15.5 gal) goes in Purchase Weight or Volume. A dozen is 12. A case is the
+# Pack Count (how many in it, typed on the item, never guessed), and a half case is half that.
+COUNT = {"each": 1.0, "dozen": 12.0, "can": 1.0, "bottle": 1.0, "keg": 1.0, "half keg": 1.0,
+         "bag": 1.0, "box": 1.0, "pack": 1.0}
+CASES = {"case": 1.0, "half case": 0.5}
 
-# THE one master unit list. Every unit box in the program draws from it, in this order.
 WEIGHT_UNITS = ["g", "kg", "oz", "lb"]
+# every volume a recipe line can use (tsp, tbsp, cup and pt stay for recipe lines)
 VOLUME_UNITS = ["mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
-COUNT_UNITS = ["each", "dozen", "case", "btl", "keg", "half keg"]
-MASTER_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS + ["can"]
-# Boxes for an item's own unit (On hand, Vendor sells by, serving size, batch yield) leave
-# out "can": a can only makes sense on a recipe line of a counted item with a can weight.
-ITEM_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
-WEIGHT_PICK = WEIGHT_UNITS              # the unit boxes for a can weight (weight units only)
-# 0.3.6: what you can buy by: a weight, or a volume (L, mL, gal, fl oz ... for chemicals,
-# liquor, wine and beer). The price is for that much.
-PURCHASE_UNITS = WEIGHT_UNITS + VOLUME_UNITS
+STANDARD_VOLUMES = ["mL", "L", "fl oz", "qt", "gal"]
+COUNT_UNITS = ["each", "dozen", "can", "bottle", "case", "half case", "keg", "half keg",
+               "bag", "box", "pack"]
+# THE standard unit list: On Hand, Purchase Weight or Volume, and Vendor Sells By, in every
+# storage area. No filtering by area: a can of tomatoes and a can of beer are both a can.
+STANDARD_UNITS = WEIGHT_UNITS + STANDARD_VOLUMES + COUNT_UNITS
+# Recipe lines, serving size and batch yield: the standard list plus the kitchen measures.
+MASTER_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
+ITEM_UNITS = STANDARD_UNITS
+PURCHASE_UNITS = STANDARD_UNITS
+WEIGHT_PICK = WEIGHT_UNITS              # the unit box for the label net / drained weight
 # Pour sizes for the bar: volumes only.
 POUR_UNITS = ["fl oz", "mL"]
 TEMP_UNITS = ["°C", "°F"]
@@ -42,16 +47,23 @@ class UnitError(ValueError):
 MILLILITERS["ml"] = MILLILITERS["mL"]     # an old "ml" still converts (never shown in a list)
 
 
+# 0.3.8: the old short names an older BrigadeOS saved (or a person types) -> the one name.
+OLD_NAMES = {"btl": "bottle", "btls": "bottle", "bottles": "bottle", "bt": "bottle",
+             "cs": "case", "cases": "case", "ea": "each", "doz": "dozen", "dz": "dozen",
+             "pk": "pack", "pkg": "pack", "bx": "box", "cans": "can", "bags": "bag",
+             "kegs": "keg", "half-keg": "half keg", "half-case": "half case"}
+
+
 def normalize(unit):
-    """The one spelling of a unit: 'ml' -> 'mL', 'l' -> 'L'; anything else as it is."""
+    """The one spelling of a unit: 'ml' -> 'mL', 'l' -> 'L', 'btl' -> 'bottle'."""
     if not isinstance(unit, str):
         return unit
-    u = unit.strip()
+    u = " ".join(unit.split())
     if u.lower() == "ml":
         return "mL"
     if u == "l":
         return "L"
-    return u
+    return OLD_NAMES.get(u.lower(), u)
 
 
 def dimension(unit, pack_count=None):
@@ -60,9 +72,9 @@ def dimension(unit, pack_count=None):
         return "weight"
     if unit in MILLILITERS:
         return "volume"
-    if unit in COUNT or (unit == "case" and pack_count):
+    if unit in COUNT or (unit in CASES and pack_count):
         return "count"
-    if unit == "case":
+    if unit in CASES:
         return "case"
     raise UnitError(f"Unknown unit '{unit}'.")
 
@@ -76,8 +88,8 @@ def to_base(amount, unit, pack_count=None):
     if dim == "volume":
         return dim, amount * MILLILITERS[unit]
     if dim == "count":
-        return dim, amount * (pack_count if unit == "case" else COUNT[unit])
-    return dim, float(amount)
+        return dim, amount * (pack_count * CASES[unit] if unit in CASES else COUNT[unit])
+    return dim, float(amount) * CASES[unit]        # no pack count: counted in cases
 
 
 def base_per_unit(unit, pack_count=None):
@@ -121,7 +133,7 @@ def family_units(unit, pack_count=None):
     """The part of the master list that converts to this unit: weight with weight, volume with
     volume, counts with counts. Used by every box that has to match another unit."""
     try:
-        dim = dimension(unit, pack_count or 1 if unit == "case" else pack_count)
+        dim = dimension(unit, pack_count or 1 if unit in CASES else pack_count)
     except UnitError:
         return list(ITEM_UNITS)
     return list({"weight": WEIGHT_UNITS, "volume": VOLUME_UNITS, "count": COUNT_UNITS,
