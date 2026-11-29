@@ -14,6 +14,8 @@ Derrek's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean w
   adds its real cost to the dish.
 - Used everywhere money shows: price boxes, Inventory, cost cards, cost per pour
   and per beer, and the PDFs.
+- In won, a cost per gram or per mL shows per kg or per L instead (₩8,900/kg,
+  not ₩9/g), so the line adds up: 600 g of kimchi at ₩8,900/kg is ₩5,340.
 
 **Baker's Percentage: type the weights, get the %**
 - The % works out as you type each weight. No button to press.
@@ -71,7 +73,7 @@ Derrek's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean w
 - Data file layout 9. A file from 0.3.6 or older that has "ml" in it is changed
   to "mL" when opened. A safety copy is saved first in ~/BrigadeOS/snapshots
   (before-upgrade-<date>.db). Nothing else changes.
-- 35 new tests (387 in all).
+- 37 new tests (389 in all).
 
 ## 0.3.6-beta (2026-11-29) - Yields page, baker's percentage, bar pours and SDS
 

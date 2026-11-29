@@ -47,11 +47,11 @@ class SettingsScreen(tk.Frame):
 
         self.row_label(left, "Currency")
         self.cur_var = tk.StringVar(value=self.db.currency() or "")
-        self.cur_cb = ttk.Combobox(left, textvariable=self.cur_var, values=rules.CURRENCIES,
-                                   width=6, state="readonly", font=(f, 13, "bold"))
         cur_line = tk.Frame(left, bg="#FFFFFF")
         cur_line.pack(anchor="w", pady=(2, 0))
-        self.cur_cb.pack(in_=cur_line, side="left")
+        self.cur_cb = ttk.Combobox(cur_line, textvariable=self.cur_var, values=rules.CURRENCIES,
+                                   width=6, state="readonly", font=(f, 13, "bold"))
+        self.cur_cb.pack(side="left")
         self.cur_name = tk.Label(cur_line, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 10))
         self.cur_name.pack(side="left", padx=(10, 0))
         self.cur_cb.bind("<<ComboboxSelected>>", self.change_currency)

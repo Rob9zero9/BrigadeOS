@@ -71,6 +71,14 @@ class WonFormat(unittest.TestCase):
         self.assertAlmostEqual(card["food_total"], 1.3942)       # not rounded in the math
         self.assertEqual(rules.format_money(card["food_total"], "₩"), "₩2")
 
+    def test_unit_cost_per_gram_in_won_shows_per_kg(self):
+        u = rules.unit_cost_text
+        self.assertEqual(u(8.9, "g", "₩"), "₩8,900/kg")        # not ₩9/g
+        self.assertEqual(u(1.2, "mL", "₩"), "₩1,200/L")
+        self.assertEqual(u(1500, "each", "₩"), "₩1,500/each")
+        self.assertEqual(u(0.0089, "g", "$"), "$0.0089/g")    # dollars as before
+        self.assertEqual(u(None, "g", "₩"), "—")
+
     def test_form_box_shows_whole_won_without_cents(self):
         from brigadeos.ui_common import money_text
         self.assertEqual(money_text(9575, "₩"), "9575")
@@ -101,6 +109,19 @@ class WonPDF(unittest.TestCase):
         self.assertIn(b"22,740", data)                     # 18,950 x 1.2 = 22,740
         self.assertNotIn(b"?22", data)
         self.assertNotIn(b"22,740.00", data)
+
+    def test_kimchi_jjigae_line_costs_add_up_per_kg(self):
+        db = won_db()
+        k = db.add_item(dict(area="Cold", description="Kimchi", unit="kg", price=8900,
+                             purchase_weight=1, weight_unit="kg"))
+        r = db.add_recipe("Jjigae", portions=4)
+        db.add_costed_line(r, k, 600, "g")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "c.pdf")
+            pdf.cost_card_pdf(db, r, path)
+            data = open(path, "rb").read()
+        self.assertIn(b"8,900/kg", data)
+        self.assertIn(b"5,340", data)
 
     def test_plain_text_still_uses_tj(self):
         self.assertEqual(pdf._show("Food total"), b"(Food total) Tj")
@@ -146,6 +167,14 @@ class WonScreens(unittest.TestCase):
                 for iid in tree.get_children():
                     rows.append(" ".join(str(x) for x in tree.item(iid, "values")))
             self.assertTrue(any("₩18,950/kg" in r_ and "₩22,740" in r_ for r_ in rows), rows)
+            # the currency box is on screen in Settings
+            from brigadeos.ui_settings import SettingsScreen
+            app.show(SettingsScreen)
+            app.update()
+            cb = app.current.cur_cb
+            self.assertTrue(cb.winfo_viewable())
+            top = cb.winfo_containing(cb.winfo_rootx() + 5, cb.winfo_rooty() + 5)
+            self.assertIs(top, cb)                         # not hidden behind its row
         finally:
             app.destroy()
 
@@ -598,6 +627,13 @@ class NarrowInventory(unittest.TestCase):
             tree.xview_moveto(1.0)
             app.update()
             self.assertAlmostEqual(tree.xview()[1], 1.0)    # ...and the rest can be reached
+            app.geometry("1200x760+0+0")                    # a wide window: no bar
+            scr.nb.select(rules.AREAS.index("Dry"))
+            app.update()
+            self.assertFalse(scr.trees["Dry"].hsb.winfo_ismapped())
+            app.geometry("1004x678+0+0")
+            scr.nb.select(rules.AREAS.index("Bar"))
+            app.update()
             # nothing is pushed off the bottom of the window
             bar_btn = [w for w in _walk_all(scr) if w.winfo_class() == "TButton"
                        and w.cget("text") == "Add Item"][0]

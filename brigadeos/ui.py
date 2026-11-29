@@ -317,7 +317,14 @@ class InventoryScreen(tk.Frame):
             # 0.3.7: on a narrow screen (1024 px) the Bar tab's columns did not fit and were
             # cut off; a side-to-side scroll bar shows the rest.
             hsb = ttk.Scrollbar(page, orient="horizontal", command=tree.xview)
-            tree.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
+            def xset(first, last, hsb=hsb):
+                # only shown when the columns are wider than the window
+                if float(first) <= 0.0 and float(last) >= 1.0:
+                    hsb.grid_remove()
+                else:
+                    hsb.grid()
+                hsb.set(first, last)
+            tree.configure(yscrollcommand=sb.set, xscrollcommand=xset)
             tree.grid(row=0, column=0, sticky="nsew")
             sb.grid(row=0, column=1, sticky="ns")
             hsb.grid(row=1, column=0, sticky="ew")

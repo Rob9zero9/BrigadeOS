@@ -326,8 +326,7 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         pdf.text(SX, pdf.y, u, 10)
         pdf.text(YX, pdf.y, "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
                  10, align="right")
-        pdf.text(UX, pdf.y, _money(cur, uc, True) + (f"/{u}" if uc else ""), 10,
-                 align="right")
+        pdf.text(UX, pdf.y, rules.unit_cost_text(uc, u, cur), 10, align="right")
         pdf.text(W - MARGIN, pdf.y, _money(cur, c["total"]), 10, align="right")
         pdf.y -= 15
     pdf.line(MARGIN, pdf.y + 5, W - MARGIN, pdf.y + 5)
@@ -351,7 +350,11 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         ]
     pdf.need(18 * len(rows))
     for label, val, bold in rows:
-        pdf.text(W - MARGIN - 230, pdf.y, title_case(label), 10.5, bold=bold)
+        label, size = title_case(label), 10.5
+        room = 230 - text_width(val, 10.5, bold) - 10     # never run into the number
+        while size > 7.5 and text_width(label, size, bold) > room:
+            size -= 0.5
+        pdf.text(W - MARGIN - 230, pdf.y, label, size, bold=bold)
         pdf.text(W - MARGIN, pdf.y, val, 10.5, bold=bold, align="right")
         pdf.y -= 17
     if card["errors"]:

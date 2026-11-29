@@ -561,7 +561,7 @@ class DishScreen(tk.Frame):
                 self.lines.insert("", "end", iid=str(c["line"]["id"]), values=(
                     c["name"], units.fmt(v), u,
                     "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
-                    "—" if uc is None else f"{money(self.app, uc, True)}/{u}",
+                    rules.unit_cost_text(uc, u, self.app.db.currency()),
                     money(self.app, c["total"]), "★" if c["main"] else ""))
             t = self.totals
             t["food"][1].config(text=money(self.app, card["food_total"]))
@@ -995,7 +995,7 @@ class IngredientDialog(tk.Toplevel):
             c = costing.line_cost(self.db, dict(item_id=item["id"], amount=amt,
                                                 unit=self.unit.get()), 1.0, {self.screen.rid})
             self.preview.config(text=f"{units.fmt(amt)} {self.unit.get()} × "
-                                f"{money(self.screen.app, c['unit_cost'], True)}/{self.unit.get()}"
+                                f"{rules.unit_cost_text(c['unit_cost'], self.unit.get(), self.screen.app.db.currency())}"
                                 f" = {money(self.screen.app, c['total'])}")
         except (ValueError, costing.CostError, units.UnitError) as e:
             self.preview.config(text=str(e) if isinstance(e, costing.CostError) else "")

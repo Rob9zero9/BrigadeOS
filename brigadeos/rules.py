@@ -46,6 +46,22 @@ def format_money(v, cur, small=False):
         return f"{cur}{v:,.4f}"
     return f"{cur}{v:,.2f}"
 
+
+# 0.3.7: in whole won, a cost per gram or per mL is shown per kg or per L instead. ₩8.9 a
+# gram would round up to ₩9/g, and 600 g × ₩9 is not the ₩5,340 the line really costs;
+# ₩8,900/kg reads true. Display only.
+_PER_BIG = {"g": ("kg", 1000.0), "mL": ("L", 1000.0), "ml": ("L", 1000.0)}
+
+
+def unit_cost_text(v, unit, cur):
+    """'$0.0089/g', or in won '₩8,900/kg'. '—' when there is no cost."""
+    if v is None:
+        return "—"
+    if (cur or "") in WHOLE_CURRENCIES and unit in _PER_BIG:
+        big, k = _PER_BIG[unit]
+        return f"{format_money(v * k, cur)}/{big}"
+    return f"{format_money(v, cur, small=True)}/{unit}"
+
 # Home menu: (label, built yet?)
 MENU = [
     ("Inventory", True),
