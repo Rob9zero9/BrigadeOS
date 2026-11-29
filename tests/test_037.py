@@ -316,6 +316,261 @@ class ArrowKeys(unittest.TestCase):
             app.destroy()
 
 
+# ======================================================================
+@gui
+class BarAndChemicalForm(unittest.TestCase):
+    def dlg(self, area, item=None):
+        from brigadeos.ui import ItemDialog
+        app, db = make_app()
+        ItemDialog(app, area, item, lambda: None)
+        app.update()
+        return app, db, dialogs(app)[-1]
+
+    def unit_box(self, dlg):
+        from brigadeos import units
+        boxes = [w for w in _walk_all(dlg) if w.winfo_class() == "TCombobox"
+                 and str(w.cget("textvariable")) == str(dlg.v["weight_unit"])]
+        self.assertEqual(len(boxes), 1)
+        return boxes[0], units
+
+    def test_one_litre_bottle_fills_purchase_volume(self):
+        app, db, dlg = self.dlg("Bar")
+        try:
+            dlg.v["description"].set("Vodka")
+            dlg.v["unit"].set("btl")
+            dlg.v["purchase_weight"].set("1")
+            dlg.v["weight_unit"].set("kg")               # wrong unit from before
+            dlg.v["pack_size"].set("1 L bottle")
+            dlg.pack_cb.event_generate("<<ComboboxSelected>>")
+            app.update()
+            self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
+                             ("1", "L"))
+            dlg.v["price"].set("25")
+            dlg.save()
+            app.update()
+            it = db.list_items("Bar")[0]
+            self.assertEqual((it["purchase_weight"], it["weight_unit"], it["pack_size"]),
+                             (1.0, "L", "1 L bottle"))
+        finally:
+            app.destroy()
+
+    def test_purchase_unit_box_offers_only_weights_and_volumes(self):
+        app, db, dlg = self.dlg("Bar")
+        try:
+            cb, units = self.unit_box(dlg)
+            vals = list(cb.cget("values"))
+            self.assertEqual(vals, units.PURCHASE_UNITS)
+            for count in ("btl", "keg", "each", "case", "can"):
+                self.assertNotIn(count, vals)
+        finally:
+            app.destroy()
+
+    def test_chemical_starts_in_litres_and_food_in_kg(self):
+        app, db, dlg = self.dlg("Chemical")
+        try:
+            self.assertEqual(dlg.v["weight_unit"].get(), "L")
+            dlg.v["area"].set("Dry")
+            app.update()
+            self.assertEqual(dlg.v["weight_unit"].get(), "kg")
+            dlg.v["area"].set("Chemical")
+            app.update()
+            self.assertEqual(dlg.v["weight_unit"].get(), "L")
+            dlg.v["purchase_weight"].set("5")
+            dlg.v["weight_unit"].set("gal")
+            dlg.v["area"].set("Dry")                     # a typed amount and unit are kept
+            app.update()
+            self.assertEqual(dlg.v["weight_unit"].get(), "gal")
+        finally:
+            app.destroy()
+
+    def test_friendly_message_for_a_count_unit(self):
+        from brigadeos.db import clean_item
+        with self.assertRaises(ValueError) as e:
+            clean_item(dict(area="Bar", description="Vodka", unit="btl", purchase_weight=1,
+                            weight_unit="btl"))
+        msg = str(e.exception)
+        self.assertIn("goes in On hand", msg)
+        self.assertNotIn("Traceback", msg)
+
+
+class SDSList(unittest.TestCase):
+    def test_pdf_lists_every_chemical_with_its_link(self):
+        db = Database(":memory:")
+        db.set_currency("$")
+        db.add_item(dict(area="Chemical", description="Clorox Regular Bleach", unit="L",
+                         vendor="Costco", sds="https://www.thecloroxcompany.com/wp-content/"
+                         "uploads/2022/08/cloroxregular-bleach12015-06-12.pdf"))
+        db.add_item(dict(area="Chemical", description="Quat sanitizer", unit="L",
+                         vendor="Ecolab", sds="sds/quat.pdf"))           # a 0.3.6 attached file
+        db.add_item(dict(area="Chemical", description="Oven cleaner", unit="each"))
+        db.add_item(dict(area="Dry", description="Flour", unit="kg"))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "s.pdf")
+            pdf.sds_list_pdf(db, path)
+            data = open(path, "rb").read()
+        self.assertTrue(data.startswith(b"%PDF"))
+        for t in (b"SDS List", b"Item", b"Vendor", b"Storage Area", b"SDS Link",
+                  b"Clorox Regular Bleach", b"Costco", b"Chemical", b"thecloroxcompany",
+                  b"Quat sanitizer", b"sds/quat.pdf", b"None yet: ask the vendor",
+                  b"3 chemical items"):
+            self.assertIn(t, data)
+        self.assertNotIn(b"(Flour)", data)
+
+    def test_old_attached_file_still_shows_and_saves(self):
+        from brigadeos import sds
+        db = Database(":memory:")
+        i = db.add_item(dict(area="Chemical", description="Quat", unit="L", sds="sds/q.pdf"))
+        self.assertEqual(db.get_item(i)["sds"], "sds/q.pdf")
+        self.assertEqual(sds.describe("sds/q.pdf"), "File")
+        db.update_item(i, dict(db.get_item(i), on_hand=2))
+        self.assertEqual(db.get_item(i)["sds"], "sds/q.pdf")
+
+
+@gui
+class SDSScreens(unittest.TestCase):
+    def test_form_has_a_link_box_only_and_old_paths_show_as_text(self):
+        from brigadeos.ui import ItemDialog
+        app, db = make_app()
+        try:
+            i = db.add_item(dict(area="Chemical", description="Quat", unit="L",
+                                 sds="sds/quat.pdf"))
+            ItemDialog(app, "Chemical", db.get_item(i), lambda: None)
+            app.update()
+            dlg = dialogs(app)[-1]
+            shown = texts(dlg)
+            for gone in ("Attach File…", "Open / Print"):
+                self.assertNotIn(gone, shown)
+            self.assertEqual(dlg.v["sds"].get(), "sds/quat.pdf")
+            self.assertFalse(hasattr(dlg, "attach_sds"))
+            dlg.save()
+            app.update()
+            self.assertEqual(db.get_item(i)["sds"], "sds/quat.pdf")
+        finally:
+            app.destroy()
+
+    def test_inventory_export_sds_list_button(self):
+        from brigadeos.ui import InventoryScreen
+        app, db = make_app()
+        try:
+            db.add_item(dict(area="Chemical", description="Bleach", unit="L",
+                             sds="https://example.com/bleach.pdf"))
+            app.show(InventoryScreen)
+            app.update()
+            self.assertIn("Export SDS List", texts(app.current))
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "SDS List.pdf")
+                self.assertEqual(app.current.export_sds(path), path)
+                self.assertIn(b"example.com/bleach.pdf", open(path, "rb").read())
+            self.assertIn("SDS List saved", app.current.hint.cget("text"))
+        finally:
+            app.destroy()
+
+
+# ======================================================================
+def _ui_strings():
+    """Every fixed button, checkbox, menu and window-title text in the screen code:
+    (file, line, text). Includes the (text, command) lists that buttons are made from."""
+    import ast
+    import glob
+    root = os.path.join(os.path.dirname(__file__), "..", "brigadeos")
+    out = []
+
+    def consts(v):
+        if isinstance(v, ast.Constant) and isinstance(v.value, str):
+            return [v.value]
+        if isinstance(v, ast.IfExp):
+            return consts(v.body) + consts(v.orelse)
+        return []
+
+    for f in sorted(glob.glob(os.path.join(root, "ui*.py"))):
+        tree = ast.parse(open(f, encoding="utf-8").read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func
+                name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+                if name in ("Button", "Checkbutton", "Radiobutton"):
+                    for kw in node.keywords:
+                        if kw.arg == "text":
+                            out += [(f, node.lineno, t) for t in consts(kw.value)]
+                elif name in ("add_command", "add_checkbutton"):
+                    for kw in node.keywords:
+                        if kw.arg == "label":
+                            out += [(f, node.lineno, t) for t in consts(kw.value)]
+                elif name == "title" and node.args:
+                    out += [(f, node.lineno, t) for t in consts(node.args[0])]
+            if (isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple)
+                    and isinstance(node.target, ast.Tuple)):
+                # for key, label in (("cost", "Cost Card"), ...): Button(text=label)
+                names = [getattr(t, "id", None) for t in node.target.elts]
+                idx = None
+                for n in ast.walk(node):
+                    if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "Button":
+                        for kw in n.keywords:
+                            if kw.arg == "text" and isinstance(kw.value, ast.Name) \
+                                    and kw.value.id in names:
+                                idx = names.index(kw.value.id)
+                if idx is not None:
+                    for el in node.iter.elts:
+                        if isinstance(el, ast.Tuple) and len(el.elts) > idx:
+                            out += [(f, el.lineno, t) for t in consts(el.elts[idx])]
+    return out
+
+
+class TitleCaseEverywhere(unittest.TestCase):
+    def test_every_button_menu_and_window_title_is_title_case(self):
+        from brigadeos.labels import title_case
+        found = _ui_strings()
+        self.assertGreater(len(found), 60)                    # the scan really finds them
+        texts_ = {t for _f, _l, t in found}
+        for needed in ("Add Ingredient", "Add Uncosted Line", "Add Step", "Add Item",
+                       "Back Up Now", "Export SDS List"):
+            self.assertIn(needed, texts_)
+        bad = [(os.path.basename(f), ln, t) for f, ln, t in found if title_case(t) != t]
+        self.assertEqual(bad, [])
+
+
+@gui
+class TitleCaseOnScreen(unittest.TestCase):
+    def test_buttons_on_every_screen_and_popup(self):
+        from brigadeos.labels import title_case
+        from brigadeos import ui, ui_bakers, ui_count, ui_help, ui_recipes, ui_settings
+        from brigadeos import ui_yields
+        app, db = make_app()
+        try:
+            i = db.add_item(dict(area="Cold", description="Chicken", unit="kg", price=8,
+                                 purchase_weight=1, weight_unit="kg", par=2))
+            r = db.add_recipe("Fried chicken", portions=4)
+            db.add_costed_line(r, i, 1, "kg")
+            db.add_step(r, "Fry it.")
+            screens = [(ui.HomeScreen,), (ui.InventoryScreen,), (ui_yields.YieldsScreen,),
+                       (ui_bakers.BakersScreen,), (ui_settings.SettingsScreen,),
+                       (ui_count.CountScreen,), (ui_count.OrderScreen,),
+                       (ui_help.HowToScreen,), (ui_recipes.RecipeListScreen, "recipe"),
+                       (ui_recipes.DishScreen, r, "cost"), (ui_recipes.DishScreen, r, "recipe")]
+            bad = []
+            for spec in screens:
+                app.show(*spec)
+                app.update()
+                for w in _walk_all(app.current):
+                    if w.winfo_class() in ("TButton", "TCheckbutton"):
+                        t = str(w.cget("text"))
+                        if t and title_case(t) != t:
+                            bad.append((spec[0].__name__, t))
+            ui.ItemDialog(app, "Bar", None, lambda: None)
+            app.update()
+            for dlg in dialogs(app):
+                self.assertEqual(title_case(dlg.title()), dlg.title())
+                for w in _walk_all(dlg):
+                    if w.winfo_class() in ("TButton", "TCheckbutton"):
+                        t = str(w.cget("text"))
+                        if t and title_case(t) != t:
+                            bad.append(("ItemDialog", t))
+                dlg.destroy()
+            self.assertEqual(bad, [])
+        finally:
+            app.destroy()
+
+
 def _walk_all(w):
     yield w
     for c in w.winfo_children():

@@ -598,8 +598,11 @@ class UnitBoxesEverywhere(unittest.TestCase):
         app, db = make_app()
         dlg = self.item_dialog(app, db)
         full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.MASTER_UNITS)]
-        # area is not units; on hand, purchase, net, drained, vendor sells by = 5
-        self.assertGreaterEqual(len(full), 5)
+        # area is not units; on hand, net, drained, vendor sells by = 4
+        self.assertGreaterEqual(len(full), 4)
+        # 0.3.7: Purchase Weight or Volume is weights and volumes only (no btl, keg, each)
+        self.assertEqual(len([c for c in self.combos(dlg) if tuple(c.cget("values")) ==
+                              tuple(units.PURCHASE_UNITS)]), 1)
         for unit in ("lb", "cup", "each", "can"):
             dlg.v["unit"].set(unit); app.update()
             self.assertEqual(list(dlg.case_cb.cget("values")), list(units.MASTER_UNITS), unit)
@@ -850,20 +853,20 @@ class RecipeManagerWording(unittest.TestCase):
         app, db = make_app()
         app.show(RecipeListScreen, "recipe"); app.update()
         t = texts(app.current)
-        self.assertIn("New recipe", t)
-        self.assertNotIn("New dish", t)
+        self.assertIn("New Recipe", t)
+        self.assertNotIn("New Dish", t)
         with mock.patch("brigadeos.ui_recipes.simpledialog.askstring", return_value="Gravy") as ask:
             app.current.new(); app.update()
-        self.assertEqual(ask.call_args[0][:2], ("New recipe", "Recipe name:"))
+        self.assertEqual(ask.call_args[0][:2], ("New Recipe", "Recipe name:"))
         self.assertEqual(app.current.__class__.__name__, "DishScreen")
         self.assertEqual(app.current.recipe["name"], "Gravy")
         self.assertEqual(app.current.back_btn.cget("text"), "‹ Recipes")
         app.show(RecipeListScreen, "cost"); app.update()
         t = texts(app.current)
-        self.assertIn("New dish", t)
+        self.assertIn("New Dish", t)
         with mock.patch("brigadeos.ui_recipes.simpledialog.askstring", return_value="") as ask:
             app.current.new(); app.update()
-        self.assertEqual(ask.call_args[0][:2], ("New dish", "Dish name:"))
+        self.assertEqual(ask.call_args[0][:2], ("New Dish", "Dish name:"))
         app.destroy()
 
     def test_the_recipe_column_and_messages_follow_the_view(self):
@@ -1156,8 +1159,8 @@ class Layout1024x768(unittest.TestCase):
             app.show(DishScreen, r, view); app.update()
             for w in _walk(app.current):
                 if w.winfo_class() == "TButton" and w.cget("text") in (
-                        "Add ingredient", "Add step", "+ Add step", "Edit", "Remove",
-                        "Scale…", "Add uncosted line"):
+                        "Add Ingredient", "Add Step", "+ Add Step", "Edit", "Remove",
+                        "Scale…", "Add Uncosted Line"):
                     if w.winfo_ismapped():
                         self.assertTrue(fully_visible(app, w), (view, w.cget("text")))
         app.show(RecipeListScreen, "recipe"); app.update()

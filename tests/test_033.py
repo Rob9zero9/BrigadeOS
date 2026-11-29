@@ -401,8 +401,11 @@ class UnitDropdowns(unittest.TestCase):
         # On hand and Vendor sells by (and the other unit boxes) are the full master list
         master_boxes = [v for v in values_sets if v == MASTER]
         self.assertGreaterEqual(len(master_boxes), 2, values_sets)
+        from brigadeos import units as _u
         for v in values_sets:
             if v:  # skip empty / non-unit boxes such as area
+                if v == list(_u.PURCHASE_UNITS):
+                    continue           # 0.3.7: Purchase Weight or Volume (weights, volumes)
                 if "g" in v or "each" in v:
                     self.assertEqual(v, MASTER)
                     self.assertIn("each", v)
@@ -521,9 +524,9 @@ class Tutorial(unittest.TestCase):
         for needle in ("Save PDF prints a scaled recipe or cost card for the binder",
                        "The base recipe is never changed",
                        "Batch yield is worked out automatically",
-                       "Back to automatic",
+                       "Back to Automatic",
                        "House-Made items, such as bread in a sandwich",
-                       "Make House-Made item",
+                       "Make House-Made Item",
                        "ciabatta",
                        "sandwich",
                        "One list of units, everywhere",

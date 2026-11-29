@@ -37,6 +37,10 @@ def fmt_num(v):
     return f"{v:.4f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v))
 
 
+# 0.3.7: storage areas bought by volume, so Purchase Weight or Volume starts in L.
+LIQUID_AREAS = ("Chemical", "Bar")
+
+
 class App(tk.Tk):
     def __init__(self, db=None):
         super().__init__()
@@ -174,7 +178,7 @@ class SetupDialog(tk.Toplevel):
         self.name = tk.StringVar()
         ttk.Entry(self, textvariable=self.name, width=40).grid(
             row=4, column=0, columnspan=2, sticky="w", pady=(2, 16))
-        ttk.Button(self, text="Save and start", command=self.save).grid(
+        ttk.Button(self, text="Save and Start", command=self.save).grid(
             row=5, column=0, sticky="w")
         self.transient(app)
         self.wait_visibility()
@@ -245,7 +249,7 @@ class HomeScreen(tk.Frame):
             self.app.show(BakersScreen)
         elif label == "Settings & Backup":
             self.app.show(self.settings_cls())
-        elif label == "How to use BrigadeOS":
+        elif label == "How to Use BrigadeOS":
             from .ui_help import HowToScreen
             self.app.show(HowToScreen)
 
@@ -284,6 +288,8 @@ class InventoryScreen(tk.Frame):
         tk.Label(top, text="Inventory", font=(app.family, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
         ttk.Button(top, text="Yields", command=self.open_yields).pack(side="left")
+        ttk.Button(top, text="Export SDS List", command=self.export_sds).pack(side="left",
+                                                                            padx=(8, 0))
         tk.Label(top, text="Check the vendor label for allergens.", font=(app.family, 11),
                  fg=ALLERGEN_FG, bg=BG).pack(side="right")
 
@@ -314,7 +320,7 @@ class InventoryScreen(tk.Frame):
 
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
-        ttk.Button(bar, text="Add item", command=self.add).pack(side="left")
+        ttk.Button(bar, text="Add Item", command=self.add).pack(side="left")
         ttk.Button(bar, text="Edit", command=self.edit).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
         self.hint = tk.Label(bar, text="", font=(app.family, 10), fg=STEEL, bg=BG)
@@ -323,6 +329,31 @@ class InventoryScreen(tk.Frame):
 
     def current_area(self):
         return rules.AREAS[self.nb.index(self.nb.select())]
+
+    def export_sds(self, path=None):
+        """0.3.7: one PDF that lists every Chemical item with its SDS web link, to print for
+        the SDS binder. Saved where you pick (Downloads to start with)."""
+        from pathlib import Path
+        from tkinter import filedialog
+        from . import pdf
+        if path is None:
+            downloads = Path.home() / "Downloads"
+            path = filedialog.asksaveasfilename(
+                parent=self, title="Save the SDS List", defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf")],
+                initialdir=str(downloads if downloads.is_dir() else Path.home()),
+                initialfile="SDS List.pdf")
+        if not path:
+            return None
+        try:
+            pdf.sds_list_pdf(self.app.db, path)
+        except OSError as e:
+            messagebox.showerror("Export SDS List", "Could not save the PDF there "
+                                 f"({e.strerror or 'the file cannot be written'}). "
+                                 "Pick another folder.", parent=self)
+            return None
+        self.hint.config(text=f"SDS List saved: {path}")
+        return path
 
     def open_yields(self):
         """0.3.6: Inventory > Yields, the trim and cooked yield reference list."""
@@ -378,7 +409,7 @@ class InventoryScreen(tk.Frame):
     def update_empty_hint(self):
         area = self.current_area()
         n = len(self.trees[area].get_children())
-        self.hint.config(text="" if n else f"No items in {area} yet. Click Add item.")
+        self.hint.config(text="" if n else f"No items in {area} yet. Click Add Item.")
 
     def selected_id(self):
         tree = self.trees[self.current_area()]
@@ -416,7 +447,7 @@ class ItemDialog(tk.Toplevel):
     def __init__(self, app, area, item, on_saved):
         super().__init__(app)
         self.app, self.item, self.on_saved = app, item, on_saved
-        self.title("Edit item" if item else "Add item")
+        self.title("Edit Item" if item else "Add Item")
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         def v(k, d=""):
@@ -431,7 +462,8 @@ class ItemDialog(tk.Toplevel):
             "unit": v("unit", "each" if not item else ""),
             "pack_count": v("pack_count"), "pack_size": v("pack_size"),
             "purchase_weight": v("purchase_weight"),
-            "weight_unit": v("weight_unit", "kg"),
+            "weight_unit": v("weight_unit", "L" if (item["area"] if item else area)
+                             in LIQUID_AREAS else "kg"),
             "price": v("price"), "net_weight": v("net_weight"),
             "net_weight_unit": self.weight_unit_var(item, "net"),
             "drained_weight": v("drained_weight"),
@@ -459,9 +491,10 @@ class ItemDialog(tk.Toplevel):
         self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
                                              "number of units in the case, e.g. 6"), "p")
         self.field("Pack size", self.pack_size_box(), "p")
+        # 0.3.7: only weights and volumes here (a count like btl goes in On hand).
         self.field("Purchase weight or volume", self.pair(
-            "purchase_weight", "weight_unit", units.MASTER_UNITS, None,
-            "what the price buys, e.g. 18 kg, 750 ml, 1 gal"), "p")
+            "purchase_weight", "weight_unit", units.PURCHASE_UNITS, None,
+            "what the price buys, e.g. 18 kg, 750 mL, 1 gal"), "p")
         self.field("Price", self.money_box("price"), "p")
         self.field("Can net weight", self.pair("net_weight", "net_weight_unit",
                                                units.MASTER_UNITS, None), "p")
@@ -515,7 +548,7 @@ class ItemDialog(tk.Toplevel):
         self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None,
                                   money=True)
         self.field("Cost per", self.cost_row, "h")
-        self.field("Allergen", ttk.Checkbutton(self.body, text="This item contains an allergen",
+        self.field("Allergen", ttk.Checkbutton(self.body, text="Contains an Allergen",
                                                variable=self.allergen), "h")
         self.note = tk.Label(self.body, bg=BG, fg=STEEL, font=(app.family, 10), justify="left")
         self.note.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(8, 0))
@@ -526,6 +559,7 @@ class ItemDialog(tk.Toplevel):
         ttk.Button(btns, text="Save", command=self.save).pack(side="left")
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="left", padx=8)
         self.v["area"].trace_add("write", lambda *a: self.toggle())
+        self.v["area"].trace_add("write", lambda *a: self.liquid_default())
         self.toggle()
         modal(self, app)
 
@@ -584,9 +618,21 @@ class ItemDialog(tk.Toplevel):
                  font=(self.app.family, 10)).pack(side="left")
         return fr
 
-    def fill_from_pack_size(self):
+    def liquid_default(self):
+        """0.3.7: a Chemical (or Bar) item is bought by the litre, so an empty Purchase Weight
+        or Volume switches its unit to L (and back to kg for food) instead of leaving kg."""
         if (self.v["purchase_weight"].get() or "").strip():
             return
+        liquid = self.v["area"].get() in LIQUID_AREAS
+        cur = self.v["weight_unit"].get()
+        if liquid and cur in ("", "kg"):
+            self.v["weight_unit"].set("L")
+        elif not liquid and cur in ("", "L"):
+            self.v["weight_unit"].set("kg")
+
+    def fill_from_pack_size(self):
+        """Picking a size from the list (1 L bottle, Half keg ...) fills Purchase Weight or
+        Volume, every time: picking is a choice. Typing your own size never changes it."""
         try:
             pc = float(self.v["pack_count"].get())
         except (TypeError, ValueError):
@@ -625,59 +671,16 @@ class ItemDialog(tk.Toplevel):
             lab.grid(row=self.sds_row_at, column=0, sticky="nw", pady=3, padx=(0, 14))
             fr = tk.Frame(self.body, bg=BG)
             fr.grid(row=self.sds_row_at, column=1, sticky="w", pady=3)
-            line = tk.Frame(fr, bg=BG)
-            line.pack(anchor="w")
-            ttk.Entry(line, textvariable=self.v["sds"], width=26).pack(side="left")
-            ttk.Button(line, text="Attach File…", style="Small.TButton",
-                       command=self.attach_sds).pack(side="left", padx=(6, 0))
-            ttk.Button(line, text="Open / Print", style="Small.TButton",
-                       command=self.open_sds).pack(side="left", padx=(6, 0))
-            tk.Label(fr, text="Paste a web link, or attach the PDF (it is copied into your "
-                     "BrigadeOS folder, under sds).", bg=BG, fg=STEEL,
-                     font=(self.app.family, 9)).pack(anchor="w")
+            ttk.Entry(fr, textvariable=self.v["sds"], width=46).pack(anchor="w")
+            tk.Label(fr, text="Paste the web link to the sheet (from the maker or the vendor). "
+                     "Inventory > Export SDS List prints them all.", bg=BG, fg=STEEL,
+                     font=(self.app.family, 9), wraplength=420,
+                     justify="left").pack(anchor="w")
             self.sds_widgets = (lab, fr)
         elif not show and self.sds_widgets is not None:
             for w in self.sds_widgets:
                 w.destroy()
             self.sds_widgets = None
-
-    def attach_sds(self):
-        from tkinter import filedialog
-        from . import sds
-        from .ui_common import release_grab, restore_grab
-        held = release_grab(self)
-        try:
-            path = filedialog.askopenfilename(
-                parent=self, title="Pick the SDS file",
-                filetypes=[("PDF or picture", "*.pdf *.png *.jpg *.jpeg"), ("All files", "*")])
-        finally:
-            restore_grab(held)
-        if not path:
-            return
-        try:
-            self.v["sds"].set(sds.attach_file(self.app.db, path))
-        except sds.SDSError as e:
-            messagebox.showerror("SDS", str(e), parent=self)
-
-    def open_sds(self):
-        """Open the sheet in the PDF viewer or web browser, where you press Print."""
-        from . import sds
-        target = sds.resolve(self.app.db, self.v["sds"].get())
-        if not target:
-            messagebox.showinfo("SDS", "Paste a link or attach the SDS file first.", parent=self)
-            return
-        try:
-            if sds.is_link(target):
-                import webbrowser
-                webbrowser.open(target)
-            else:
-                if not os.path.exists(target):
-                    raise OSError(2, "the file is missing")
-                from .ui_recipes import open_file
-                open_file(target)
-        except OSError as e:
-            messagebox.showerror("SDS", f"Could not open the SDS ({e.strerror or e}).",
-                                 parent=self)
 
     def show_par_unit(self):
         unit = self.v["unit"].get()

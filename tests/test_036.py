@@ -329,7 +329,7 @@ class YieldsScreenGUI(unittest.TestCase):
         self.assertEqual([scr.nb.tab(t, "text") for t in scr.nb.tabs()],
                          rules.YIELD_CATEGORIES)
         all_text = texts(scr)
-        for needed in ("Print", "Save PDF…", "Add item", "Edit", "Delete"):
+        for needed in ("Print", "Save PDF…", "Add Item", "Edit", "Delete"):
             self.assertIn(needed, all_text)
         self.assertTrue(any("Agriculture Handbook No. 102" in t for t in all_text))
         heads = [scr.trees["Pastas & Grains"].heading(c, "text")
@@ -604,7 +604,7 @@ class ItemFormGUI(unittest.TestCase):
         self.assertEqual((it["pour_size"], it["pour_unit"]), (1.5, "fl oz"))
         app.destroy()
 
-    def test_pack_size_drop_down_fills_an_empty_purchase_amount_only(self):
+    def test_pack_size_drop_down_fills_the_purchase_amount(self):
         from brigadeos.ui import ItemDialog
         app, db = make_app()
         ItemDialog(app, "Bar", None, lambda: None); app.update()
@@ -616,8 +616,11 @@ class ItemFormGUI(unittest.TestCase):
         self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
                          ("9000", "ml"))
         dlg.v["purchase_weight"].set("8"); dlg.v["weight_unit"].set("L")
+        dlg.v["unit"].set("btl")
         dlg.v["pack_size"].set("1 L bottle"); dlg.fill_from_pack_size()
-        self.assertEqual(dlg.v["purchase_weight"].get(), "8")      # a typed amount is kept
+        # 0.3.7: picking a size from the list always fills it (Derrek's 1 L bottle)
+        self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
+                         ("1", "L"))
         app.destroy()
 
     def test_sds_row_only_on_chemical_items(self):
@@ -625,12 +628,13 @@ class ItemFormGUI(unittest.TestCase):
         app, db = make_app()
         ItemDialog(app, "Dry", None, lambda: None); app.update()
         dlg = dialogs(app)[0]
-        self.assertNotIn("Attach File…", texts(dlg))
+        has_sds = lambda: any("Paste the web link" in t for t in texts(dlg))  # noqa: E731
+        self.assertFalse(has_sds())     # 0.3.7: a link box only (no Attach File… button)
         dlg.v["area"].set("Chemical"); app.update()
-        self.assertIn("Attach File…", texts(dlg))
+        self.assertTrue(has_sds())
         self.assertIn("SDS Sheet", texts(dlg))
         dlg.v["area"].set("Cold"); app.update()
-        self.assertNotIn("Attach File…", texts(dlg))
+        self.assertFalse(has_sds())
         dlg.destroy()
         db.add_item(dict(area="Chemical", description="Quat", unit="each",
                          sds="https://example.com/q.pdf"))

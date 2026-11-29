@@ -65,7 +65,7 @@ class RecipeListScreen(tk.Frame):
         self.tree.bind("<Return>", lambda e: self.tree.selection() and self.open())
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
-        ttk.Button(bar, text=f"New {self.noun}", command=self.new).pack(side="left")
+        ttk.Button(bar, text=title_case(f"New {self.noun}"), command=self.new).pack(side="left")
         ttk.Button(bar, text="Open", command=self.open).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
         self.refresh()
@@ -82,7 +82,7 @@ class RecipeListScreen(tk.Frame):
         focus_list(self.tree)
 
     def new(self):
-        name = simpledialog.askstring(f"New {self.noun}", f"{self.noun.capitalize()} name:",
+        name = simpledialog.askstring(title_case(f"New {self.noun}"), f"{self.noun.capitalize()} name:",
                                       parent=self)
         if name is None:
             return
@@ -255,7 +255,7 @@ class DishScreen(tk.Frame):
             self.yield_mode.config(text="automatic (sum of the ingredients)")
         elif src == "typed":
             self.yield_mode.config(text="typed")
-            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="Back to automatic",
+            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="Back to Automatic",
                                              command=self.use_auto_yield, style="Small.TButton")
             self.yield_auto_btn.pack(side="left", padx=(8, 0))
         else:
@@ -371,9 +371,9 @@ class DishScreen(tk.Frame):
         self.lines.tag_configure("text", foreground=STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
-        for text, cmd in (("Add ingredient", self.add_costed), ("Edit", self.edit_line),
+        for text, cmd in (("Add Ingredient", self.add_costed), ("Edit", self.edit_line),
                           ("Remove", self.remove_line), ("Up", lambda: self.move_line(-1)),
-                          ("Down", lambda: self.move_line(1)), ("Set main item", self.set_main)):
+                          ("Down", lambda: self.move_line(1)), ("Set Main Item", self.set_main)):
             ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=(len(text) + 1 if len(text) <= 8 else int(len(text) * 0.8) + 1)).pack(side="left", padx=(0, 6))
 
         right = tk.Frame(mid, bg="#FFFFFF", padx=16, pady=12, highlightthickness=1,
@@ -464,8 +464,8 @@ class DishScreen(tk.Frame):
         bar1.pack(fill="x")
         bar2 = tk.Frame(bar, bg=BG)
         bar2.pack(fill="x", pady=(4, 0))
-        for row, text, cmd in ((bar1, "Add ingredient", self.add_costed),
-                               (bar1, "Add uncosted line", self.add_text),
+        for row, text, cmd in ((bar1, "Add Ingredient", self.add_costed),
+                               (bar1, "Add Uncosted Line", self.add_text),
                                (bar2, "Edit", self.edit_line), (bar2, "Remove", self.remove_line),
                                (bar2, "Up", lambda: self.move_line(-1)),
                                (bar2, "Down", lambda: self.move_line(1))):
@@ -477,7 +477,7 @@ class DishScreen(tk.Frame):
         head.pack(fill="x")
         tk.Label(head, text="Method", bg=BG, fg=CHARCOAL, font=(f, 12, "bold")).pack(side="left")
         # Add step lives in the header too, so it is always on screen however long the list gets.
-        self.add_step_top = ttk.Button(head, text="+ Add step", command=self.add_step,
+        self.add_step_top = ttk.Button(head, text="+ Add Step", command=self.add_step,
                                        style="Small.TButton")
         self.add_step_top.pack(side="right")
         tk.Label(head, text="  (double-click or right-click a step)", bg=BG, fg=STEEL,
@@ -495,7 +495,7 @@ class DishScreen(tk.Frame):
         self.steps.bind("<Configure>", self._on_steps_resize)
         self._steps_last_width = 0
         self.step_buttons = {}
-        for text, cmd in (("Add step", self.add_step), ("Edit", self.edit_step),
+        for text, cmd in (("Add Step", self.add_step), ("Edit", self.edit_step),
                           ("Remove", self.remove_step), ("Up", lambda: self.move_step(-1)),
                           ("Down", lambda: self.move_step(1))):
             b = ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=(len(text) + 1 if len(text) <= 8 else int(len(text) * 0.8) + 1))
@@ -692,7 +692,7 @@ class DishScreen(tk.Frame):
             tk.Label(self.link_box, text=f"House-Made item:\n{item['description']}  ·  {cost}",
                      bg="#FFFFFF", fg=CHARCOAL, font=(f, 10), justify="left").pack(anchor="w")
         else:
-            ttk.Button(self.link_box, text="Make House-Made item",
+            ttk.Button(self.link_box, text="Make House-Made Item",
                        command=self.make_house_item).pack(anchor="w")
 
     # -- actions ----------------------------------------------------------
@@ -792,19 +792,19 @@ class DishScreen(tk.Frame):
         """The right-click menu for a step (iid), or just 'Add step' on empty space."""
         menu = tk.Menu(self, tearoff=0)
         if not iid:
-            menu.add_command(label="Add step", command=self.add_step)
+            menu.add_command(label="Add Step", command=self.add_step)
             return menu
         ids = list(self.steps.get_children())
         first, last = ids and iid == ids[0], ids and iid == ids[-1]
         menu.add_command(label="Edit", command=self.edit_step)
         menu.add_command(label="Delete", command=self.remove_step)
         menu.add_separator()
-        menu.add_command(label="Insert step above", command=lambda: self.insert_step("above"))
-        menu.add_command(label="Insert step below", command=lambda: self.insert_step("below"))
+        menu.add_command(label="Insert Step Above", command=lambda: self.insert_step("above"))
+        menu.add_command(label="Insert Step Below", command=lambda: self.insert_step("below"))
         menu.add_separator()
-        menu.add_command(label="Move up", command=lambda: self.move_step(-1),
+        menu.add_command(label="Move Up", command=lambda: self.move_step(-1),
                          state="disabled" if first else "normal")
-        menu.add_command(label="Move down", command=lambda: self.move_step(1),
+        menu.add_command(label="Move Down", command=lambda: self.move_step(1),
                          state="disabled" if last else "normal")
         return menu
 
@@ -918,7 +918,7 @@ class IngredientDialog(tk.Toplevel):
     def __init__(self, screen, line):
         super().__init__(screen.app)
         self.screen, self.line, self.db = screen, line, screen.app.db
-        self.title("Edit ingredient" if line else "Add ingredient")
+        self.title("Edit Ingredient" if line else "Add Ingredient")
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         f = screen.app.family
@@ -1036,11 +1036,11 @@ class StepDialog(tk.Toplevel):
         super().__init__(screen.app)
         self.screen, self.step, self.insert, self.db = screen, step, insert, screen.app.db
         if step:
-            self.title("Edit step")
+            self.title("Edit Step")
         elif insert:
-            self.title(f"Insert step {insert[1]}")
+            self.title(f"Insert Step {insert[1].title()}")
         else:
-            self.title("Add step")
+            self.title("Add Step")
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         f = screen.app.family
@@ -1113,7 +1113,7 @@ class UncostedDialog(tk.Toplevel):
     def __init__(self, screen, line):
         super().__init__(screen.app)
         self.screen, self.line, self.db = screen, line, screen.app.db
-        self.title("Edit uncosted line" if line else "Add uncosted line")
+        self.title("Edit Uncosted Line" if line else "Add Uncosted Line")
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         f = screen.app.family
@@ -1164,7 +1164,7 @@ class ScaleDialog(tk.Toplevel):
     def __init__(self, screen):
         super().__init__(screen.app)
         self.screen, self.db = screen, screen.app.db
-        self.title("Scale dish")
+        self.title("Scale Dish")
         self.configure(bg=BG, padx=22, pady=16)
         self.resizable(False, False)
         f = screen.app.family
@@ -1205,9 +1205,9 @@ class ScaleDialog(tk.Toplevel):
         self.totals.grid(row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
         bar = tk.Frame(self, bg=BG)
         bar.grid(row=7, column=0, columnspan=3, sticky="w", pady=(12, 0))
-        ttk.Button(bar, text="Save scaled recipe PDF…",
+        ttk.Button(bar, text="Save Scaled Recipe PDF…",
                    command=lambda: self.out("recipe")).pack(side="left")
-        ttk.Button(bar, text="Save scaled cost card PDF…",
+        ttk.Button(bar, text="Save Scaled Cost Card PDF…",
                    command=lambda: self.out("cost")).pack(side="left", padx=8)
         ttk.Button(bar, text="Close", command=self.destroy).pack(side="left")
         self.bind("<Escape>", lambda e: self.destroy())

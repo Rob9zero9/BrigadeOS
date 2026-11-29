@@ -56,7 +56,7 @@ class YieldsScreen(_PrintMixin, tk.Frame):
             self.trees[cat] = tree
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
-        ttk.Button(bar, text="Add item", command=self.add).pack(side="left")
+        ttk.Button(bar, text="Add Item", command=self.add).pack(side="left")
         ttk.Button(bar, text="Edit", command=self.edit).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
         self.cite = tk.Label(self, text=pdf.USDA_AH102, bg=BG, fg=STEEL, font=(f, 9, "italic"),
@@ -117,7 +117,7 @@ class YieldDialog(tk.Toplevel):
         super().__init__(screen.app)
         self.screen, self.row_data = screen, row
         app = screen.app
-        self.title("Edit yield" if row else "Add yield")
+        self.title("Edit Yield" if row else "Add Yield")
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         f = app.family

@@ -294,7 +294,7 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
         self.assertEqual([l for l, _ in rules.MENU],
                          ["Inventory", "Cost Cards", "Recipe Manager", "Inventory Count",
                           "Order Sheet", "Baker's Percentage", "Settings & Backup",
-                          "How to use BrigadeOS"])
+                          "How to Use BrigadeOS"])
         self.assertTrue(all(b for _, b in rules.MENU))
 
     def test_currency_can_change_and_nothing_is_converted(self):
@@ -567,7 +567,7 @@ class StepDialogsAndLayout(unittest.TestCase):
         scr.dbl_step(ev)
         app.update()
         (dlg,) = dialogs(app)
-        self.assertEqual(dlg.title(), "Edit step")
+        self.assertEqual(dlg.title(), "Edit Step")
         self.assertIn("Step 2", dlg.text.get("1.0", "end"))
         dlg.text.delete("1.0", "end"); dlg.text.insert("1.0", "Changed step two")
         dlg.save_btn.invoke(); app.update()
@@ -587,15 +587,15 @@ class StepDialogsAndLayout(unittest.TestCase):
         menu = scr.build_step_menu(ids[1])
         labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)
                   if menu.type(i) == "command"]
-        self.assertEqual(labels, ["Edit", "Delete", "Insert step above", "Insert step below",
-                                  "Move up", "Move down"])
+        self.assertEqual(labels, ["Edit", "Delete", "Insert Step Above", "Insert Step Below",
+                                  "Move Up", "Move Down"])
         first = scr.build_step_menu(ids[0])
-        self.assertEqual(first.entrycget(first.index("Move up"), "state"), "disabled")
-        self.assertEqual(first.entrycget(first.index("Move down"), "state"), "normal")
+        self.assertEqual(first.entrycget(first.index("Move Up"), "state"), "disabled")
+        self.assertEqual(first.entrycget(first.index("Move Down"), "state"), "normal")
         last = scr.build_step_menu(ids[-1])
-        self.assertEqual(last.entrycget(last.index("Move down"), "state"), "disabled")
+        self.assertEqual(last.entrycget(last.index("Move Down"), "state"), "disabled")
         blank = scr.build_step_menu("")
-        self.assertEqual(blank.entrycget(0, "label"), "Add step")
+        self.assertEqual(blank.entrycget(0, "label"), "Add Step")
         app.destroy()
 
     def test_a_real_right_click_selects_the_row_and_opens_the_menu(self):
@@ -618,27 +618,27 @@ class StepDialogsAndLayout(unittest.TestCase):
         menu = scr.build_step_menu(ids[1])
         menu.invoke(menu.index("Edit")); app.update()
         (dlg,) = dialogs(app)
-        self.assertEqual(dlg.title(), "Edit step")
+        self.assertEqual(dlg.title(), "Edit Step")
         dlg.cancel_btn.invoke(); app.update()
-        menu.invoke(menu.index("Insert step above")); app.update()
+        menu.invoke(menu.index("Insert Step Above")); app.update()
         (dlg,) = dialogs(app)
-        self.assertEqual(dlg.title(), "Insert step above")
+        self.assertEqual(dlg.title(), "Insert Step Above")
         dlg.text.insert("1.0", "NEW above two")
         dlg.save_btn.invoke(); app.update()
         self.assertEqual([s["text"][:6] for s in db.list_steps(r)],
                          ["Step 1", "NEW ab", "Step 2", "Step 3"])
         scr.steps.selection_set(str(sid))
-        menu.invoke(menu.index("Insert step below")); app.update()
+        menu.invoke(menu.index("Insert Step Below")); app.update()
         (dlg,) = dialogs(app)
         dlg.text.insert("1.0", "NEW below two")
         dlg.save_btn.invoke(); app.update()
         self.assertEqual([s["text"][:6] for s in db.list_steps(r)],
                          ["Step 1", "NEW ab", "Step 2", "NEW be", "Step 3"])
         scr.steps.selection_set(str(sid))
-        menu.invoke(menu.index("Move up")); app.update()
+        menu.invoke(menu.index("Move Up")); app.update()
         self.assertEqual([s["text"][:6] for s in db.list_steps(r)][:3],
                          ["Step 1", "Step 2", "NEW ab"])
-        menu.invoke(menu.index("Move down")); app.update()
+        menu.invoke(menu.index("Move Down")); app.update()
         self.assertEqual([s["text"][:6] for s in db.list_steps(r)][:3],
                          ["Step 1", "NEW ab", "Step 2"])
         menu.invoke(menu.index("Delete")); app.update()
@@ -752,7 +752,10 @@ class AddItemDialog(unittest.TestCase):
                 yield from walk(c)
         weight_boxes = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
                         and tuple(c.cget("values")) == tuple(units.MASTER_UNITS)]
-        self.assertGreaterEqual(len(weight_boxes), 5)  # on hand, purchase, net, drained, vendor
+        self.assertGreaterEqual(len(weight_boxes), 4)  # on hand, net, drained, vendor
+        # 0.3.7: Purchase Weight or Volume offers only weights and volumes
+        self.assertEqual(len([c for c in walk(dlg) if c.winfo_class() == "TCombobox" and
+                              tuple(c.cget("values")) == tuple(units.PURCHASE_UNITS)]), 1)
         app.destroy()
 
     def test_par_shows_the_items_unit_and_follows_it(self):
@@ -894,7 +897,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         self.assertEqual([b.cget("text") for b in buttons],
                          ["Inventory", "Cost Cards", "Recipe Manager", "Inventory Count",
                           "Order Sheet", "Baker's Percentage", "Settings & Backup",
-                          "How to use BrigadeOS"])
+                          "How to Use BrigadeOS"])
         buttons[-1].invoke(); app.update()
         self.assertIsInstance(app.current, HowToScreen)
         app.destroy()
@@ -970,7 +973,7 @@ class TutorialPage(unittest.TestCase):
         self.assertIsNotNone(scr.image)
         self.assertGreater(scr.image.width(), 400)               # the bundled picture loaded
         t = " ".join(texts(scr))
-        for needle in ("How to use BrigadeOS", "Set it up in this order", "Settings & Backup",
+        for needle in ("How to Use BrigadeOS", "Set it up in this order", "Settings & Backup",
                        "Order Sheet", "Backup", "Par is in the item's unit",
                        "Order Sheet shows only items below par", "80 for 80%",
                        "green beans", "Custom Foods", "#10 can", "$7.50 a can",

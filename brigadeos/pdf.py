@@ -527,3 +527,75 @@ def yields_pdf(db, path, size=None):
             pdf.text(MARGIN, pdf.y, line, 8.5, color=STEEL)
             pdf.y -= 11
     pdf.save(path)
+
+
+SDS_NOTE = ("Safety Data Sheets for every chemical in Inventory. Keep this list in the SDS "
+            "binder or by the chemical shelf. Open a link to see or print the full sheet.")
+
+
+def _chop(s, size, width):
+    """Split one long word (a web link) into lines that fit the width, letter by letter."""
+    out, line = [], ""
+    for ch in s:
+        if line and text_width(line + ch, size) > width:
+            out.append(line)
+            line = ch
+        else:
+            line += ch
+    return out + ([line] if line else [])
+
+
+def _cell(s, size, width):
+    lines = []
+    for ln in wrap(s, size, width):
+        lines += _chop(ln, size, width) if text_width(ln, size) > width else [ln]
+    return lines or [""]
+
+
+def sds_list_pdf(db, path, size=None):
+    """0.3.7: one page (or more) listing every Chemical item and its SDS web link: Item,
+    Vendor, Storage Area, SDS Link. Built the same way as the Yields list."""
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    items = db.list_items("Chemical")
+    _header(pdf, db, "SDS List", f"{_today()}   ·   {len(items)} chemical item"
+                                 f"{'' if len(items) == 1 else 's'}")
+    for line in wrap(SDS_NOTE, 9, W - 2 * MARGIN):
+        pdf.text(MARGIN, pdf.y, line, 9, color=STEEL)
+        pdf.y -= 12
+    pdf.y -= 8
+    xv, xa, xl = MARGIN + 150, MARGIN + 255, MARGIN + 330
+    widths = (xv - MARGIN - 8, xa - xv - 8, xl - xa - 8, W - MARGIN - xl)
+
+    def heads():
+        for t, x in (("Item", MARGIN), ("Vendor", xv), ("Storage Area", xa), ("SDS Link", xl)):
+            pdf.text(x, pdf.y, t, 9, bold=True, color=STEEL)
+        pdf.y -= 6
+        pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y)
+        pdf.y -= 14
+
+    heads()
+    if not items:
+        pdf.text(MARGIN, pdf.y, "No Chemical items yet. Add them in Inventory, Chemical tab.",
+                 10, color=STEEL)
+    for it in items:
+        link = (it.get("sds") or "").strip()
+        cols = [_cell(it["description"], 10, widths[0]),
+                _cell(it.get("vendor") or "", 10, widths[1]),
+                _cell(it["area"], 10, widths[2]),
+                _cell(link or "None yet: ask the vendor", 8.5, widths[3])]
+        h = max(len(c) for c in cols) * 12 + 6
+        if pdf.y - h < MARGIN:
+            pdf.new_page()
+            heads()
+        top = pdf.y
+        for (x, lines), sz in zip(zip((MARGIN, xv, xa, xl), cols), (10, 10, 10, 8.5)):
+            y = top
+            color = FLAG if (x == xl and not link) else (STEEL if x == xl else CHARCOAL)
+            for ln in lines:
+                pdf.text(x, y, ln, sz, color=color)
+                y -= 12
+        pdf.y = top - h + 6
+        pdf.line(MARGIN, pdf.y + 8, W - MARGIN, pdf.y + 8, width=0.3)
+        pdf.y -= 6
+    pdf.save(path)

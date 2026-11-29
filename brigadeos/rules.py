@@ -55,7 +55,7 @@ MENU = [
     ("Order Sheet", True),
     ("Baker's Percentage", True),
     ("Settings & Backup", True),
-    ("How to use BrigadeOS", True),
+    ("How to Use BrigadeOS", True),
 ]
 
 

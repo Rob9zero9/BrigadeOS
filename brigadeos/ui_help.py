@@ -1,7 +1,7 @@
 # BrigadeOS - free chef recipe and costing app.
 # Copyright (C) 2026 Brigade Open Source contributors.
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
-"""'How to use BrigadeOS': a plain-language tutorial page that works offline."""
+"""'How to Use BrigadeOS': a plain-language tutorial page that works offline."""
 import os
 import sys
 import tkinter as tk
@@ -40,7 +40,7 @@ SETUP = [
      "A ready-to-print list of what to order, grouped by vendor. It only lists items that "
      "are below par. Save the PDF and send it to your vendor yourself."),
     ("Backup",
-     "In Settings & Backup press Back up now. It saves a dated copy of everything, on this "
+     "In Settings & Backup press Back Up Now. It saves a dated copy of everything, on this "
      "computer or on a USB stick. Do it every week; BrigadeOS reminds you after 7 days. "
      "Restore brings a backup back (your current data is saved first)."),
 ]
@@ -59,21 +59,23 @@ RULES = [
      "up (Trim Yield %). Cooked Yield % (rice, pasta, beans) is NOT an item's Yield %."),
 ]
 
-# 0.3.6: bar, chemicals, yields and baking, in a few plain lines.
+# 0.3.6 and 0.3.7: bar, chemicals, yields, baking and won, in a few plain lines.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
-    "750 ml for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg.",
+    "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
+    "Chemical and Bar items start in L.",
     "Bar cost per pour: on a Bar item, type the pour size (1.5 fl oz, or 16 fl oz for a "
-    "beer). Example: a $30.00 bottle of 750 ml is $0.04 a ml; 1.5 fl oz is 44.36 ml; "
+    "beer). Example: a $30.00 bottle of 750 mL is $0.04 a mL; 1.5 fl oz is 44.36 mL; "
     "0.04 × 44.36 = $1.77 a pour, about 16.9 pours.",
-    "Pack size: pick a common size (750 ml bottle, Half keg (15.5 gal), #10 can) or type "
-    "your own. A size with an amount fills Purchase Weight or Volume when it is empty.",
-    "SDS: on a Chemical item, paste the web link or attach the PDF. Open / Print shows it. "
-    "Attached files are kept in the sds folder next to your data; copy that folder when "
-    "you move computers.",
+    "Pack size: pick a common size (1 L bottle, 750 mL bottle, Half keg (15.5 gal)) and it "
+    "fills Purchase Weight or Volume for you. You can also type your own size.",
+    "SDS: on a Chemical item, paste the web link to its safety data sheet. Inventory > "
+    "Export SDS List makes one PDF of every chemical and its link, for the SDS binder.",
     "Yields: Inventory > Yields. Change any number, add your own items, Print or Save PDF.",
-    "Baker's Percentage (home menu): flour is 100%, every other ingredient is its weight "
-    "÷ the flour weight × 100. The screen shows a worked example and every step.",
+    "Baker's Percentage (home menu): type the weights and the % works out as you type. "
+    "Flour is 100%; every other ingredient is its weight ÷ the flour weight × 100.",
+    "Korean won: pick ₩ in Settings. Prices show in whole won, like ₩1,395, always "
+    "rounded up so a plate is never under-costed. The exact number is kept underneath.",
 ]
 
 UNITS_HELP = [
@@ -91,7 +93,7 @@ UNITS_HELP = [
      "Type just the number, like 45 or 45.50, with no currency sign. The sign you chose in "
      "Settings is shown beside the box."),
     ("Type to find an item.",
-     "In Add ingredient, and when you link a House-Made item to a recipe, type the start of "
+     "In Add Ingredient, and when you link a House-Made item to a recipe, type the start of "
      "a name — t or T for tomato. It is not case-sensitive. Items that start with what you "
      "typed come first, then names that contain those letters. Type more letters to narrow "
      "the list (tom). Esc clears the search. Down and Enter pick from the list."),
@@ -99,7 +101,7 @@ UNITS_HELP = [
 
 KEYS_HELP = [
     ("Up and Down move between boxes.",
-     "In a form or popup (Add item, Add ingredient, Scale, Settings, and the others), "
+     "In a form or popup (Add Item, Add Ingredient, Scale, Settings, and the others), "
      "Up and Down move to the previous or next box, the same way Tab and Shift+Tab do. "
      "They do not change a closed drop-down, so a unit cannot jump by accident. "
      "To open a drop-down, click it, or press Alt+Down or F4. Then Up, Down and Enter pick. "
@@ -126,7 +128,7 @@ SCALE_STEPS = [
     "changed.",
     "Batch yield is worked out automatically as the sum of the ingredient amounts (weight "
     "with weight, volume with volume, including uncosted lines such as water). You can type a "
-    "different number, for example after baking loss, and press Back to automatic to return.",
+    "different number, for example after baking loss, and press Back to Automatic to return.",
     "A weight cannot be scaled to a volume (5 kg of chicken to 3 cups): BrigadeOS does not "
     "know the density, so it asks you to pick the same kind of unit.",
 ]
@@ -134,7 +136,7 @@ SCALE_STEPS = [
 HOUSE_INTRO = ("A dish you make in-house, such as a loaf of ciabatta, can become a "
                "House-Made item so other dishes can use it at its real cost.")
 HOUSE_STEPS = [
-    "Open the bread's Cost Card or Recipe and press Make House-Made item. The loaf appears "
+    "Open the bread's Cost Card or Recipe and press Make House-Made Item. The loaf appears "
     "under the House-Made tab in Inventory, costed from the recipe: food total ÷ batch yield.",
     "In a sandwich recipe, add that House-Made bread as an ingredient (for example 80 g of "
     "the ciabatta). The sandwich's cost card then uses the real cost of the loaf, not a "
@@ -145,9 +147,9 @@ HOUSE_STEPS = [
 ]
 
 EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the Dry tab, click "
-                 "Add item and fill the box in like this:")
+                 "Add Item and fill the box in like this:")
 
-# (field, what to type, why) in the order the Add item box shows them
+# (field, what to type, why) in the order the Add Item box shows them
 FIELD_NOTES = [
     ("Storage area", "Dry", "Where it lives. Canned goods are Dry."),
     ("Description", "Green beans", "The name you will pick in a recipe."),
@@ -168,7 +170,7 @@ EXAMPLE_MATH = [
     "Cost of one can: $45.00 ÷ 6 cans = $7.50 a can.",
     "Cost by the pound: the drained weight is 2 lb a can, so $7.50 ÷ 2 lb = $3.75 per lb. "
     "(If you leave the drained weight blank, the net weight is used instead.)",
-    "In a recipe, Add ingredient > Green beans offers g, kg, oz, lb, each, dozen, case and can.",
+    "In a recipe, Add Ingredient > Green beans offers g, kg, oz, lb, each, dozen, case and can.",
     "Order: par 3 cases − 1 on hand = 2. The Order Sheet shows Green beans, Custom Foods, "
     "2 cases.",
 ]
@@ -183,7 +185,7 @@ class HowToScreen(tk.Frame):
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x")
         ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
-        tk.Label(top, text="How to use BrigadeOS", font=(f, 20, "bold"), fg=CHARCOAL,
+        tk.Label(top, text="How to Use BrigadeOS", font=(f, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
 
         wrap = tk.Frame(self, bg=BG)
@@ -294,7 +296,7 @@ class HowToScreen(tk.Frame):
         for line in SCALE_STEPS:
             para("•  " + line, indent=8)
 
-        heading("New in 0.3.6: bar, chemicals, yields and baking")
+        heading("Bar, chemicals, yields, baking and won")
         for line in NEW_036:
             para("•  " + line, indent=8)
 

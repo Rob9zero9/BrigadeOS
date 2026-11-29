@@ -96,11 +96,11 @@ class SettingsScreen(tk.Frame):
         self.folder_lbl.pack(fill="x", pady=(6, 8))
         btns = tk.Frame(right, bg="#FFFFFF")
         btns.pack(fill="x")
-        ttk.Button(btns, text="Back up now", command=self.back_up_now).pack(side="left")
-        ttk.Button(btns, text="Change folder…", command=self.change_folder).pack(side="left", padx=8)
+        ttk.Button(btns, text="Back Up Now", command=self.back_up_now).pack(side="left")
+        ttk.Button(btns, text="Change Folder…", command=self.change_folder).pack(side="left", padx=8)
         btns2 = tk.Frame(right, bg="#FFFFFF")
         btns2.pack(fill="x", pady=(6, 0))
-        ttk.Button(btns2, text="Save to USB stick or other folder…",
+        ttk.Button(btns2, text="Save to USB Stick or Other Folder…",
                    command=self.back_up_elsewhere).pack(side="left")
         tk.Label(right, text="A backup is a dated copy of your one data file. Nothing is sent "
                  "anywhere: no cloud, no network.", bg="#FFFFFF", fg=STEEL, font=(f, 9),
@@ -109,8 +109,8 @@ class SettingsScreen(tk.Frame):
         self.row_label(right, "Restore")
         rb = tk.Frame(right, bg="#FFFFFF")
         rb.pack(fill="x", pady=(2, 0))
-        ttk.Button(rb, text="Restore from file…", command=self.restore_file).pack(side="left")
-        ttk.Button(rb, text="Restore point…",
+        ttk.Button(rb, text="Restore from File…", command=self.restore_file).pack(side="left")
+        ttk.Button(rb, text="Restore Point…",
                    command=self.restore_snapshot).pack(side="left", padx=8)
         tk.Label(right, text="Before anything is replaced you are asked to confirm, and a "
                  "safety copy of your current data is saved first.", bg="#FFFFFF", fg=STEEL,
@@ -148,7 +148,7 @@ class SettingsScreen(tk.Frame):
             self.folder_lbl.config(text="This data is not saved in a file, so backup is off.")
             self.snap_lbl.config(text="")
         else:
-            self.folder_lbl.config(text="Back up now saves to: " + backup.backup_folder(db))
+            self.folder_lbl.config(text="Back Up Now saves to: " + backup.backup_folder(db))
             n = len(backup.list_snapshots(db))
             self.snap_lbl.config(text=f"Automatic restore points: {n} saved (one a day, the "
                                       f"newest {backup.KEEP_SNAPSHOTS} are kept) in "
@@ -223,7 +223,7 @@ class SettingsScreen(tk.Frame):
                                          else os.path.dirname(start), mustexist=False)
         if folder:
             backup.set_backup_folder(self.db, folder)
-            self.say(f"Back up now will save to {folder}")
+            self.say(f"Back Up Now will save to {folder}")
             self.refresh()
 
     def back_up_elsewhere(self):

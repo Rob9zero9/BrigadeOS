@@ -5,7 +5,7 @@
 network. A backup is a complete, dated copy of the one SQLite data file.
 
 Three kinds of copy:
-  * Manual backup ("Back up now", or "Back up to another folder" for a USB stick). These
+  * Manual backup ("Back Up Now", or "Back up to another folder" for a USB stick). These
     drive the 'last backup' date and the 7-day reminder.
   * Automatic restore points, kept in a 'snapshots' folder next to the data file, at most
     one a day, newest 10 kept (like Timeshift's dated restore points).
@@ -53,7 +53,7 @@ def snapshot_dir(db):
 
 
 def backup_folder(db):
-    """The folder 'Back up now' saves to: the one the user picked, else the default."""
+    """The folder 'Back Up Now' saves to: the one the user picked, else the default."""
     return db.get_setting("backup_folder") or default_backup_dir(db)
 
 
@@ -135,10 +135,10 @@ def reminder(db, now=None):
         return ""
     days = days_since_backup(db, now)
     if days is None:
-        return "You have not made a backup yet. It takes one click: Settings & Backup, then Back up now."
+        return "You have not made a backup yet. It takes one click: Settings & Backup, then Back Up Now."
     if days >= REMINDER_DAYS:
         return (f"It has been {days} days since your last backup. "
-                "A quick Back up now keeps your kitchen safe.")
+                "A quick Back Up Now keeps your kitchen safe.")
     return ""
 
 

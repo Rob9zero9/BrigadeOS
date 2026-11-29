@@ -108,7 +108,7 @@ class CountScreen(_PrintMixin, tk.Frame):
         self.entry.pack(side="left", padx=8)
         self.unit_lbl = tk.Label(bar, text="", bg=BG, fg=CHARCOAL, font=(f, 12))
         self.unit_lbl.pack(side="left")
-        ttk.Button(bar, text="Save and next", command=self.save_next).pack(side="left", padx=12)
+        ttk.Button(bar, text="Save and Next", command=self.save_next).pack(side="left", padx=12)
         self.hint = tk.Label(bar, text="Click an item, type the amount, press Enter.",
                              bg=BG, fg=STEEL, font=(f, 10))
         self.hint.pack(side="left", padx=8)
