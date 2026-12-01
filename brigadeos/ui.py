@@ -301,11 +301,24 @@ class InventoryScreen(tk.Frame):
         ttk.Button(top, text="Yields", command=self.open_yields).pack(side="left")
         ttk.Button(top, text="Export SDS List", command=self.export_sds).pack(side="left",
                                                                             padx=(8, 0))
-        tk.Label(top, text="Check the vendor label for allergens.", font=(app.family, 11),
-                 fg=ALLERGEN_FG, bg=BG).pack(side="right")
+        ttk.Button(top, text="Recipes ›", command=self.show_recipes).pack(side="left",
+                                                                         padx=(8, 0))
 
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, pady=(12, 8))
+        # Allergen reminder sits on the tab row, right side, above Price / Cost and
+        # Price per Unit, so the top bar stays clear on a 1024-wide window.
+        self.allergen_note = tk.Label(self, text="Check the vendor label for allergens.",
+                                      font=(app.family, 11), fg=ALLERGEN_FG, bg=BG)
+        def _place_allergen(_e=None):
+            if not self.nb.winfo_ismapped():
+                return
+            self.allergen_note.place(in_=self.nb, relx=1.0, x=-8, y=6, anchor="ne")
+            self.allergen_note.lift()
+        self._place_allergen = _place_allergen
+        self.nb.bind("<Configure>", _place_allergen, add="+")
+        self.nb.bind("<Map>", _place_allergen, add="+")
+        self.bind("<Map>", _place_allergen, add="+")
         self.trees = {}
         self.rows = {}
         for area in rules.AREAS:
@@ -355,6 +368,7 @@ class InventoryScreen(tk.Frame):
         self.hint = tk.Label(bar, text="", font=(app.family, 10), fg=STEEL, bg=BG)
         self.hint.pack(side="right")
         self.refresh()
+        self.after_idle(self._place_allergen)
 
     def current_area(self):
         return rules.AREAS[self.nb.index(self.nb.select())]
@@ -383,6 +397,11 @@ class InventoryScreen(tk.Frame):
             return None
         self.hint.config(text=f"SDS List saved: {path}")
         return path
+
+    def show_recipes(self):
+        """Jump to Recipe Manager (the same list Home > Recipe Manager opens)."""
+        from .ui_recipes import RecipeListScreen
+        self.app.show(RecipeListScreen, "recipe")
 
     def open_yields(self):
         """0.3.6: Inventory > Yields, the trim and cooked yield reference list."""

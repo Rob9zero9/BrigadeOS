@@ -1159,7 +1159,7 @@ class Layout1024x768(unittest.TestCase):
             for w in _walk(app.current):
                 if w.winfo_class() == "TButton" and w.cget("text") in (
                         "Add Ingredient", "Add Step", "+ Add Step", "Edit", "Remove",
-                        "Scale…", "Add Uncosted Line"):
+                        "Scale…", "Add Uncosted Line", "Inventory ›"):
                     if w.winfo_ismapped():
                         self.assertTrue(fully_visible(app, w), (view, w.cget("text")))
         app.show(RecipeListScreen, "recipe"); app.update()

@@ -16,7 +16,7 @@ os.environ["BRIGADEOS_DB"] = os.path.join(tmp, "demo.db")
 from brigadeos import purchase, ui_common  # noqa: E402
 from brigadeos.db import Database  # noqa: E402
 from brigadeos.ui import App, InventoryScreen, ItemDialog  # noqa: E402
-from brigadeos.ui_recipes import DishScreen  # noqa: E402
+from brigadeos.ui_recipes import DishScreen, RecipeListScreen  # noqa: E402
 ui_common.HEADLESS_DIALOGS = True
 
 
@@ -199,6 +199,13 @@ tree = scr.trees["Dry"]
 tree.selection_remove(*tree.selection())
 pump(app, 8)
 shot_app(app, "04-inventory-dollar-totals-and-clean-columns.png")
+
+# 8. Recipe Manager with Inventory › (captured after Inventory so the window is ready)
+app.show(RecipeListScreen, "recipe"); pump(app, 16)
+if hasattr(app.current, "tree"):
+    app.current.tree.selection_remove(*app.current.tree.selection())
+pump(app, 8)
+shot_app(app, "08-recipe-manager-inventory-button.png")
 
 # 5. Cost Card (normal dish)
 app.show(DishScreen, rid, "cost"); pump(app, 20)

@@ -23,9 +23,15 @@
   add, edit or delete items or switch tabs. Items that cannot be valued are skipped.
 - Vendor Sells By no longer repeats "case case". Price per Unit shows per kg or per L when
   a per-gram or per-mL price would read as $0.00.
+- A Recipes › button next to Export SDS List opens Recipe Manager. The "Check the vendor
+  label for allergens." reminder sits on the tab row above Price / Cost and Price per Unit,
+  so the top bar stays clear on a 1024-wide window.
 
 **Cost Card and Recipe**
-- The dish name box is wider. The back button says ‹ Recipes on both views.
+- The dish name box is wider. The back button says ‹ Recipes on both views. Recipe Manager
+  has an Inventory › button next to the title, and the Cost Card and Recipe views have one
+  next to the Recipe button, so you can jump to Inventory to fix an ingredient price. The
+  top bar still fits a 1024-wide window, including names like "Okonomiyaki Sauce".
 - Portions can be worked out automatically (batch yield ÷ serving size) when both are a
   weight or both are a volume, with ↺ Auto to return to that after typing your own count,
   the same idea as Batch Yield. Existing dishes keep the portions already typed.

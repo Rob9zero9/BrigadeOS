@@ -57,6 +57,7 @@ class RecipeListScreen(tk.Frame):
         self.noun = "dish" if view == "cost" else "recipe"
         tk.Label(top, text="Cost Cards" if view == "cost" else "Recipe Manager",
                  font=(app.family, 20, "bold"), fg=CHARCOAL, bg=BG).pack(side="left", padx=16)
+        ttk.Button(top, text="Inventory ›", command=self.show_inventory).pack(side="left")
         tk.Label(top, text="Each dish is one record: a Cost Card view and a Recipe view.",
                  font=(app.family, 10), fg=STEEL, bg=BG).pack(side="right")
         cols = [("name", self.noun.capitalize(), 240, "w"), ("station", "Station", 140, "w"),
@@ -80,6 +81,11 @@ class RecipeListScreen(tk.Frame):
         ttk.Button(bar, text="Open", command=self.open).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
         self.refresh()
+
+    def show_inventory(self):
+        """Jump to Inventory (the same screen Home > Inventory opens)."""
+        from .ui import InventoryScreen
+        self.app.show(InventoryScreen)
 
     def refresh(self):
         self.tree.delete(*self.tree.get_children())
@@ -135,36 +141,45 @@ class RecipeListScreen(tk.Frame):
 # ----------------------------------------------------------------------
 class DishScreen(tk.Frame):
     def __init__(self, parent, app, recipe_id, view="recipe"):
-        super().__init__(parent, bg=BG, padx=18, pady=12)
+        super().__init__(parent, bg=BG, padx=12, pady=12)
         self.app, self.rid, self.view = app, recipe_id, view
         self.system = tk.StringVar(value=units.DISPLAY_SYSTEMS[0])
         f = app.family
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x")
         self.back_btn = ttk.Button(top, text="‹ Recipes",
-                                   command=lambda: app.show(RecipeListScreen, self.view))
+                                   command=lambda: app.show(RecipeListScreen, self.view),
+                                   width=button_width("‹ Recipes"), style="Small.TButton")
         self.back_btn.pack(side="left")
         # 0.3.8: the right-hand buttons are packed first so a narrow window or a wide font
         # squeezes the name box, never "Scale…" or "Save PDF…"
         ttk.Button(top, text="Save PDF…", command=self.save_pdf, width=button_width("Save PDF…"),
                    style="Small.TButton").pack(side="right")
         ttk.Button(top, text="Print", command=self.print_view, width=button_width("Print"),
-                   style="Small.TButton").pack(side="right", padx=6)
+                   style="Small.TButton").pack(side="right", padx=4)
         ttk.Button(top, text="Scale…", command=lambda: ScaleDialog(self), width=button_width("Scale…"),
                    style="Small.TButton").pack(side="right")
+        # 0.3.11: jump to Inventory to fix an ingredient price, packed left of Scale
+        # so it stays next to Recipe and is never hidden by a long title.
+        self.inv_btn = ttk.Button(top, text="Inventory ›", command=self.show_inventory,
+                                  style="Small.TButton")
+        self.inv_btn.pack(side="right", padx=(0, 4))
         self.name_var = tk.StringVar(value=self.recipe["name"])
         self.view_btns = {}
-        # Pack the view buttons on the right, just left of Scale / Print / Save PDF,
-        # so a long name never hides them.
+        # Pack the view buttons on the right, just left of Inventory / Scale / Print /
+        # Save PDF, so a long name never hides them.
         for key, label in (("recipe", "Recipe"), ("cost", "Cost Card")):
             b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k), width=-11,
                            style="Small.TButton")
-            b.pack(side="right", padx=(8, 0) if key == "cost" else (0, 6))
+            b.pack(side="right", padx=(6, 0) if key == "cost" else (0, 4))
             self.view_btns[key] = b
+        # width 26 still fits names like "Okonomiyaki Sauce"; leftover space expands,
+        # and the right-hand buttons keep their room on a 1024-wide window.
         name = tk.Entry(top, textvariable=self.name_var, font=(f, 18, "bold"), fg=CHARCOAL,
-                        bg=BG, relief="flat", width=28, highlightthickness=1,
+                        bg=BG, relief="flat", width=26, highlightthickness=1,
                         highlightbackground="#D5D9DD")
-        name.pack(side="left", padx=12, fill="x", expand=True)
+        name.pack(side="left", padx=6, fill="x", expand=True)
+        self.name_box = name
         self.bind_save(name, "name", self.name_var)
         tools = tk.Frame(self, bg=BG)
         tools.pack(fill="x", pady=(6, 0))
@@ -406,6 +421,11 @@ class DishScreen(tk.Frame):
         if self.portions_var.get() != shown:
             self.portions_var.set(shown)
         self.show_portions_mode()
+
+    def show_inventory(self):
+        """Jump to Inventory to check or fix an ingredient price."""
+        from .ui import InventoryScreen
+        self.app.show(InventoryScreen)
 
     def switch(self, view):
         self.view = view

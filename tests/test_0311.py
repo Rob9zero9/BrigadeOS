@@ -1,7 +1,7 @@
 # BrigadeOS - GPL-3.0-or-later. See LICENSE.
 """0.3.11-beta: Bought-as Edit Item row, live cost preview, inventory dollar totals,
 clean Vendor Sells By and Price per Unit, auto portions, prep / sub-recipe, Amount
-column, and a lossless open of a 0.3.10 data file."""
+column, Inventory and Recipe Manager buttons, and a lossless open of a 0.3.10 data file."""
 import os
 import sqlite3
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from brigadeos import costing, pdf, purchase, rules, units  # noqa: E402
 from brigadeos.db import SCHEMA_VERSION, Database  # noqa: E402
-from test_031 import dialogs, make_app, texts  # noqa: E402
+from test_031 import dialogs, fully_visible, make_app, texts  # noqa: E402
 from test_032 import gui  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -345,8 +345,16 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             self.assertEqual(scr.back_btn.cget("text"), "‹ Recipes")
             name_box = next(w for w in scr.winfo_children()[0].winfo_children()
                             if w.winfo_class() == "Entry")
-            self.assertGreaterEqual(int(name_box.cget("width") or 0), 28)
+            self.assertGreaterEqual(int(name_box.cget("width") or 0), 24)
             self.assertIn("Okonomiyaki Sauce", name_box.get())
+            import tkinter.font as tkfont
+            need = tkfont.Font(font=name_box.cget("font")).measure("Okonomiyaki Sauce") + 8
+            self.assertGreaterEqual(name_box.winfo_width(), need)
+            self.assertTrue(fully_visible(app, scr.inv_btn))
+            # Inventory › sits immediately to the right of Recipe
+            recipe_btn = scr.view_btns["recipe"]
+            self.assertGreaterEqual(scr.inv_btn.winfo_rootx(),
+                                    recipe_btn.winfo_rootx() + recipe_btn.winfo_width() - 2)
             cols = list(scr.lines.cget("columns") or scr.lines["columns"])
             # Treeview columns may be a string
             cols = list(scr.lines.cget("displaycolumns") or scr.lines["columns"])
@@ -375,5 +383,91 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             bar_txt = " ".join(texts(scr.step_bar) + texts(scr))
             self.assertIn("Add Step", bar_txt)
             self.assertIn("Add Ingredient", bar_txt)
+        finally:
+            app.destroy()
+
+    def test_inventory_and_recipe_manager_navigation_buttons(self):
+        from brigadeos.ui import InventoryScreen
+        from brigadeos.ui_recipes import RecipeListScreen
+        from test_032 import _walk
+        app, db = make_app()
+        try:
+            db.add_recipe("Okonomiyaki Sauce")
+            app.show(InventoryScreen)
+            app.update(); app.update()
+            scr = app.current
+            self.assertIsInstance(scr, InventoryScreen)
+
+            def button(root, text):
+                for w in _walk(root):
+                    if w.winfo_class() == "TButton" and w.cget("text") == text:
+                        return w
+                self.fail("missing button %r" % text)
+
+            recipes = button(scr, "Recipes ›")
+            sds = button(scr, "Export SDS List")
+            self.assertTrue(fully_visible(app, recipes))
+            self.assertTrue(fully_visible(app, sds))
+            # Recipes › sits immediately to the right of Export SDS List
+            self.assertGreaterEqual(recipes.winfo_rootx(),
+                                    sds.winfo_rootx() + sds.winfo_width() - 2)
+
+            note = scr.allergen_note
+            self.assertEqual(note.cget("text"), "Check the vendor label for allergens.")
+            self.assertTrue(note.winfo_ismapped())
+            self.assertTrue(fully_visible(app, note))
+            # moved off the top bar: below those buttons, above the table, on the right
+            tree = scr.trees["Dry"]
+            self.assertGreaterEqual(note.winfo_rooty(),
+                                    sds.winfo_rooty() + sds.winfo_height() - 4)
+            self.assertLessEqual(note.winfo_rooty() + note.winfo_height(),
+                                 tree.winfo_rooty() + 4)
+            # right side, roughly above Price / Cost and Price per Unit
+            self.assertGreater(note.winfo_rootx(),
+                               tree.winfo_rootx() + tree.winfo_width() * 0.45)
+
+            recipes.invoke()
+            app.update(); app.update()
+            scr = app.current
+            self.assertIsInstance(scr, RecipeListScreen)
+            self.assertEqual(scr.view, "recipe")
+            self.assertIn("Each dish is one record: a Cost Card view and a Recipe view.",
+                          texts(scr))
+            inv = button(scr, "Inventory ›")
+            self.assertTrue(fully_visible(app, inv))
+            title = next(w for w in _walk(scr)
+                         if w.winfo_class() == "Label"
+                         and w.cget("text") == "Recipe Manager")
+            self.assertGreaterEqual(inv.winfo_rootx(), title.winfo_rootx())
+            helper = next(w for w in _walk(scr)
+                          if w.winfo_class() == "Label"
+                          and "Each dish is one record" in (w.cget("text") or ""))
+            self.assertGreater(helper.winfo_rootx(),
+                               inv.winfo_rootx() + inv.winfo_width() - 2)
+            self.assertTrue(fully_visible(app, helper))
+
+            inv.invoke()
+            app.update(); app.update()
+            self.assertIsInstance(app.current, InventoryScreen)
+
+            # Cost Card / Recipe header: Inventory › next to Recipe, both views
+            from brigadeos.ui_recipes import DishScreen
+            rid = db.list_recipes()[0]["id"]
+            for view in ("cost", "recipe"):
+                app.show(DishScreen, rid, view)
+                app.update(); app.update()
+                scr = app.current
+                self.assertIsInstance(scr, DishScreen)
+                inv = button(scr, "Inventory ›")
+                recipe_btn = scr.view_btns["recipe"]
+                self.assertTrue(fully_visible(app, inv), view)
+                self.assertTrue(fully_visible(app, recipe_btn), view)
+                self.assertTrue(fully_visible(app, scr.view_btns["cost"]), view)
+                self.assertTrue(fully_visible(app, scr.back_btn), view)
+                self.assertGreaterEqual(inv.winfo_rootx(),
+                                        recipe_btn.winfo_rootx() + recipe_btn.winfo_width() - 2)
+                inv.invoke()
+                app.update(); app.update()
+                self.assertIsInstance(app.current, InventoryScreen, view)
         finally:
             app.destroy()
