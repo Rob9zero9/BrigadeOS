@@ -88,7 +88,11 @@ column is wide enough to show its whole header.
 
 **Inventory.** Six storage areas in tabs: Dry, Cold, Freezer, House-Made, Bar,
 Chemical. Add, edit (or double-click) and delete items. Lists are alphabetical.
-Par is typed by you, in the unit the item is counted or bought in. Leave it
+A *Recipes ›* button next to Export SDS List opens Recipe Manager. The bar at
+the bottom of Inventory shows this tab's on-hand dollar total and All Inventory.
+Deleting an item does not delete your recipes; if it is still used on a dish,
+take it off that dish first, then delete it. Par is typed by you, in the unit
+the item is counted or bought in. Leave it
 blank for no par. A row turns red and says LOW only when a par is set and on
 hand is below it. House-Made items never have a par. Purchased items show the
 reminder “Check the vendor label for allergens.” Every item has one *Allergens*
@@ -209,6 +213,13 @@ of ingredient amounts that convert to the yield unit (including uncosted lines).
 can type a different number (for example after baking loss) and press Back to
 automatic. In the Recipe Manager the buttons say
 *New recipe* and *Recipe name*; on Cost Cards they say *New dish* and *Dish name*.
+Press *Inventory ›* next to the Recipe Manager title, or next to the Recipe button
+on a Cost Card or Recipe, to jump to Inventory and fix a price. The back button
+on a dish says *‹ Recipes* on both views. Portions can be worked out automatically
+(batch yield ÷ serving size) when both are a weight or both are a volume; type
+your own count if you want, then press ↺ Auto to return. Tick *Prep / Sub-Recipe
+(Not Sold Directly)* on a batch you do not sell on its own to highlight Batch
+Cost and Cost per Yield Unit and hide the selling-price figures.
 
 The Cost Card shows each ingredient's Yield % beside its Unit Cost. Unit Cost
 is the EP cost: AP price ÷ Yield % ($10.00/kg at 80% = $12.50/kg).

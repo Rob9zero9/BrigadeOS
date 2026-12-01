@@ -41,6 +41,14 @@
 - Unit Qty and Unit Size are one Amount column (70 g, 115 mL). Batch Yield is one compact
   row. The House-Made cost badge sits at the top of the summary.
 
+**How to Use BrigadeOS**
+- The in-app How to Use page walks through the new Edit Item box (Bought as, the live
+  cost line, Vendor Only Sells Full Packs, the Yield / Label Net / Drained Weight drawer,
+  and linked House-Made cost), Inventory dollar totals, Recipes › and Inventory ›
+  quick-hop buttons, automatic portions and Prep / Sub-Recipe. A picture of the Edit
+  Item box (Oyster Sauce bought as 12 bottle of 250 mL for $36.00) sits under that
+  walkthrough. It also says that deleting inventory items does not delete your recipes.
+
 **Data file**
 - Data file layout 12: portions automatic vs typed, and the prep flag. A safety copy is
   saved first in ~/BrigadeOS/snapshots (before-upgrade-<date>.db). Item costs and recipe

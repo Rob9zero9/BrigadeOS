@@ -11,6 +11,7 @@ from .ui_common import BG, CHARCOAL, LOW_FG, STEEL
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 EXAMPLE_IMAGE = os.path.join(ASSETS, "add-item-green-beans.png")
+EDIT_ITEM_IMAGE = os.path.join(ASSETS, "help_edit_item.png")
 
 INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
          "computer only. Nothing goes on the internet and nothing is sent anywhere. "
@@ -24,20 +25,28 @@ SETUP = [
      "your page size, A4 or Letter. Do this first so prices and printouts come out right."),
     ("Inventory",
      "Add everything you buy, one item at a time, in its storage area (Dry, Cold, Freezer, "
-     "Bar, Chemical). Type what you pay, what is in a pack, and your par. House-Made items "
-     "(sauces, stocks, dressings) are made from a recipe, so you add those a little later."),
+     "Bar, Chemical). On Add Item and Edit Item, fill the Bought as row (how many, what each "
+     "one is, the size of each, and the price) and watch the live cost line. Type your par. "
+     "The bar at the bottom shows this tab's dollar total and All Inventory. Press Recipes › "
+     "at the top to jump to Recipe Manager. House-Made items (sauces, stocks, dressings) are "
+     "made from a recipe, so you add those a little later."),
     ("Recipe Manager",
-     "Start a dish. Add ingredients from your Inventory and type how much of each goes in, "
-     "then the method steps with temperature and time. A highlighted Contains: line under "
-     "Ingredients lists every allergen in the dish, picked up from each item's Allergens box. "
-     "Type a cross-contact note (shared fryer, shared grill) above Step 1 if you need one. "
+     "Start a dish. Press Inventory › next to the title to jump back to Inventory and fix a "
+     "price. Add ingredients from your Inventory and type how much of each goes in, then the "
+     "method steps with temperature and time. A highlighted Contains: line under Ingredients "
+     "lists every allergen in the dish, picked up from each item's Allergens box. Type a "
+     "cross-contact note (shared fryer, shared grill) above Step 1 if you need one. "
      "Double-click a step to edit it, or right-click a step to edit, delete, insert a step "
      "above or below, or move it."),
     ("Cost Cards",
      "The same dish, shown as a cost card. It is one record, so changing an amount on the "
-     "recipe changes the cost card too. The card works out the food cost, the cost of one "
-     "portion and a suggested menu price. Type your real menu price to see your actual food "
-     "cost %."),
+     "recipe changes the cost card too. The back button says ‹ Recipes on both the Cost Card "
+     "and the Recipe. Press Inventory › next to the Recipe button to jump to Inventory. "
+     "Portions can be worked out automatically (batch yield ÷ serving size) when both are a "
+     "weight or both are a volume; type your own count if you want, then press ↺ Auto to "
+     "return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell on its "
+     "own. The card works out the food cost, the cost of one portion and a suggested menu "
+     "price. Type your real menu price to see your actual food cost %."),
     ("Inventory Count",
      "Walk the shelves. Click an item, type what is really there, press Enter. It saves and "
      "jumps to the next item. Anything under its par turns red and says LOW."),
@@ -62,6 +71,11 @@ RULES = [
      "Yield is how much of what you buy you can actually use. Type 80 for 80%, or 100 when "
      "there is no waste. Do not type 0.8. Inventory > Yields has a starting list to look "
      "up (Trim Yield %). Cooked Yield % (rice, pasta, beans) is NOT an item's Yield %."),
+    ("Deleting items does not delete your recipes.",
+     "If you clear Inventory to start over, your dishes in Recipe Manager stay put. "
+     "BrigadeOS will not let you delete an item that is still used on a dish: take it off "
+     "those dishes first, then delete it. To start completely clean, delete the dishes in "
+     "Recipe Manager too, or restore a backup from Settings & Backup."),
 ]
 
 # 0.3.6 to 0.3.11: bar, chemicals, yields, baking, won, units, allergens, Bought as and Cost Card.
@@ -75,15 +89,21 @@ NEW_036 = [
     "Bought as: one row on Add Item and Edit Item. Type how many you buy, what each one "
     "is, the size of each and the price: 12 bottle of 250 mL for $36.00, or 1 bag of 25 kg "
     "for $21.50. The live line under the row works out the total and the cost per bottle, "
-    "per litre and per mL as you type. A case of 24 cans of 355 mL is 24 can of 355 mL for "
-    "the case price. Yield %, Label Net Weight and Drained Weight sit in a drawer under "
-    "that, closed unless the item already has one of them set.",
+    "per litre and per mL as you type, and never shows a tiny price as $0.00/g. Tick "
+    "Vendor Only Sells Full Packs when the Order Sheet should order whole packs. Yield %, "
+    "Label Net Weight and Drained Weight sit in a drawer under that, closed unless the item "
+    "already has one of them set. A linked House-Made item shows the live recipe cost in "
+    "the locked Cost Per box.",
     "Inventory totals: the bar at the bottom of Inventory shows this tab's on-hand value "
-    "and All Inventory, and updates as you go.",
-    "Cost Card: portions can be worked out automatically (batch yield ÷ serving size) when "
-    "both are a weight or both are a volume. Tick Prep / sub-recipe on a batch you do not "
-    "sell on its own to highlight Batch Cost and Cost per Yield Unit and hide the selling "
-    "price. The Amount column shows 70 g, not a separate quantity and unit.",
+    "and All Inventory, and updates as you go. Press Recipes › (next to Export SDS List) to "
+    "jump to Recipe Manager. On Recipe Manager, and on a Cost Card or Recipe, press "
+    "Inventory › to jump back.",
+    "Cost Card: the back button says ‹ Recipes on both views. Portions can be worked out "
+    "automatically (batch yield ÷ serving size) when both are a weight or both are a volume; "
+    "type your own count if you want, then press ↺ Auto to return. Tick Prep / Sub-Recipe "
+    "(Not Sold Directly) on a batch you do not sell on its own to highlight Batch Cost and "
+    "Cost per Yield Unit and hide the selling price. The Amount column shows 70 g, not a "
+    "separate quantity and unit.",
     "Allergens: on any item, type them in the Allergens box under Description, or tick "
     "the U.S. Big 9 from the Big 9 list (Milk, Eggs, Fish, Shellfish, Tree Nuts, Peanuts, "
     "Wheat, Soy, Sesame). Your own words work too, comma-separated. Every recipe and cost "
@@ -178,6 +198,39 @@ HOUSE_STEPS = [
     "can be worked out; the automatic yield is enough.",
 ]
 
+
+EDIT_ITEM_INTRO = ("Open Inventory, pick a storage tab, and press Add Item or double-click a "
+                   "row to Edit Item. The top of the box is always in view: Description, "
+                   "Storage Area, Allergens right under Description (tick the Big 9 or type "
+                   "your own, comma-separated), Vendor, On Hand and Par. Par uses the same "
+                   "unit as On Hand.")
+
+EDIT_ITEM_STEPS = [
+    "Bought as is one sentence: [count] [pack] of [size] [unit] for $[price]. Type 12 bottle "
+    "of 250 mL for $36.00, or 1 bag of 25 kg for $21.50. Pack count starts at 1, so a single "
+    "bag or bottle works the same way.",
+    "The live line under that row updates as you type, for example Total: 3,000 mL · "
+    "$3.00/bottle · $12.00/L ($0.0120/mL). A tiny per-gram or per-mL cost never shows as "
+    "$0.00/g; you will also see the cost per kg or per L.",
+    "Tick Vendor Only Sells Full Packs when the vendor will not split a case, so the Order "
+    "Sheet orders whole packs.",
+    "Yield %, Label Net Weight and Drained Weight sit in a drawer under the live line. Press "
+    "+ Yield %, Label Net Weight & Drained Weight to open it. It starts closed, and opens on "
+    "its own when an item already has a yield other than 100%, a label net weight, or a "
+    "drained weight.",
+    "A House-Made item linked to a recipe shows the live cost in the locked Cost Per box, "
+    "for example $6.80 / kg (from recipe), instead of an empty box.",
+    "The bar at the bottom of Inventory shows this tab's on-hand dollar total and All "
+    "Inventory, and updates when you add, edit or delete items or switch tabs.",
+    "Press Recipes › (next to Export SDS List) to jump to Recipe Manager. On Recipe Manager, "
+    "and on a Cost Card or Recipe, press Inventory › to jump back and fix a price. The back "
+    "button on a dish says ‹ Recipes on both views.",
+    "On the Cost Card, portions can be worked out automatically (batch yield ÷ serving size) "
+    "when both are a weight or both are a volume. Type your own count if you want, then press "
+    "↺ Auto to return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell "
+    "on its own.",
+]
+
 EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the Dry tab, click "
                  "Add Item and fill the box in like this:")
 
@@ -234,6 +287,8 @@ class HowToScreen(tk.Frame):
         self.canvas.bind("<Configure>", self.on_resize)
         self.bind_wheel()
         self.image = None
+        self.edit_item_image = None
+        self.edit_item_text = None
         self.build(f)
 
     # ---- scrolling ------------------------------------------------------
@@ -257,6 +312,32 @@ class HowToScreen(tk.Frame):
         self.canvas.itemconfigure(self.win, width=event.width)
         for lab in self.wrapped:
             lab.config(wraplength=max(event.width - 60, 300))
+
+    def _embed_edit_item_picture(self, parent):
+        """Show the Edit Item screenshot in a Text widget, just under the walkthrough."""
+        holder = tk.Frame(parent, bg="#FFFFFF", highlightthickness=1,
+                          highlightbackground="#D5D9DD")
+        holder.pack(anchor="w", pady=(6, 10), padx=(8, 0))
+        text = tk.Text(holder, wrap="none", bd=0, highlightthickness=0, bg="#FFFFFF",
+                       cursor="arrow", padx=6, pady=6, relief="flat")
+        self.edit_item_text = text
+        try:
+            img = tk.PhotoImage(master=self, file=EDIT_ITEM_IMAGE)
+        except tk.TclError:
+            text.insert("1.0", "(Edit Item picture missing)")
+            text.config(state="disabled", width=40, height=2)
+            text.pack()
+            return
+        # Keep references on the screen AND on the Text widget so garbage collection
+        # cannot drop the image (Tk would then show a blank box).
+        self.edit_item_image = img
+        text.image = img
+        text.image_create("1.0", image=img)
+        text.config(state="disabled")
+        pad = 12
+        holder.configure(width=img.width() + pad + 2, height=img.height() + pad + 2)
+        holder.pack_propagate(False)
+        text.place(x=0, y=0, width=img.width() + pad, height=img.height() + pad)
 
     # ---- content --------------------------------------------------------
     def build(self, f):
@@ -286,6 +367,12 @@ class HowToScreen(tk.Frame):
                            anchor="w", font=(f, 11), wraplength=840)
             lab.pack(anchor="w")
             self.wrapped.append(lab)
+
+        heading("Inventory and the Edit Item box")
+        para(EDIT_ITEM_INTRO)
+        for line in EDIT_ITEM_STEPS:
+            para("•  " + line, indent=8)
+        self._embed_edit_item_picture(p)
 
         heading("Three things that trip people up")
         for title, text in RULES:

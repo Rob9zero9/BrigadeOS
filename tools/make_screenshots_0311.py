@@ -17,6 +17,7 @@ from brigadeos import purchase, ui_common  # noqa: E402
 from brigadeos.db import Database  # noqa: E402
 from brigadeos.ui import App, InventoryScreen, ItemDialog  # noqa: E402
 from brigadeos.ui_recipes import DishScreen, RecipeListScreen  # noqa: E402
+from brigadeos.ui_help import HowToScreen  # noqa: E402
 ui_common.HEADLESS_DIALOGS = True
 
 
@@ -226,6 +227,46 @@ app.current.steps.selection_remove(*app.current.steps.selection())
 app.current.lines.selection_remove(*app.current.lines.selection())
 pump(app, 8)
 shot_app(app, "07-recipe-view-recipes-back-cross-contact.png")
+
+# 9. How to Use: Edit Item walkthrough + the full embedded screenshot
+app.show(HowToScreen); pump(app, 20)
+scr = app.current
+heading = None
+def walk(w):
+    yield w
+    for c in w.winfo_children():
+        yield from walk(c)
+for w in walk(scr.page):
+    if w.winfo_class() == "Label" and w.cget("text") == "Inventory and the Edit Item box":
+        heading = w
+        break
+scr.update(); pump(app, 6)
+page_h = max(scr.page.winfo_reqheight(), 1)
+canvas_h = scr.canvas.winfo_height()
+head_y = heading.winfo_y() if heading is not None else 0
+img_top = scr.edit_item_text.winfo_rooty() - scr.page.winfo_rooty()
+img_bot = img_top + scr.edit_item_text.winfo_height() + 16
+# Prefer the heading at the top when the picture still fits; otherwise
+# keep the whole picture in view with as much of the walkthrough as will fit.
+if img_bot - head_y <= canvas_h:
+    top = max(0, head_y - 8)
+else:
+    top = max(0, img_bot - canvas_h)
+    # If that cuts a walkthrough line, snap up to the start of that line
+    # so the first visible sentence is whole (the picture still fits).
+    def labels(w):
+        if w.winfo_class() == "Label":
+            yield w
+        for c in w.winfo_children():
+            yield from labels(c)
+    for lab in labels(scr.page):
+        y, hgt = lab.winfo_y(), lab.winfo_height()
+        if y < top < y + hgt:
+            top = max(0, y)
+            break
+scr.canvas.yview_moveto(top / page_h)
+pump(app, 10)
+shot_app(app, "09-help-edit-item.png")
 
 app.destroy()
 print("done", out)

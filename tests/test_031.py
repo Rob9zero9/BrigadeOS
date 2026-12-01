@@ -359,6 +359,17 @@ class TutorialAssets(unittest.TestCase):
         self.assertGreater(w, 400)
         self.assertGreater(h, 300)
 
+    def test_the_edit_item_picture_is_bundled_and_fits_the_help_page(self):
+        from brigadeos import ui_help
+        self.assertTrue(os.path.isfile(ui_help.EDIT_ITEM_IMAGE))
+        data = open(ui_help.EDIT_ITEM_IMAGE, "rb").read()
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        w = int.from_bytes(data[16:20], "big")
+        h = int.from_bytes(data[20:24], "big")
+        self.assertGreaterEqual(w, 560)
+        self.assertLessEqual(w, 620)
+        self.assertGreater(h, 200)
+
     def test_the_page_text_covers_what_was_asked(self):
         from brigadeos import ui_help
         names = [n for n, _ in ui_help.SETUP]
@@ -385,6 +396,7 @@ class TutorialAssets(unittest.TestCase):
     def test_the_images_and_assets_folder_ship_in_the_package(self):
         here = os.path.join(os.path.dirname(__file__), "..", "brigadeos", "assets")
         self.assertIn("add-item-green-beans.png", os.listdir(here))
+        self.assertIn("help_edit_item.png", os.listdir(here))
 
 
 # ======================================================================
@@ -974,14 +986,26 @@ class TutorialPage(unittest.TestCase):
         scr = app.current
         self.assertIsNotNone(scr.image)
         self.assertGreater(scr.image.width(), 400)               # the bundled picture loaded
+        self.assertIsNotNone(scr.edit_item_image)
+        self.assertGreaterEqual(scr.edit_item_image.width(), 560)
+        self.assertLessEqual(scr.edit_item_image.width(), 620)
+        self.assertIsNotNone(scr.edit_item_text)
+        self.assertIs(scr.edit_item_text.image, scr.edit_item_image)
+        self.assertTrue(scr.edit_item_text.dump("1.0", "end", image=True))
         t = " ".join(texts(scr))
         for needle in ("How to Use BrigadeOS", "Set it up in this order", "Settings & Backup",
                        "Order Sheet", "Backup", "Par is in the item's unit",
                        "Order Sheet shows only items below par", "80 for 80%",
                        "green beans", "Custom Foods", "Bought as", "$7.50 a can",
-                       "$3.75 per lb", "2 cases", "Drained weight"):
+                       "$3.75 per lb", "2 cases", "Drained weight",
+                       "Inventory and the Edit Item box",
+                       "Vendor Only Sells Full Packs",
+                       "Recipes ›", "Inventory ›", "‹ Recipes",
+                       "Prep / Sub-Recipe (Not Sold Directly)",
+                       "Deleting items does not delete your recipes"):
             self.assertIn(needle, t, needle)
         self.assertNotIn("(example picture missing)", t)
+        self.assertNotIn("(Edit Item picture missing)", t)
         app.destroy()
 
     def test_home_button_returns_and_the_page_scrolls(self):

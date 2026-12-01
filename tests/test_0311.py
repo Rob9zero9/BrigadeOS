@@ -471,3 +471,33 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
                 self.assertIsInstance(app.current, InventoryScreen, view)
         finally:
             app.destroy()
+
+    def test_how_to_page_shows_edit_item_picture(self):
+        from brigadeos import ui_help
+        from brigadeos.ui_help import HowToScreen
+        app, db = make_app()
+        try:
+            self.assertTrue(os.path.isfile(ui_help.EDIT_ITEM_IMAGE))
+            app.show(HowToScreen)
+            app.update(); app.update()
+            scr = app.current
+            self.assertIsInstance(scr, HowToScreen)
+            self.assertIsNotNone(scr.edit_item_image)
+            self.assertGreaterEqual(scr.edit_item_image.width(), 560)
+            self.assertLessEqual(scr.edit_item_image.width(), 620)
+            self.assertIs(scr.edit_item_text.image, scr.edit_item_image)
+            dumped = scr.edit_item_text.dump("1.0", "end", image=True)
+            self.assertTrue(dumped)
+            t = " ".join(texts(scr))
+            self.assertIn("Inventory and the Edit Item box", t)
+            self.assertIn("12 bottle", t)
+            self.assertIn("Vendor Only Sells Full Packs", t)
+            self.assertIn("Recipes ›", t)
+            self.assertIn("Inventory ›", t)
+            self.assertIn("Prep / Sub-Recipe (Not Sold Directly)", t)
+            self.assertIn("Deleting items does not delete your recipes", t)
+            self.assertNotIn("(Edit Item picture missing)", t)
+            # picture is not wider than the help pane
+            self.assertLessEqual(scr.edit_item_image.width() + 40, max(scr.canvas.winfo_width(), 600))
+        finally:
+            app.destroy()
