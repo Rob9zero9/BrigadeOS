@@ -106,10 +106,11 @@ class DishScreenSmoke(unittest.TestCase):
         scr.switch("cost")
         self.assertEqual(len(scr.lines.get_children()), 2)        # uncosted line also shows ($0)
         vals = scr.lines.item(str(lid), "values")
-        self.assertEqual((vals[1], vals[2], vals[5]), ("800", "g", "$3.00"))  # 0.3.6: Yield % column
+        self.assertEqual((vals[1], vals[2], vals[4]), ("800 g", "80", "$3.00"))
         self.assertEqual(scr.totals["food"][1].cget("text"), "$3.00")
         scr.system.set("U.S."); scr.refresh()
-        self.assertEqual(scr.lines.item(str(lid), "values")[2], "lb")
+        amt = scr.lines.item(str(lid), "values")[1]
+        self.assertTrue("lb" in amt, amt)
         self.assertEqual(db.get_line(lid)["amount"], 800.0)       # display only
         self.assertFalse(_page_size_comboboxes(scr))
         self.assertFalse(any("Page size" in t for t in _walk_text(scr)))

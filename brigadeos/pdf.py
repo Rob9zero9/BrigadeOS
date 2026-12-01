@@ -352,10 +352,10 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     _contains(pdf, card)                 # 0.3.9
     _cross_contact(pdf, card)
 
-    # 0.3.6: Title Case headers and the item's Yield % next to the (EP) Unit Cost.
-    QX, SX, YX, UX = MARGIN + 262, MARGIN + 270, MARGIN + 345, MARGIN + 432
-    cols = [("Ingredient", MARGIN, "left"), ("Unit Qty", QX, "right"),
-            ("Unit Size", SX, "left"), ("Yield %", YX, "right"), ("Unit Cost", UX, "right"),
+    # 0.3.11: Unit Qty + Unit Size merged into one Amount column (70 g, 115 mL).
+    AX, YX, UX = MARGIN + 278, MARGIN + 345, MARGIN + 432
+    cols = [("Ingredient", MARGIN, "left"), ("Amount", AX, "right"),
+            ("Yield %", YX, "right"), ("Unit Cost", UX, "right"),
             ("Total Cost", W - MARGIN, "right")]
     for title, x, al in cols:
         pdf.text(x, pdf.y, title, 9, bold=True, color=STEEL, align=al)
@@ -373,8 +373,7 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             else:
                 v, u, qty = None, "", ""
             pdf.text(MARGIN, pdf.y, name, 10, color=STEEL)
-            pdf.text(QX, pdf.y, qty, 10, align="right")
-            pdf.text(SX, pdf.y, u, 10)
+            pdf.text(AX, pdf.y, (f"{qty} {u}".strip() if qty or u else ""), 10, align="right")
             pdf.text(UX, pdf.y, _money(cur, 0) + (f"/{u}" if u else ""), 10,
                      align="right")
             pdf.text(W - MARGIN, pdf.y, _money(cur, 0), 10, align="right")
@@ -388,9 +387,8 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             except units.UnitError:
                 uc = c["unit_cost"] if u == units.normalize(c["unit"]) else None
         pdf.text(MARGIN, pdf.y, name, 10)
-        pdf.text(QX, pdf.y, (units.fmt_amount if card["factor"] != 1 else units.fmt)(v),
-                 10, align="right")
-        pdf.text(SX, pdf.y, u, 10)
+        amt = f"{(units.fmt_amount if card['factor'] != 1 else units.fmt)(v)} {u}".strip()
+        pdf.text(AX, pdf.y, amt, 10, align="right")
         pdf.text(YX, pdf.y, "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
                  10, align="right")
         pdf.text(UX, pdf.y, rules.unit_cost_text(uc, u, cur), 10, align="right")

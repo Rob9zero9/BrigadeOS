@@ -229,17 +229,16 @@ class RealArrowKeys(unittest.TestCase):
         ItemDialog(app, "Dry", db.get_item(iid), lambda: None)
         app.update(); time.sleep(0.45); app.update()
         dlg = dialogs(app)[0]
-        # First field is Storage area; closed Down moves to Description, area stays Dry
+        # First field is Description; closed Down does not change Storage area
         self.assertEqual(dlg.v["area"].get(), "Dry")
         foc = app.focus_get()
         self.assertIsNotNone(foc)
-        self.assertEqual(foc.winfo_class(), "TCombobox")
+        self.assertEqual(foc.winfo_class(), "TEntry")  # Description
         real_keys(app, "Down", pause=0.3)
         self.assertEqual(dlg.v["area"].get(), "Dry")
         foc2 = app.focus_get()
         self.assertIsNotNone(foc2)
         self.assertNotEqual(foc2, foc)
-        self.assertEqual(foc2.winfo_class(), "TEntry")  # Description
         real_keys(app, "Up", pause=0.3)
         self.assertEqual(app.focus_get(), foc)
         self.assertEqual(dlg.v["area"].get(), "Dry")
@@ -281,10 +280,10 @@ class RealArrowKeys(unittest.TestCase):
         self.assertNotEqual(app.focus_get(), drained)
 
         # Vendor sells by stays empty; Down moves off the box
-        self.assertIn(dlg.case_cb.get(), ("", None))
-        real_keys(app, "Down", widget=dlg.case_cb, pause=0.3)
-        self.assertIn(dlg.case_cb.get(), ("", None))
-        self.assertNotEqual(app.focus_get(), dlg.case_cb)
+        self.assertFalse(dlg.full_packs.get())
+        real_keys(app, "Down", widget=dlg.pack_cb, pause=0.3)
+        self.assertFalse(dlg.full_packs.get())
+        self.assertNotEqual(app.focus_get(), dlg.pack_cb)
         app.destroy()
 
     def test_add_ingredient_and_edit_item_fit_1024x768(self):
@@ -309,7 +308,7 @@ class RealArrowKeys(unittest.TestCase):
         idlg.geometry("+20+10"); app.update()
         self.assertLessEqual(idlg.winfo_width(), 1024)
         self.assertLessEqual(idlg.winfo_height(), 768)
-        self.assertTrue(fully_visible(app, idlg.case_cb), "vendor sells by")
+        self.assertTrue(fully_visible(app, idlg.pack_cb), "bought as pack unit")
         app.destroy()
 
 

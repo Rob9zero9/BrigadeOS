@@ -11,7 +11,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import costing, pdf, rules, units
+from . import costing, pdf, purchase, rules, units
 from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm,
@@ -141,7 +141,7 @@ class DishScreen(tk.Frame):
         f = app.family
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x")
-        self.back_btn = ttk.Button(top, text="‹ Dishes" if view == "cost" else "‹ Recipes",
+        self.back_btn = ttk.Button(top, text="‹ Recipes",
                                    command=lambda: app.show(RecipeListScreen, self.view))
         self.back_btn.pack(side="left")
         # 0.3.8: the right-hand buttons are packed first so a narrow window or a wide font
@@ -153,17 +153,19 @@ class DishScreen(tk.Frame):
         ttk.Button(top, text="Scale…", command=lambda: ScaleDialog(self), width=button_width("Scale…"),
                    style="Small.TButton").pack(side="right")
         self.name_var = tk.StringVar(value=self.recipe["name"])
-        name = tk.Entry(top, textvariable=self.name_var, font=(f, 18, "bold"), fg=CHARCOAL,
-                        bg=BG, relief="flat", width=14, highlightthickness=1,
-                        highlightbackground="#D5D9DD")
-        name.pack(side="left", padx=12)
-        self.bind_save(name, "name", self.name_var)
         self.view_btns = {}
-        for key, label in (("cost", "Cost Card"), ("recipe", "Recipe")):
+        # Pack the view buttons on the right, just left of Scale / Print / Save PDF,
+        # so a long name never hides them.
+        for key, label in (("recipe", "Recipe"), ("cost", "Cost Card")):
             b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k), width=-11,
                            style="Small.TButton")
-            b.pack(side="left", padx=(0 if key == "recipe" else 8, 0))
+            b.pack(side="right", padx=(8, 0) if key == "cost" else (0, 6))
             self.view_btns[key] = b
+        name = tk.Entry(top, textvariable=self.name_var, font=(f, 18, "bold"), fg=CHARCOAL,
+                        bg=BG, relief="flat", width=28, highlightthickness=1,
+                        highlightbackground="#D5D9DD")
+        name.pack(side="left", padx=12, fill="x", expand=True)
+        self.bind_save(name, "name", self.name_var)
         tools = tk.Frame(self, bg=BG)
         tools.pack(fill="x", pady=(6, 0))
         cb = ttk.Combobox(tools, textvariable=self.system, values=units.DISPLAY_SYSTEMS,
@@ -199,7 +201,11 @@ class DishScreen(tk.Frame):
                 shown = getattr(self, "unit_vars", {}).get("serving_unit")
                 change["serving_unit"] = (shown.get() if shown else "") or "g"
             try:
+                if field == "portions":
+                    change["portions_is_manual"] = 1
                 self.app.db.update_recipe(self.rid, **change)
+                if field in ("serving_size", "serving_unit", "portions"):
+                    purchase.sync_auto_portions(self.app.db, self.rid)
                 self.status.config(text="")
             except ValueError as e:
                 self.status.config(text=str(e))
@@ -252,14 +258,13 @@ class DishScreen(tk.Frame):
         e = ttk.Entry(top, textvariable=self.yield_var, width=8)
         e.pack(side="left")
         cb = unit_combo(top, self.yield_unit_var, units.MASTER_UNITS, width=6)
-        cb.pack(side="left", padx=(4, 6))
-        self.yield_mode_row = tk.Frame(fr, bg=BG)
-        self.yield_mode_row.pack(anchor="w", pady=(1, 0))
-        self.yield_mode = tk.Label(self.yield_mode_row, text="", bg=BG, fg=STEEL,
-                                   font=(self.app.family, 10))
-        self.yield_mode.pack(side="left")
-        self.yield_btn_host = self.yield_mode_row
+        cb.pack(side="left", padx=(4, 4))
+        self.yield_btn_host = top
         self.yield_auto_btn = None
+        self.yield_mode = tk.Label(top, text="", bg=BG, fg=STEEL,
+                                   font=(self.app.family, 9))
+        # packed only when we need a short "automatic" hint? 0.3.11: no extra row;
+        # the ↺ Auto button itself is the only indicator, and only when overridden.
         e.bind("<FocusOut>", self.save_yield)
         e.bind("<Return>", self.save_yield)
         cb.bind("<<ComboboxSelected>>", self.on_yield_unit)
@@ -267,20 +272,21 @@ class DishScreen(tk.Frame):
         self._yield_entry = e
 
     def show_yield_mode(self, src):
-        if not hasattr(self, "yield_mode"):
+        if not hasattr(self, "yield_btn_host"):
             return
         if self.yield_auto_btn is not None:
             self.yield_auto_btn.destroy()
             self.yield_auto_btn = None
-        if src == "auto":
-            self.yield_mode.config(text="automatic (sum of the ingredients)")
-        elif src == "typed":
+        if src == "typed":
             self.yield_mode.config(text="typed")
-            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="Back to Automatic",
-                                             command=self.use_auto_yield, style="Small.TButton")
-            self.yield_auto_btn.pack(side="left", padx=(8, 0))
+            self.yield_mode.pack_forget()
+            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="↺ Auto",
+                                             command=self.use_auto_yield, style="Small.TButton",
+                                             width=6)
+            self.yield_auto_btn.pack(side="left", padx=(4, 0))
         else:
             self.yield_mode.config(text="automatic")
+            self.yield_mode.pack(side="left", padx=(6, 0))
 
     def use_auto_yield(self):
         unit = self.yield_unit_var.get() or "g"
@@ -350,9 +356,60 @@ class DishScreen(tk.Frame):
         self.refresh()
 
     # -- views ------------------------------------------------------------
+    def portions_row(self, parent, row, col):
+        """Portions box with ↺ Auto when the chef has typed their own count."""
+        tk.Label(parent, text=title_case("Portions"), bg=BG, fg=CHARCOAL,
+                 font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
+                                                  padx=(0, 4), pady=2)
+        fr = tk.Frame(parent, bg=BG)
+        fr.grid(row=row, column=col + 1, sticky="w", pady=2)
+        self.portions_var = tk.StringVar(value=units.fmt_input(self.recipe["portions"]))
+        e = ttk.Entry(fr, textvariable=self.portions_var, width=8)
+        e.pack(side="left")
+        self.portions_btn_host = fr
+        self.portions_auto_btn = None
+        self.bind_save(e, "portions", self.portions_var, numeric=True)
+        self._portions_entry = e
+        self.show_portions_mode()
+
+    def show_portions_mode(self):
+        if not hasattr(self, "portions_btn_host"):
+            return
+        if getattr(self, "portions_auto_btn", None) is not None:
+            self.portions_auto_btn.destroy()
+            self.portions_auto_btn = None
+        if self.recipe.get("portions_is_manual"):
+            self.portions_auto_btn = ttk.Button(self.portions_btn_host, text="↺ Auto",
+                                                command=self.use_auto_portions,
+                                                style="Small.TButton", width=6)
+            self.portions_auto_btn.pack(side="left", padx=(4, 0))
+
+    def use_auto_portions(self):
+        self.app.db.update_recipe(self.rid, portions_is_manual=0)
+        purchase.sync_auto_portions(self.app.db, self.rid)
+        self.status.config(text="")
+        self.refresh()
+
+    def toggle_prep(self):
+        self.app.db.update_recipe(self.rid, is_prep=1 if self.prep_var.get() else 0)
+        self.refresh()
+
+    def refresh_portions(self):
+        if not hasattr(self, "portions_var"):
+            return
+        try:
+            if self.focus_get() is getattr(self, "_portions_entry", None):
+                return
+        except tk.TclError:
+            pass
+        shown = units.fmt_input(self.recipe["portions"])
+        if self.portions_var.get() != shown:
+            self.portions_var.set(shown)
+        self.show_portions_mode()
+
     def switch(self, view):
         self.view = view
-        self.back_btn.configure(text="‹ Dishes" if view == "cost" else "‹ Recipes")
+        self.back_btn.configure(text="‹ Recipes")
         for k, b in self.view_btns.items():
             b.state(["pressed"] if k == view else ["!pressed"])
             b.configure(text=("● " if k == view else "") + ("Cost Card" if k == "cost" else "Recipe"))
@@ -366,14 +423,22 @@ class DishScreen(tk.Frame):
         f = self.app.family
         fields = tk.Frame(self.body, bg=BG)
         fields.pack(fill="x")
-        self.entry(fields, "Portions", "portions", row=0, col=0)
+        self.portions_row(fields, row=0, col=0)
         self.entry(fields, "Serving size", "serving_size", row=0, col=2)
         self.combo(fields, "serving_unit", units.MASTER_UNITS, 0, 4, "g")
         self.entry(fields, "Prepared by", "prepared_by", width=18, numeric=False, row=0, col=5)
         self.entry(fields, "Q-factor %", "q_factor_pct", row=1, col=0)
-        self.entry(fields, "COGS %", "cogs_pct", row=1, col=2)
-        self.entry(fields, "Menu price", "menu_price", row=1, col=4, money=True)
+        self.cogs_entry = self.entry(fields, "COGS %", "cogs_pct", row=1, col=2)
+        self.menu_entry = self.entry(fields, "Menu price", "menu_price", row=1, col=4, money=True)
         self.yield_row(fields, row=1, col=6)
+        prep = tk.Frame(fields, bg=BG)
+        prep.grid(row=2, column=0, columnspan=6, sticky="w", pady=(4, 0))
+        self.prep_var = tk.BooleanVar(value=bool(self.recipe.get("is_prep")))
+        ttk.Checkbutton(prep, text="Prep / Sub-Recipe (Not Sold Directly)",
+                        variable=self.prep_var, command=self.toggle_prep).pack(side="left")
+        self.sell_field_widgets = [w for w in fields.grid_slaves()
+                                   if int(w.grid_info().get("row", -1) or -1) == 1
+                                   and int(w.grid_info().get("column", -1) or -1) in (2, 3, 4, 5)]
 
         mid = tk.Frame(self.body, bg=BG)
         mid.pack(fill="both", expand=True, pady=(10, 0))
@@ -381,10 +446,10 @@ class DishScreen(tk.Frame):
         left.pack(side="left", fill="both", expand=True)
         # 0.3.6: Title Case headers sized to fit, and the item's Yield % next to the Unit Cost.
         # Unit Cost is the EP cost: the AP price ÷ the Yield % (worked out in costing.py).
-        cols = [("name", "Ingredient", 180, "w"), ("qty", "Unit Qty", 70, "e"),
-                ("size", "Unit Size", 70, "w"), ("yield", "Yield %", 66, "e"),
-                ("ucost", "Unit Cost", 120, "e"), ("total", "Total Cost", 90, "e"),
-                ("main", "Main Item", 80, "center")]
+        cols = [("name", "Ingredient", 180, "w"), ("amount", "Amount", 80, "e"),
+                ("yield", "Yield %", 64, "e"),
+                ("ucost", "Unit Cost", 100, "e"), ("total", "Total Cost", 90, "e"),
+                ("main", "Main Item", 72, "center")]
         # button bar first (packed to the bottom) so a long list never hides it
         bar = tk.Frame(left, bg=BG)
         bar.pack(side="bottom", fill="x", pady=(6, 0))
@@ -399,11 +464,35 @@ class DishScreen(tk.Frame):
                           ("Down", lambda: self.move_line(1)), ("Set Main Item", self.set_main)):
             ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=button_width(text)).pack(side="left", padx=(0, 6))
 
-        right = tk.Frame(mid, bg="#FFFFFF", padx=16, pady=12, highlightthickness=1,
+        # 0.3.11: keep this panel narrow enough that Amount / Total Cost still
+        # show on a 1024-wide window; long labels wrap instead of stretching the pane.
+        right = tk.Frame(mid, bg="#FFFFFF", padx=12, pady=12, highlightthickness=1,
                          highlightbackground="#D5D9DD")
-        right.pack(side="right", fill="y", padx=(14, 0))
+        right.pack(side="right", fill="y", padx=(10, 0))
         left.pack_forget()      # pack the list last: on a narrow window it shrinks, the
         left.pack(side="left", fill="both", expand=True)   # totals panel never gets cut off
+        self.link_box = tk.Frame(right, bg="#FFFFFF")
+        self.link_box.pack(fill="x", pady=(0, 10))
+        self.prep_box = tk.Frame(right, bg="#FFF4D0", padx=8, pady=6)
+        self.prep_totals = {}
+        for key, label in (("batch", "Batch cost"), ("per_yield", "Cost per yield unit")):
+            row = tk.Frame(self.prep_box, bg="#FFF4D0")
+            row.pack(fill="x", pady=1)
+            lab = tk.Label(row, text=title_case(label), bg="#FFF4D0", fg=CHARCOAL,
+                           font=(f, 11, "bold"), )
+            lab.pack(side="left")
+            val = tk.Label(row, text="", bg="#FFF4D0", fg=CHARCOAL,
+                           font=(f, 11, "bold"), wraplength=130, justify="right", anchor="e")
+            val.pack(side="right", padx=(8, 0))
+            self.prep_totals[key] = (lab, val)
+        self.yield_cost_row = tk.Frame(right, bg="#FFFFFF")
+        self.yield_cost_lab = tk.Label(self.yield_cost_row, text=title_case("Cost per yield unit"),
+                                       bg="#FFFFFF", fg=CHARCOAL, font=(f, 11, "bold"))
+        self.yield_cost_lab.pack(side="left")
+        self.yield_cost_val = tk.Label(self.yield_cost_row, text="", bg="#FFFFFF", fg=CHARCOAL,
+                                       font=(f, 11, "bold"), wraplength=130, justify="right",
+                                       anchor="e")
+        self.yield_cost_val.pack(side="right", padx=(8, 0))
         self.totals = {}
         for key, label, bold in (("food", "Food total", True), ("q", "Q-factor", False),
                                  ("after", "Total after Q-factor", True),
@@ -411,13 +500,13 @@ class DishScreen(tk.Frame):
                                  ("sell", "Suggested selling price", True),
                                  ("gp", "Gross Profit (suggested)", True)):
             row = tk.Frame(right, bg="#FFFFFF")
-            row.pack(fill="x", pady=3)
+            row.pack(fill="x", pady=1)
             lab = tk.Label(row, text=title_case(label), bg="#FFFFFF", fg=CHARCOAL,
                            font=(f, 11, "bold" if bold else "normal"))
             lab.pack(side="left")
             val = tk.Label(row, text="", bg="#FFFFFF", fg=CHARCOAL,
-                           font=(f, 11, "bold" if bold else "normal"), width=11, anchor="e")
-            val.pack(side="right", padx=(18, 0))
+                           font=(f, 11, "bold" if bold else "normal"), width=10, anchor="e")
+            val.pack(side="right", padx=(8, 0))
             self.totals[key] = (lab, val)
         self.actuals = tk.Frame(right, bg="#FFFFFF")
         self.actuals.pack(fill="x")
@@ -426,31 +515,29 @@ class DishScreen(tk.Frame):
                            ("actual_pct", "Food cost at menu price"),
                            ("actual_gp", "Gross Profit (at menu price)")):
             row = tk.Frame(self.actuals, bg="#FFFFFF")
-            row.pack(fill="x", pady=3)
+            row.pack(fill="x", pady=1)
             lab = tk.Label(row, text=title_case(label), bg="#FFFFFF", fg=CHARCOAL,
                            font=(f, 11, "bold"))
             lab.pack(side="left")
             val = tk.Label(row, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 11, "bold"),
-                           width=11, anchor="e")
-            val.pack(side="right", padx=(18, 0))
+                           width=10, anchor="e")
+            val.pack(side="right", padx=(8, 0))
             self.actual_rows[key] = (lab, val)
         cur = self.app.db.currency() or ""
         ten, twelve = ((10000, 12500) if cur in rules.WHOLE_CURRENCIES else (10, 12.5))
         tk.Label(right, text="Unit Cost is the EP cost: the AP price\n÷ the Yield % from "
                  f"Inventory.\nExample: {rules.format_money(ten, cur)}/kg at 80% = "
                  f"{rules.format_money(twelve, cur)}/kg.",
-                 bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(10, 0))
+                 bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(8, 0))
         tk.Label(right, text="Seasonings and uncosted recipe\nlines are covered by the Q-factor.",
-                 bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(10, 0))
-        self.link_box = tk.Frame(right, bg="#FFFFFF")
-        self.link_box.pack(fill="x", pady=(14, 0))
+                 bg="#FFFFFF", fg=STEEL, font=(f, 9), justify="left").pack(anchor="w", pady=(6, 0))
 
     def build_recipe(self):
         f = self.app.family
         fields = tk.Frame(self.body, bg=BG)
         fields.pack(fill="x")
         self.entry(fields, "Station", "station", width=16, numeric=False, row=0, col=0)
-        self.entry(fields, "Portions", "portions", row=0, col=2)
+        self.portions_row(fields, row=0, col=2)
         self.yield_row(fields, row=0, col=4)
         self.entry(fields, "Hold at", "holding_temp", row=0, col=7)
         self.combo(fields, "holding_temp_unit", units.TEMP_UNITS, 0, 9, "°C")
@@ -590,6 +677,7 @@ class DishScreen(tk.Frame):
 
     def refresh(self):
         db = self.app.db
+        purchase.sync_auto_portions(db, self.rid)
         card = costing.cost_card(db, self.rid)
         self.card = card
         # 0.3.9: every allergen, rolled up from the ingredients (House-Made ones included)
@@ -605,16 +693,17 @@ class DishScreen(tk.Frame):
                         qty, size = units.fmt(v), u
                     else:
                         qty, size = "", ""
+                    amt = f"{qty} {size}".strip()
                     self.lines.insert("", "end", iid=str(c["line"]["id"]), tags=("text",),
                                       values=(c["name"] + "  (covered by Q-factor)",
-                                              qty, size, "", money(self.app, 0),
+                                              amt, "", money(self.app, 0),
                                               money(self.app, 0), ""))
                     continue
                 v, u = self.shown(c["amount"], c["unit"], c["pack_count"])
                 uc = (None if c["unit_cost"] is None else
                       c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"]))
                 self.lines.insert("", "end", iid=str(c["line"]["id"]), values=(
-                    c["name"], units.fmt(v), u,
+                    c["name"], f"{units.fmt(v)} {u}".strip(),
                     "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
                     rules.unit_cost_text(uc, u, self.app.db.currency()),
                     money(self.app, c["total"]), "★" if c["main"] else ""))
@@ -639,6 +728,7 @@ class DishScreen(tk.Frame):
                     text=money(self.app, card["actual_gross_profit"]))
             else:
                 self.actuals.pack_forget()
+            self.apply_prep_summary(card)
             self.refresh_link()
         else:
             costed = {c["line"]["id"]: c for c in card["lines"] if c.get("costed", True)}
@@ -673,6 +763,7 @@ class DishScreen(tk.Frame):
             self.reselect(self.steps, ssel)
         self.reselect(self.lines, sel)
         self.refresh_yield()
+        self.refresh_portions()
 
     @staticmethod
     def reselect(tree, sel):
@@ -738,6 +829,35 @@ class DishScreen(tk.Frame):
         if current:
             lines.append(current)
         return "\n".join(lines)
+
+    def apply_prep_summary(self, card):
+        """Prep dishes highlight batch cost and hide selling-price fields. Any dish
+        with a batch yield still shows Cost per yield unit."""
+        prep = bool(self.recipe.get("is_prep"))
+        cur = self.app.db.currency()
+        per = purchase.cost_per_yield_text(card, cur)
+        for w in getattr(self, "sell_field_widgets", []):
+            try:
+                (w.grid_remove if prep else w.grid)()
+            except tk.TclError:
+                pass
+        for key in ("cogs", "sell", "gp"):
+            if key in self.totals:
+                (self.totals[key][0].master.pack_forget() if prep
+                 else self.totals[key][0].master.pack(fill="x", pady=3))
+        if prep:
+            self.actuals.pack_forget()
+            self.prep_box.pack(fill="x", pady=(0, 8), after=self.link_box)
+            self.prep_totals["batch"][1].config(text=money(self.app, card["total_after_q"]))
+            self.prep_totals["per_yield"][1].config(text=per or "set the batch yield")
+            self.yield_cost_row.pack_forget()
+        else:
+            self.prep_box.pack_forget()
+            if per:
+                self.yield_cost_row.pack(fill="x", pady=(0, 6), after=self.link_box)
+                self.yield_cost_val.config(text=per)
+            else:
+                self.yield_cost_row.pack_forget()
 
     def refresh_link(self):
         for w in self.link_box.winfo_children():

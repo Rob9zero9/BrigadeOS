@@ -64,7 +64,7 @@ RULES = [
      "up (Trim Yield %). Cooked Yield % (rice, pasta, beans) is NOT an item's Yield %."),
 ]
 
-# 0.3.6 to 0.3.9: bar, chemicals, yields, baking, won, units and allergens, in plain lines.
+# 0.3.6 to 0.3.11: bar, chemicals, yields, baking, won, units, allergens, Bought as and Cost Card.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
     "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
@@ -72,11 +72,18 @@ NEW_036 = [
     "Bar cost per pour: on a Bar item, type the pour size (1.5 fl oz, or 16 fl oz for a "
     "beer). Example: a $30.00 bottle of 750 mL is $0.04 a mL; 1.5 fl oz is 44.36 mL; "
     "0.04 × 44.36 = $1.77 a pour, about 16.9 pours.",
-    "Pack Count and Pack Size: Pack Count = how many units come in what you buy (24). Pack "
-    "Size = what each unit is (can, bottle, bag), picked from the same unit list as On Hand. "
-    "The size or amount the price buys goes in Purchase Weight or Volume: a case of 24 "
-    "cans of 355 mL is Pack Count 24, Pack Size can, Purchase 8,520 mL (or 1 case). "
-    "You can still type your own Pack Size, like 750 mL bottle.",
+    "Bought as: one row on Add Item and Edit Item. Type how many you buy, what each one "
+    "is, the size of each and the price: 12 bottle of 250 mL for $36.00, or 1 bag of 25 kg "
+    "for $21.50. The live line under the row works out the total and the cost per bottle, "
+    "per litre and per mL as you type. A case of 24 cans of 355 mL is 24 can of 355 mL for "
+    "the case price. Yield %, Label Net Weight and Drained Weight sit in a drawer under "
+    "that, closed unless the item already has one of them set.",
+    "Inventory totals: the bar at the bottom of Inventory shows this tab's on-hand value "
+    "and All Inventory, and updates as you go.",
+    "Cost Card: portions can be worked out automatically (batch yield ÷ serving size) when "
+    "both are a weight or both are a volume. Tick Prep / sub-recipe on a batch you do not "
+    "sell on its own to highlight Batch Cost and Cost per Yield Unit and hide the selling "
+    "price. The Amount column shows 70 g, not a separate quantity and unit.",
     "Allergens: on any item, type them in the Allergens box under Description, or tick "
     "the U.S. Big 9 from the Big 9 list (Milk, Eggs, Fish, Shellfish, Tree Nuts, Peanuts, "
     "Wheat, Soy, Sesame). Your own words work too, comma-separated. Every recipe and cost "
@@ -101,10 +108,10 @@ NEW_036 = [
 
 UNITS_HELP = [
     ("One list of units, everywhere.",
-     "On Hand, Purchase Weight or Volume and Vendor Sells By use the same list in every "
+     "On Hand, the Bought as pack unit and the size of each use the same list in every "
      "storage area. Weight: g, kg, oz, lb. Volume: mL, L, fl oz, qt, gal. Counts: each, "
-     "dozen, can, bottle, case, half case, keg, half keg, bag, box, pack. A case is your Pack "
-     "Count; a half case is half of it. Recipe lines also have tsp, tbsp, cup and pt. "
+     "dozen, can, bottle, case, half case, keg, half keg, bag, box, pack. A case is your pack "
+     "count; a half case is half of it. Recipe lines also have tsp, tbsp, cup and pt. "
      "If you pick a unit that cannot be costed (cups of flour, or each without a pack or "
      "label weight), you can still choose it; a plain message explains what is needed."),
     ("Weight and volume do not mix.",
@@ -176,20 +183,19 @@ EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the 
 
 # (field, what to type, why) in the order the Add Item box shows them
 FIELD_NOTES = [
-    ("Storage area", "Dry", "Where it lives. Canned goods are Dry."),
     ("Description", "Green beans", "The name you will pick in a recipe."),
+    ("Storage area", "Dry", "Where it lives. Canned goods are Dry."),
     ("Allergens", "(blank)", "None of the Big 9 here. A sauce might be Milk, Wheat."),
-    ("On hand", "1  case", "What is on the shelf right now."),
     ("Vendor", "Custom Foods", "Who you buy it from. The Order Sheet groups by vendor."),
-    ("Pack count", "6", "How many units come in what you buy: 6 cans in a case."),
-    ("Pack size", "can", "What each unit is, picked from the unit list."),
-    ("Purchase weight", "(blank)", "Only for things you buy by weight, like a 10 lb bag."),
-    ("Price", "45.00", "What you pay for one case. The currency sign is already there."),
-    ("Label net weight", "3  lb", "The weight on the label of one can."),
-    ("Drained weight", "2  lb", "What is left of one can after draining. Costing by "
-                                "weight uses this one."),
-    ("Par", "3  (case)", "How many cases you want on the shelf. The unit shows beside it."),
-    ("Yield %", "100", "Type 80 for 80%. 100 means nothing is thrown away."),
+    ("On hand", "1  case", "What is on the shelf right now. Par uses this same unit."),
+    ("Par", "3", "How many cases you want on the shelf."),
+    ("Bought as", "6  can  of  (blank)  for  45.00",
+     "How many you buy, what each one is, the size of each (if you know it) and the price. "
+     "A case of 6 cans at $45.00 is 6 can for $45.00. A bottle is 1 bottle of 250 mL for $3.00."),
+    ("Yield %", "100", "Inside the drawer. Type 80 for 80%. 100 means nothing is thrown away."),
+    ("Label net weight", "3  lb", "Inside the drawer. The weight on the label of one can."),
+    ("Drained weight", "2  lb", "Inside the drawer. What is left of one can after draining. "
+                                "Costing by weight uses this one."),
 ]
 
 EXAMPLE_MATH = [

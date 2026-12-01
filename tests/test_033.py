@@ -403,7 +403,7 @@ class UnitDropdowns(unittest.TestCase):
         # On hand and Vendor sells by (and the other unit boxes) are the full master list
         # 0.3.8: On hand, Purchase and Vendor sells by are the one standard list
         master_boxes = [v for v in values_sets if v == STANDARD]
-        self.assertEqual(len(master_boxes), 4, values_sets)     # 0.3.9: Pack Size too
+        self.assertEqual(len(master_boxes), 3, values_sets)     # 0.3.11: no Vendor Sells By box
         from brigadeos import units as _u
         for v in values_sets:
             if v:  # skip empty / non-unit boxes such as area

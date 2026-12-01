@@ -9,8 +9,9 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 11       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
-                          # 0.3.9: item allergens, recipe cross-contact note
+SCHEMA_VERSION = 12       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
+                          # 0.3.9: item allergens, recipe cross-contact note;
+                          # 0.3.11: portions automatic vs typed, prep / sub-recipe flag
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -76,7 +77,9 @@ CREATE TABLE IF NOT EXISTS recipes (
     holding_temp REAL,
     holding_temp_unit TEXT,
     main_line_id INTEGER,
-    cross_contact TEXT
+    cross_contact TEXT,
+    portions_is_manual INTEGER NOT NULL DEFAULT 1,
+    is_prep INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS recipe_lines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -360,6 +363,7 @@ class Database:
             # Keep a yield that was already typed: do not overwrite it with a new automatic sum.
             self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
         self.add_allergen_columns()
+        self.add_prep_columns()
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
@@ -452,6 +456,33 @@ class Database:
                                       (self.UNNAMED_ALLERGEN,))
             if "cross_contact" not in rcols:
                 self.conn.execute("ALTER TABLE recipes ADD COLUMN cross_contact TEXT")
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        return True
+
+    def add_prep_columns(self):
+        """0.3.11: an older file gets recipes.portions_is_manual and recipes.is_prep.
+        Existing dishes keep the portions already typed (the flag starts on, so opening
+        a file does not rewrite portion cost). A safety copy is saved first when the
+        file has data. Returns True when the file was changed."""
+        rcols = {r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")}
+        if "portions_is_manual" in rcols and "is_prep" in rcols:
+            return False
+        self.conn.commit()
+        if self.has_data():
+            self.safety_copy()
+        try:
+            self.conn.execute("BEGIN")
+            if "portions_is_manual" not in rcols:
+                # DEFAULT 1: every existing dish keeps the portions the chef already typed.
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN portions_is_manual INTEGER "
+                                  "NOT NULL DEFAULT 1")
+            if "is_prep" not in rcols:
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN is_prep INTEGER "
+                                  "NOT NULL DEFAULT 0")
             self.conn.commit()
         except Exception:
             if self.conn.in_transaction:
@@ -656,12 +687,17 @@ class Database:
     RECIPE_FIELDS = ["name", "station", "notes", "portions", "serving_size", "serving_unit",
                      "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
                      "yield_unit", "yield_is_manual", "holding_temp", "holding_temp_unit",
-                     "main_line_id", "cross_contact"]
+                     "main_line_id", "cross_contact", "portions_is_manual", "is_prep"]
 
     def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
                                                                         or default,))
         self.conn.commit()
+        # 0.3.11: a new dish starts on automatic portions, unless the caller already
+        # typed a portion count (those keep what was passed).
+        fields = dict(fields)
+        if "portions_is_manual" not in fields:
+            fields["portions_is_manual"] = 1 if "portions" in fields else 0
         if fields:
             self.update_recipe(cur.lastrowid, **fields)
         return cur.lastrowid
@@ -696,7 +732,7 @@ class Database:
                 v = None if _units.blank_unit(v) else _units.normalize(v)
                 if v is not None and v not in rules.LINE_UNITS:
                     raise ValueError("Pick a unit from the list.")
-            elif k == "yield_is_manual":
+            elif k in ("yield_is_manual", "portions_is_manual", "is_prep"):
                 v = 1 if v else 0
             clean[k] = v
         if not clean:

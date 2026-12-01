@@ -99,10 +99,10 @@ class StandardUnitBoxes(unittest.TestCase):
                 dlg = item_dialog(app, area)
                 std = [c for c in combos(dlg) if list(c.cget("values")) == STANDARD]
                 # On Hand, Pack Size (0.3.9), Purchase, Vendor Sells By
-                self.assertEqual(len(std), 4, area)
+                self.assertEqual(len(std), 3, area)
                 dlg.v["unit"].set("lb")
                 app.update()
-                self.assertEqual(list(dlg.case_cb.cget("values")), STANDARD, area)
+                self.assertEqual(list(dlg.pack_cb.cget("values")), STANDARD, area)
                 dlg.destroy()
                 app.update()
         finally:
@@ -147,23 +147,23 @@ class PackSizeOnlySuggests(unittest.TestCase):
         app, db = make_app()
         try:
             dlg = item_dialog(app, "Bar")
-            purchase = [c for c in combos(dlg) if c.cget("textvariable") ==
-                        str(dlg.v["weight_unit"])][0]
-            dlg.v["pack_size"].set("1 L bottle")
-            dlg.fill_from_pack_size()
-            self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
+            size_u = [c for c in combos(dlg) if c.cget("textvariable") ==
+                      str(dlg.v["each_unit"])][0]
+            dlg.v["pack_size"].set("bottle")
+            dlg.v["each_size"].set("1")
+            dlg.v["each_unit"].set("L")
+            self.assertEqual((dlg.v["each_size"].get(), dlg.v["each_unit"].get()),
                              ("1", "L"))
-            # the unit box is still the whole list, still open to any pick
-            self.assertEqual(list(purchase.cget("values")), STANDARD)
-            self.assertEqual(str(purchase.cget("state")), "readonly")
+            self.assertEqual(list(size_u.cget("values")), STANDARD)
+            self.assertEqual(str(size_u.cget("state")), "readonly")
             for u in ("lb", "kg", "case", "mL", "gal", "bottle"):
-                purchase.set(u)
-                purchase.event_generate("<<ComboboxSelected>>")
+                size_u.set(u)
+                size_u.event_generate("<<ComboboxSelected>>")
                 app.update()
-                self.assertEqual(dlg.v["weight_unit"].get(), u)
-            dlg.v["purchase_weight"].set("2")
+                self.assertEqual(dlg.v["each_unit"].get(), u)
+            dlg.v["each_size"].set("2")
             app.update()
-            self.assertEqual(dlg.v["purchase_weight"].get(), "2")      # nothing snaps back
+            self.assertEqual(dlg.v["each_size"].get(), "2")      # nothing snaps back
         finally:
             app.destroy()
 
@@ -171,24 +171,19 @@ class PackSizeOnlySuggests(unittest.TestCase):
         app, db = make_app()
         try:
             dlg = item_dialog(app, "Bar")
-            dlg.v["pack_size"].set("Case of 750 mL bottles")
-            dlg.fill_from_pack_size()
-            self.assertEqual(dlg.v["unit"].get(), "case")
-            self.assertIn("Pack Count", dlg.pack_hint.cget("text"))     # says to type it
-            self.assertEqual(dlg.v["purchase_weight"].get(), "")
+            dlg.v["pack_size"].set("bottle")
+            dlg.v["each_size"].set("750")
+            dlg.v["each_unit"].set("mL")
             dlg.v["pack_count"].set("12")
             app.update()
-            self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
-                             ("9000", "mL"))
-            dlg.v["pack_count"].set("6")
-            app.update()
-            self.assertEqual(dlg.v["purchase_weight"].get(), "4500")
-            dlg.v["purchase_weight"].set("4.5")                          # your own number
-            dlg.v["weight_unit"].set("L")
-            dlg.v["pack_count"].set("8")
-            app.update()
-            self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
-                             ("4.5", "L"))
+            self.assertEqual((dlg.v["each_size"].get(), dlg.v["pack_count"].get()),
+                             ("750", "12"))
+            dlg.v["description"].set("Wine")
+            dlg.v["price"].set("36")
+            dlg.save(); app.update()
+            it = db.list_items("Bar")[0]
+            self.assertEqual((it["purchase_weight"], it["weight_unit"], it["pack_count"]),
+                             (9000.0, "mL", 12.0))
         finally:
             app.destroy()
 

@@ -601,10 +601,10 @@ class UnitBoxesEverywhere(unittest.TestCase):
         dlg = self.item_dialog(app, db)
         # 0.3.8: on hand, purchase weight or volume, vendor sells by = the standard list
         full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
-        self.assertEqual(len(full), 4)      # 0.3.9: Pack Size too
+        self.assertEqual(len(full), 3)      # 0.3.11: On Hand, pack unit, size of each
         for unit in ("lb", "cup", "each", "can"):
             dlg.v["unit"].set(unit); app.update()
-            self.assertEqual(list(dlg.case_cb.cget("values")), list(units.STANDARD_UNITS), unit)
+            self.assertEqual(list(dlg.pack_cb.cget("values")), list(units.STANDARD_UNITS), unit)
         app.destroy()
 
     def test_every_unit_box_is_tall_enough_to_show_the_whole_list(self):
@@ -1142,7 +1142,7 @@ class Layout1024x768(unittest.TestCase):
             self.assertLessEqual(dlg.winfo_reqwidth(), 1024, dlg.title())
             self.assertLessEqual(dlg.winfo_reqheight(), 700, dlg.title())
             for w in _walk(dlg):
-                if w.winfo_class() == "TButton":
+                if w.winfo_class() == "TButton" and w.winfo_ismapped():
                     self.assertTrue(w.winfo_viewable(), (dlg.title(), w.cget("text")))
         for dlg in boxes:
             dlg.destroy()

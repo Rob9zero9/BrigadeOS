@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.10-beta
+# BrigadeOS 0.3.11-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.10-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.11-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -97,11 +97,12 @@ the U.S. Big 9 from its list (Milk, Eggs, Fish, Shellfish, Tree Nuts, Peanuts,
 Wheat, Soy, Sesame). Inventory shows a short Allergens column. Number boxes say what is wrong in plain words if you
 type something that is not a number.
 
-**Counted items and cans.** For an item you buy by the case or each: *Pack Count*
-= how many units come in what you buy (a plain number, e.g. 24). *Pack Size* =
-what each unit is (can, bottle, bag), picked from the same unit list as On Hand,
-or typed yourself (e.g. 750 mL bottle). The size or amount the price buys goes in
-*Purchase Weight or Volume*. A case uses your Pack Count; nothing assumes 24. *Label net weight* and *Drained weight*
+**Counted items and cans.** Add Item has one *Bought as* row: how many you buy,
+what each one is, the size of each and the price (12 bottle of 250 mL for $36.00,
+or 1 bag of 25 kg for $21.50). The live line under the row works out the total and
+the cost per bottle, per litre and per mL. Pack count starts at 1. The amount
+stored in the file is still the total the price buys (3,000 mL for 12 × 250 mL),
+so older items keep the same unit cost. *Label net weight* and *Drained weight*
 (cans) each take a number and a unit (g, kg, oz, lb). *Par* is in the item's own unit, shown next to
 the box. *Yield %* is typed as 80 for 80%. In a recipe's Add Ingredient box such
 an item offers g, kg, oz, lb, each, dozen, case and can. Weights are costed from
@@ -109,7 +110,7 @@ the drained weight (or the net weight if there is no drained weight). Example: a
 case of 6 #10 cans at $45.00 is $7.50 a can; with a 2 lb drained weight that is
 $3.75 per lb.
 
-**One list of units.** On Hand, Purchase Weight or Volume and Vendor Sells By use
+**One list of units.** On Hand, the Bought as pack unit and the size of each use
 the same standard list in every storage area, in this order:
 g, kg, oz, lb, mL, L, fl oz, qt, gal, each, dozen, can, bottle, case, half case,
 keg, half keg, bag, box, pack. A case is your Pack Count; a half case is half of

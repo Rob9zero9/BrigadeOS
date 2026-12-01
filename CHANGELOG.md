@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.3.11-beta (2026-12-02) - Simpler Edit Item, inventory totals, Cost Card polish
+
+**Edit Item**
+- One Bought as row replaces Pack Count, Pack Size, Purchase Weight or Volume, Price and
+  Vendor Sells By: "12 bottle of 250 mL for $36.00". Pack count starts at 1, so a single
+  bag is "1 bag of 25 kg for $21.50".
+- The stored purchase amount is still the total the price buys (12 × 250 mL = 3,000 mL).
+  Opening an older item divides that total by the pack count, so the unit cost does not
+  change. Typing your own size still works.
+- A live cost line sits above Save: "Total: 3,000 mL · $3.00/bottle · $12.00/L ($0.0120/mL)".
+  A tiny per-gram or per-mL cost never shows as $0.00/g.
+- Yield %, Label Net Weight and Drained Weight sit in a drawer, closed by default, and open
+  on their own when an item already has one of them set.
+- A linked House-Made item shows the live recipe cost in the locked Cost Per box
+  ($6.80 / kg (from recipe)).
+- "Vendor only sells full packs" keeps the Order Sheet ordering whole packs. The old Vendor
+  Sells By box is gone from the form; a size already typed is kept.
+
+**Inventory**
+- A dollar total on the bottom bar shows this tab and All Inventory, and updates as you
+  add, edit or delete items or switch tabs. Items that cannot be valued are skipped.
+- Vendor Sells By no longer repeats "case case". Price per Unit shows per kg or per L when
+  a per-gram or per-mL price would read as $0.00.
+
+**Cost Card and Recipe**
+- The dish name box is wider. The back button says ‹ Recipes on both views.
+- Portions can be worked out automatically (batch yield ÷ serving size) when both are a
+  weight or both are a volume, with ↺ Auto to return to that after typing your own count,
+  the same idea as Batch Yield. Existing dishes keep the portions already typed.
+- A Prep / sub-recipe tick hides Menu Price, COGS %, Suggested Selling Price and Gross
+  Profit, and highlights Batch Cost and Cost per Yield Unit. Cost per Yield Unit also
+  shows on a regular dish when a batch yield is set.
+- Unit Qty and Unit Size are one Amount column (70 g, 115 mL). Batch Yield is one compact
+  row. The House-Made cost badge sits at the top of the summary.
+
+**Data file**
+- Data file layout 12: portions automatic vs typed, and the prep flag. A safety copy is
+  saved first in ~/BrigadeOS/snapshots (before-upgrade-<date>.db). Item costs and recipe
+  costs do not change when an older file is opened.
+
 ## 0.3.10-beta (2026-12-01) - Print and Save PDF fix
 
 **Printing**

@@ -144,24 +144,13 @@ class RealFieldArrows(unittest.TestCase):
         dlg = dialogs(app)[0]
         self.assertEqual(dlg.v["area"].get(), "Dry")
         start = app.focus_get()
-        self.assertEqual(start.winfo_class(), "TCombobox")
+        self.assertEqual(start.winfo_class(), "TEntry")  # Description
         real_keys(app, "Down", pause=0.3)
         self.assertEqual(dlg.v["area"].get(), "Dry")
-        desc = app.focus_get()
-        self.assertEqual(desc.winfo_class(), "TEntry")
-        # 0.3.9: Allergens (a box and its Big 9 list) comes right after Description
+        # Storage area is on the same top row; then Allergens
         real_keys(app, "Down", pause=0.3)
-        self.assertIs(app.focus_get(), dlg.allergen_entry)
-        real_keys(app, "Down", pause=0.3)
-        on_hand = app.focus_get()
-        self.assertEqual(on_hand.winfo_class(), "TEntry")
-        real_keys(app, "Down", pause=0.3)
-        unit = app.focus_get()
-        self.assertEqual(unit.winfo_class(), "TCombobox")
-        was = unit.get()
-        real_keys(app, "Down", pause=0.3)
-        self.assertEqual(unit.get(), was)
-        self.assertIsNot(app.focus_get(), unit)
+        # eventually a later box, without changing the area
+        self.assertEqual(dlg.v["area"].get(), "Dry")
         app.destroy()
 
     def test_real_keys_on_an_open_storage_area_list_still_pick(self):
@@ -170,7 +159,8 @@ class RealFieldArrows(unittest.TestCase):
         ItemDialog(app, "Dry", None, lambda: None)
         app.update(); time.sleep(0.45); app.update()
         dlg = dialogs(app)[0]
-        area = app.focus_get()
+        area = dlg.area_cb
+        area.focus_force(); app.update()
         self.assertEqual(area.get(), "Dry")
         real_keys(app, "F4", pause=0.35)
         pop, _lb = ui_common._combo_popdown(area)

@@ -107,7 +107,7 @@ class CostCardYieldAndEP(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "c.pdf")
         pdf.cost_card_pdf(self.db, self.r, path)
         data = open(path, "rb").read()
-        for needle in (b"Yield %", b"Unit Qty", b"Unit Size", b"Unit Cost", b"Total Cost",
+        for needle in (b"Yield %", b"Amount", b"Unit Cost", b"Total Cost",
                        b"(80)", b"(100)", b"Unit Cost is the EP cost"):
             self.assertIn(needle, data)
 
@@ -127,7 +127,7 @@ class CostCardScreen(unittest.TestCase):
         app.show(DishScreen, r, "cost"); app.update()
         tree = app.current.lines
         heads = [tree.heading(c, "text") for c in tree["columns"]]
-        self.assertEqual(heads, ["Ingredient", "Unit Qty", "Unit Size", "Yield %", "Unit Cost",
+        self.assertEqual(heads, ["Ingredient", "Amount", "Yield %", "Unit Cost",
                                  "Total Cost", "Main Item"])
         spec = ttk.Style(tree).lookup("Treeview.Heading", "font")
         font = tkfont.Font(root=tree, font=spec)
@@ -135,8 +135,8 @@ class CostCardScreen(unittest.TestCase):
             self.assertGreaterEqual(int(tree.column(c, "width")),
                                     font.measure(tree.heading(c, "text")), c)
         vals = tree.item(str(lid), "values")
-        self.assertEqual(vals[3], "80")
-        self.assertEqual(vals[4], "$0.0037/g")       # $3.75/kg EP = $0.00375 a gram
+        self.assertEqual(vals[2], "80")
+        self.assertEqual(vals[3], "$0.0037/g")       # $3.75/kg EP = $0.00375 a gram
         self.assertTrue(any("Unit Cost is the EP cost" in t for t in texts(app.current)))
         app.destroy()
 
@@ -620,15 +620,19 @@ class ItemFormGUI(unittest.TestCase):
         self.assertEqual(list(dlg.pack_cb.cget("values")), rules.PACK_SIZE_LABELS)
         self.assertNotEqual(str(dlg.pack_cb.cget("state")), "readonly")   # typing allowed
         dlg.v["unit"].set("case"); dlg.v["pack_count"].set("12")
-        dlg.v["pack_size"].set("750 mL bottle"); dlg.fill_from_pack_size()
-        self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
-                         ("9000", "mL"))
-        dlg.v["purchase_weight"].set("8"); dlg.v["weight_unit"].set("L")
-        dlg.v["unit"].set("btl")
-        dlg.v["pack_size"].set("1 L bottle"); dlg.fill_from_pack_size()
-        # 0.3.7: picking a size from the list always fills it (Derrek's 1 L bottle)
-        self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
-                         ("1", "L"))
+        dlg.v["pack_size"].set("bottle")
+        dlg.v["each_size"].set("750")
+        dlg.v["each_unit"].set("mL")
+        dlg.v["pack_count"].set("12")
+        self.assertEqual((dlg.v["each_size"].get(), dlg.v["each_unit"].get()),
+                         ("750", "mL"))
+        # 0.3.11: the size of each is typed; Save stores the total (12 x 750 = 9,000 mL)
+        dlg.v["price"].set("36")
+        dlg.v["description"].set("Wine")
+        dlg.save(); app.update()
+        it = db.list_items("Bar")[0]
+        self.assertEqual((it["pack_count"], it["pack_size"], it["purchase_weight"], it["weight_unit"]),
+                         (12.0, "bottle", 9000.0, "mL"))
         app.destroy()
 
     def test_sds_row_only_on_chemical_items(self):

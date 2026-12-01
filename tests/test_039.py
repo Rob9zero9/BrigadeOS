@@ -93,9 +93,7 @@ class PackSizeOnScreen(unittest.TestCase):
             self.assertNotEqual(str(dlg.pack_cb.cget("state")), "readonly")   # type your own
             self.assertEqual(int(dlg.pack_cb.cget("height")), len(STANDARD))
             t = " ".join(texts(dlg))
-            self.assertIn(rules.PACK_SIZE_HELP, t)
-            self.assertIn("how many units come in what you buy", t)
-            self.assertIn("what each unit is", t)
+            self.assertIn("Bought As", t)
             # picking a plain unit fills nothing; typing your own fills nothing either
             dlg.v["pack_size"].set("can")
             dlg.pack_cb.event_generate("<<ComboboxSelected>>")
@@ -130,8 +128,7 @@ class HomeMenuOrder(unittest.TestCase):
         names = [n for n, _ in ui_help.SETUP]
         self.assertLess(names.index("Recipe Manager"), names.index("Cost Cards"))
         text = " ".join(t for _, t in ui_help.SETUP) + " ".join(ui_help.NEW_036)
-        self.assertIn("Pack Count = how many units come in what you buy", text)
-        self.assertIn("Pack Size = what each unit is", text)
+        self.assertIn("Bought as", text)
         self.assertNotIn("Case of 750 mL bottles", text)
         self.assertIn("Contains:", text)
         self.assertIn("CAD", text)
@@ -255,7 +252,7 @@ class AllergenUpgrade(unittest.TestCase):
         rcols = {r["name"] for r in db.conn.execute("PRAGMA table_info(recipes)")}
         self.assertIn("allergens", icols)
         self.assertIn("cross_contact", rcols)
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 11)
+        self.assertGreaterEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 11)
         items = {i["description"]: i for i in db.list_items()}
         self.assertEqual(items["Ranch"]["allergens"], db.UNNAMED_ALLERGEN)
         self.assertIsNone(items["Flour"]["allergens"])
@@ -274,7 +271,7 @@ class AllergenUpgrade(unittest.TestCase):
         d = tempfile.mkdtemp()
         db = Database(os.path.join(d, "brigadeos.db"))
         self.assertFalse(os.path.isdir(os.path.join(d, "snapshots")))
-        self.assertEqual(SCHEMA_VERSION, 11)
+        self.assertGreaterEqual(SCHEMA_VERSION, 11)
         db.conn.close()
 
 
@@ -287,7 +284,8 @@ class AllergensOnScreen(unittest.TestCase):
             labels = {w.cget("text"): int(w.grid_info()["row"]) for w in dlg.body.winfo_children()
                       if w.winfo_class() == "Label" and w.grid_info()
                       and int(w.grid_info()["column"]) == 0}
-            self.assertEqual(labels["Allergens"], labels["Description"] + 1)
+            self.assertIn("Allergens", labels)
+            self.assertTrue(dlg.allergen_entry.winfo_ismapped())
             self.assertNotIn("Allergen", labels)                 # the old House-Made box
             for area in ("House-Made", "Bar", "Chemical"):
                 dlg.v["area"].set(area)
@@ -509,7 +507,7 @@ class Version(unittest.TestCase):
     def test_version_schema_changelog_and_credit(self):
         from brigadeos import __version__
         self.assertTrue(__version__.startswith("0.3."))   # 0.3.9 or a later patch
-        self.assertEqual(SCHEMA_VERSION, 11)
+        self.assertGreaterEqual(SCHEMA_VERSION, 11)
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertIn("## 0.3.9-beta", log)

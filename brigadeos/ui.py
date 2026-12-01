@@ -7,7 +7,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import messagebox, ttk
 
-from . import __version__, backup, costing, rules, units
+from . import __version__, backup, costing, purchase, rules, units
 from .db import Database
 from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
@@ -349,6 +349,9 @@ class InventoryScreen(tk.Frame):
         ttk.Button(bar, text="Add Item", command=self.add).pack(side="left")
         ttk.Button(bar, text="Edit", command=self.edit).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
+        self.totals_lab = tk.Label(bar, text="", font=(app.family, 11, "bold"),
+                                   fg=CHARCOAL, bg=BG)
+        self.totals_lab.pack(side="left", padx=(18, 0))
         self.hint = tk.Label(bar, text="", font=(app.family, 10), fg=STEEL, bg=BG)
         self.hint.pack(side="right")
         self.refresh()
@@ -407,11 +410,9 @@ class InventoryScreen(tk.Frame):
                 pour = sds_txt = ""
             else:
                 cost = app.money(item["price"])
-                ppu = rules.price_per_unit(item)
-                per_unit = "" if ppu is None else f"{app.money(ppu)}/{item['weight_unit']}"
+                per_unit = purchase.price_per_unit_text(item, app.db.currency())
                 par = fmt_num(item["par"])
-                case = ("" if not item["vendor_case_amount"] else
-                        f"{fmt_num(item['vendor_case_amount'])} {item['vendor_case_unit']} case")
+                case = purchase.vendor_sells_text(item)
                 vendor = item["vendor"] or ""
                 yld = fmt_num(item["yield_pct"])
                 pour = (costing.pour_text(db, item, app.money)
@@ -428,12 +429,25 @@ class InventoryScreen(tk.Frame):
                 par, case, cost, per_unit, yld, pour, sds_txt, status))
             self.rows[item["id"]] = item
         self.update_empty_hint()
+        self.update_totals()
         focus_list(self.trees[self.current_area()])
 
     def update_empty_hint(self):
         area = self.current_area()
         n = len(self.trees[area].get_children())
         self.hint.config(text="" if n else f"No items in {area} yet. Click Add Item.")
+        self.update_totals()
+
+    def update_totals(self):
+        """Bottom bar: this tab's on-hand value, and the all-inventory total."""
+        if not hasattr(self, "totals_lab"):
+            return
+        cur = self.app.db.currency()
+        tot = purchase.inventory_totals(self.app.db)
+        area = self.current_area()
+        self.totals_lab.config(
+            text=f"{area}: {rules.format_money(tot[area], cur)}    "
+                 f"All Inventory: {rules.format_money(tot['all'], cur)}")
 
     def selected_id(self):
         tree = self.trees[self.current_area()]
@@ -514,90 +528,170 @@ class ItemDialog(tk.Toplevel):
             "sds": v("sds"),
         }
 
+        # 0.3.11: open an older item by dividing the stored TOTAL by the pack count
+        # (never 12 x 3,000). A new item starts at pack count 1.
+        bought = purchase.bought_as_from_item(item) if item else None
+        if bought:
+            self.v["pack_count"] = tk.StringVar(value=fmt_num(bought["count"]))
+            self.v["pack_size"] = tk.StringVar(value=bought["pack_unit"] or "")
+            self.v["each_size"] = tk.StringVar(
+                value=fmt_num(bought["each_size"]) if bought["each_size"] else "")
+            self.v["each_unit"] = tk.StringVar(
+                value=bought["each_unit"] or ("L" if (item["area"] if item else area)
+                                              in LIQUID_AREAS else "kg"))
+        else:
+            self.v["pack_count"] = tk.StringVar(value="1")
+            self.v["pack_size"] = tk.StringVar(value="each")
+            self.v["each_size"] = tk.StringVar(value="")
+            self.v["each_unit"] = tk.StringVar(
+                value="L" if area in LIQUID_AREAS else "kg")
+        if not item or item.get("yield_pct") is None:
+            # the drawer shows 100; a blank file still costs as 100
+            self.v["yield_pct"] = tk.StringVar(value=self.v["yield_pct"].get() or "100")
+
         self.body = tk.Frame(self, bg=BG)
         self.body.pack()
         self.purchased_rows, self.house_rows = [], []
         self.bar_rows, self.chem_rows = [], []
         self.row = 0
-        self.field("Storage area", self.combo("area", rules.AREAS))
-        self.field("Description", ttk.Entry(self.body, textvariable=self.v["description"], width=38))
-        # 0.3.9: ONE Allergens box for every item, right under Description: type your own
-        # (comma-separated) or tick the U.S. Big 9 from the Pick list.
+
+        # -- always visible top --
+        top = tk.Frame(self.body, bg=BG)
+        top.grid(row=self.row, column=0, columnspan=2, sticky="ew", pady=(0, 2))
+        tk.Label(top, text="Description", bg=BG, fg=CHARCOAL,
+                 font=(app.family, 11)).pack(side="left")
+        ttk.Entry(top, textvariable=self.v["description"], width=28).pack(side="left", padx=(8, 16))
+        tk.Label(top, text="Storage area", bg=BG, fg=CHARCOAL,
+                 font=(app.family, 11)).pack(side="left")
+        self.area_cb = ttk.Combobox(top, textvariable=self.v["area"], values=list(rules.AREAS),
+                                    width=12, state="readonly")
+        self.area_cb.pack(side="left", padx=(8, 0))
+        self.row += 1
         self.field("Allergens", self.allergen_box())
-        # 0.3.8: On Hand, Purchase Weight or Volume and Vendor Sells By all use the ONE
-        # standard unit list, in every storage area.
-        self.field("On hand", self.pair("on_hand", "unit", units.STANDARD_UNITS, "Unit"))
-        # purchased-only
         self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
-        # 0.3.9: what the two pack fields mean, in one line above them
-        self.pack_help = tk.Label(self.body, text=rules.PACK_SIZE_HELP, bg=BG, fg=STEEL,
-                                  font=(app.family, 10), wraplength=470, justify="left")
-        self.field("", self.pack_help, "p")
-        self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
-                                             "how many units come in what you buy, e.g. 24"),
-                   "p")
-        self.field("Pack size", self.pack_size_box(), "p")
-        self.field("Purchase weight or volume", self.pair(
-            "purchase_weight", "weight_unit", units.STANDARD_UNITS, None,
-            "the size or amount the price buys, e.g. 18 kg, 9 L, 1 case"), "p")
-        self.field("Price", self.money_box("price"), "p")
-        # 0.3.8: the label net weight works for ANY item (a can, a bottle of beer, a jar of
-        # oyster sauce). With a volume too, the item can be used in g or mL on a recipe.
-        self.field("Label net weight", self.pair("net_weight", "net_weight_unit",
-                                                 units.WEIGHT_PICK, None,
-                                                 "what the label says one weighs, e.g. 1,150 g"),
-                   "p")
-        self.field("Drained weight", self.pair("drained_weight", "drained_weight_unit",
-                                               units.WEIGHT_PICK, None,
-                                               "cans only, optional"), "p")
-        par_row = tk.Frame(self.body, bg=BG)
-        ttk.Entry(par_row, textvariable=self.v["par"], width=12).pack(side="left")
-        self.par_unit = tk.Label(par_row, text="", bg=BG, fg=CHARCOAL,
-                                 font=(app.family, 11, "bold"))
-        self.par_unit.pack(side="left", padx=(8, 0))
-        self.par_label = self.field("Par", par_row, "p")
+
+        on_row = tk.Frame(self.body, bg=BG)
+        ttk.Entry(on_row, textvariable=self.v["on_hand"], width=10).pack(side="left")
+        unit_combo(on_row, self.v["unit"], units.STANDARD_UNITS, width=8).pack(side="left", padx=(6, 16))
+        tk.Label(on_row, text="Par", bg=BG, fg=CHARCOAL, font=(app.family, 11)).pack(side="left")
+        ttk.Entry(on_row, textvariable=self.v["par"], width=10).pack(side="left", padx=(6, 4))
+        self.par_unit = tk.Label(on_row, text="", bg=BG, fg=CHARCOAL, font=(app.family, 11, "bold"))
+        self.par_unit.pack(side="left")
+        self.par_label = self.field("On hand", on_row)
+        # children: on-hand entry, unit, "Par" label, par entry, par unit
+        self.par_bits = list(on_row.winfo_children()[2:])
         self.v["unit"].trace_add("write", lambda *a: self.show_par_unit())
         self.show_par_unit()
-        self.case_row = tk.Frame(self.body, bg=BG)
-        ttk.Entry(self.case_row, textvariable=self.v["vendor_case_amount"],
-                  width=12).pack(side="left")
-        self.case_cb = unit_combo(self.case_row, self.v["vendor_case_unit"], [], width=8)
-        self.case_cb.pack(side="left", padx=(8, 0))
-        tk.Label(self.case_row, text="  (a case the vendor will not break; optional)", bg=BG,
-                 fg=STEEL, font=(app.family, 10)).pack(side="left")
-        self.field("Vendor sells by", self.case_row, "p")
-        self.v["unit"].trace_add("write", lambda *a: self.update_case_units())
-        self.update_case_units()
-        self.field("Yield %", self.hinted(ttk.Entry, "yield_pct", 12, "type 80 for 80%"), "p")
+
+        # -- one-sentence purchase row --
+        bought_row = tk.Frame(self.body, bg=BG)
+        ttk.Entry(bought_row, textvariable=self.v["pack_count"], width=6).pack(side="left")
+        self.pack_cb = unit_combo(bought_row, self.v["pack_size"], rules.PACK_SIZE_LABELS, width=10)
+        self.pack_cb.configure(state="normal")   # pick or type your own, as before
+        self.pack_cb.pack(side="left", padx=(6, 6))
+        tk.Label(bought_row, text="of", bg=BG, fg=CHARCOAL, font=(app.family, 11)).pack(side="left")
+        ttk.Entry(bought_row, textvariable=self.v["each_size"], width=8).pack(side="left", padx=(6, 4))
+        unit_combo(bought_row, self.v["each_unit"], units.STANDARD_UNITS, width=8).pack(side="left")
+        tk.Label(bought_row, text="  for", bg=BG, fg=CHARCOAL, font=(app.family, 11)).pack(side="left")
+        self.money_label(bought_row).pack(side="left", padx=(8, 4))
+        ttk.Entry(bought_row, textvariable=self.v["price"], width=10).pack(side="left")
+        self.field("Bought as", bought_row, "p")
+
+        packs = tk.Frame(self.body, bg=BG)
+        self.full_packs = tk.BooleanVar(value=bool(item and item.get("vendor_case_amount")))
+        self._custom_case = False
+        if item and item.get("vendor_case_amount"):
+            # keep a case size the chef already typed if it is not simply the pack itself
+            same = (item.get("vendor_case_amount") == (item.get("pack_count") or 1)
+                    and units.normalize(item.get("vendor_case_unit") or "")
+                    == units.normalize((bought["pack_unit"] if bought else "") or ""))
+            self._custom_case = not same
+        ttk.Checkbutton(packs, text="Vendor Only Sells Full Packs",
+                        variable=self.full_packs).pack(side="left")
+        tk.Label(packs, text="  Order Sheet orders whole packs", bg=BG, fg=STEEL,
+                 font=(app.family, 10)).pack(side="left")
+        self.field("", packs, "p")
+
         # Bar only: pour size, with the cost of one pour worked out as you type.
         pour = tk.Frame(self.body, bg=BG)
-        ttk.Entry(pour, textvariable=self.v["pour_size"], width=12).pack(side="left")
+        ttk.Entry(pour, textvariable=self.v["pour_size"], width=10).pack(side="left")
         unit_combo(pour, self.v["pour_unit"], units.POUR_UNITS, width=8).pack(side="left",
                                                                             padx=(8, 0))
         self.pour_info = tk.Label(pour, text="", bg=BG, fg=STEEL, font=(app.family, 10))
         self.pour_info.pack(side="left", padx=(8, 0))
         self.field("Pour size", pour, "bar")
-        for k in ("pour_size", "pour_unit", "price", "purchase_weight", "weight_unit",
-                  "yield_pct", "unit", "pack_count"):
+        for k in ("pour_size", "pour_unit", "price", "pack_count", "pack_size",
+                  "each_size", "each_unit", "yield_pct", "unit"):
             self.v[k].trace_add("write", lambda *a: self.show_pour())
-        # Chemical only: the SDS (safety data sheet), a web link or a copied file. Its row is
-        # built only while the area is Chemical (see toggle), so other items stay short.
+
+        # Chemical SDS: built only while the area is Chemical (see toggle).
         self.sds_row_at = self.row
         self.sds_widgets = None
         self.row += 1
+
         # house-made-only
         self.recipes = app.db.list_recipes()
         self.recipe_labels = ["(none, type the cost)"] + [r["name"] for r in self.recipes]
         cur = 0
         if item and item.get("recipe_id"):
-            cur = 1 + [r["id"] for r in self.recipes].index(item["recipe_id"])
+            ids = [r["id"] for r in self.recipes]
+            if item["recipe_id"] in ids:
+                cur = 1 + ids.index(item["recipe_id"])
         self.link_var = tk.StringVar(value=self.recipe_labels[cur])
         self.link_cb = searchable_combo(self.body, self.link_var, self.recipe_labels, width=30)
         self.field("Linked recipe", self.link_cb, "h")
         self.link_var.trace_add("write", lambda *a: self.toggle())
-        self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None,
-                                  money=True)
+        self.cost_row = tk.Frame(self.body, bg=BG)
+        self.cost_entry_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None,
+                                        money=True, parent=self.cost_row)
+        self.cost_entry_row.pack(in_=self.cost_row, side="left")
+        self.cost_live = tk.Label(self.cost_row, text="", bg=BG, fg=CHARCOAL,
+                                  font=(app.family, 11, "bold"))
         self.field("Cost per", self.cost_row, "h")
+
+        # always-on live cost preview, right above Save / Cancel (and the drawer)
+        self.preview = tk.Label(self.body, text="", bg=BG, fg=CHARCOAL,
+                                font=(app.family, 11, "bold"), wraplength=520, justify="left",
+                                anchor="w")
+        self.preview.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(10, 2))
+        self.preview_row = self.row
+        self.row += 1
+        for k in ("pack_count", "pack_size", "each_size", "each_unit", "price", "yield_pct"):
+            self.v[k].trace_add("write", lambda *a: self.show_preview())
+
+        # collapsible drawer: hidden unless the item already has a yield, label or drained weight
+        self.drawer_open = tk.BooleanVar(value=self._should_open_drawer(item))
+        self.drawer_btn = ttk.Button(self.body, text="", command=self.toggle_drawer,
+                                     style="Small.TButton")
+        self.drawer_btn.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(4, 2))
+        self.drawer_btn_row = self.row
+        self.row += 1
+        self.drawer = tk.Frame(self.body, bg=BG)
+        self.drawer.grid(row=self.row, column=0, columnspan=2, sticky="ew")
+        self.drawer_row = self.row
+        self.row += 1
+        drow = 0
+
+        def dfield(label, widget):
+            nonlocal drow
+            tk.Label(self.drawer, text=title_case(label), bg=BG, fg=CHARCOAL,
+                     font=(app.family, 11)).grid(row=drow, column=0, sticky="w",
+                                                 pady=2, padx=(0, 14))
+            widget.grid(row=drow, column=1, sticky="w", pady=2)
+            drow += 1
+
+        dfield("Yield %", self.hinted(ttk.Entry, "yield_pct", 10,
+                                      "100 means nothing is thrown away; type 80 for 80%",
+                                      parent=self.drawer))
+        dfield("Label net weight", self.pair("net_weight", "net_weight_unit",
+                                             units.WEIGHT_PICK, None,
+                                             "what the label says one weighs, e.g. 1,000 g",
+                                             parent=self.drawer))
+        dfield("Drained weight", self.pair("drained_weight", "drained_weight_unit",
+                                           units.WEIGHT_PICK, None,
+                                           "cans only, optional", parent=self.drawer))
+        self.purchased_rows.append((self.drawer_btn, self.drawer))
+
         self.note = tk.Label(self.body, bg=BG, fg=STEEL, font=(app.family, 10), justify="left")
         self.note.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.row += 1
@@ -609,7 +703,10 @@ class ItemDialog(tk.Toplevel):
         self.v["area"].trace_add("write", lambda *a: self.toggle())
         self.v["area"].trace_add("write", lambda *a: self.liquid_default())
         self.toggle()
+        self.show_preview()
+        self.apply_drawer()
         modal(self, app)
+
 
     def combo(self, key, values, width=14):
         return ttk.Combobox(self.body, textvariable=self.v[key], values=values,
@@ -626,8 +723,8 @@ class ItemDialog(tk.Toplevel):
         ttk.Entry(fr, textvariable=self.v[key], width=12).pack(side="left")
         return fr
 
-    def pair(self, num_key, combo_key, values, label, hint=None, money=False):
-        fr = tk.Frame(self.body, bg=BG)
+    def pair(self, num_key, combo_key, values, label, hint=None, money=False, parent=None):
+        fr = tk.Frame(parent or self.body, bg=BG)
         if money:
             self.money_label(fr).pack(side="left", padx=(0, 4))
         ttk.Entry(fr, textvariable=self.v[num_key], width=12).pack(side="left")
@@ -645,8 +742,8 @@ class ItemDialog(tk.Toplevel):
             return tk.StringVar(value=item.get(kind + "_weight_unit") or "")
         return tk.StringVar(value="g")
 
-    def hinted(self, widget_cls, key, width, hint):
-        fr = tk.Frame(self.body, bg=BG)
+    def hinted(self, widget_cls, key, width, hint, parent=None):
+        fr = tk.Frame(parent or self.body, bg=BG)
         widget_cls(fr, textvariable=self.v[key], width=width).pack(side="left")
         tk.Label(fr, text="  " + hint, bg=BG, fg=STEEL,
                  font=(self.app.family, 10)).pack(side="left")
@@ -713,16 +810,15 @@ class ItemDialog(tk.Toplevel):
         return fr
 
     def liquid_default(self):
-        """0.3.7: a Chemical (or Bar) item is bought by the litre, so an empty Purchase Weight
-        or Volume switches its unit to L (and back to kg for food) instead of leaving kg."""
-        if (self.v["purchase_weight"].get() or "").strip():
+        """An empty size-of-each unit follows the storage area: mL for Bar and Chemical, kg else."""
+        if (self.v["each_size"].get() or "").strip():
             return
         liquid = self.v["area"].get() in LIQUID_AREAS
-        cur = self.v["weight_unit"].get()
+        cur = self.v["each_unit"].get()
         if liquid and cur in ("", "kg"):
-            self.v["weight_unit"].set("L")
+            self.v["each_unit"].set("L")
         elif not liquid and cur in ("", "L"):
-            self.v["weight_unit"].set("kg")
+            self.v["each_unit"].set("kg")
 
     def pack_count_value(self):
         try:
@@ -731,44 +827,38 @@ class ItemDialog(tk.Toplevel):
         except (TypeError, ValueError):
             return None
 
-    def fill_from_pack_size(self):
-        """Picking a size from the list SUGGESTS Purchase Weight or Volume (the amount and
-        its unit). Both stay free: change either one afterwards and nothing snaps back, and
-        the unit list is never cut down. A case uses the Pack Count (12 x 750 mL); a case
-        with no Pack Count yet says to type it. Typing your own size never changes anything."""
-        self._picked = True
-        label = self.v["pack_size"].get()
-        pc = self.pack_count_value()
-        if rules.is_case_pack(label) and self.v["unit"].get() in ("", "each"):
-            self.v["unit"].set("case")
-        got = rules.pack_size_amount(label, self.v["unit"].get(), pc)
-        if got:
-            self.v["purchase_weight"].set(fmt_num(got[0]))
-            self.v["weight_unit"].set(got[1])
-            self._suggested = (fmt_num(got[0]), got[1])
-            self.pack_hint.config(text="  suggested Purchase Weight or Volume (change it freely)",
-                                  fg=STEEL)
-        elif rules.is_case_pack(label) and rules.pack_size_each(label):
-            self._suggested = None
-            self.pack_hint.config(text="  type the Pack Count (how many in the case)",
-                                  fg="#9A6700")
-        else:
-            self._suggested = None
-            self.pack_hint.config(text="  what each unit is: pick one or type your own", fg=STEEL)
+    def fill_from_pack_size(self, _e=None):
+        """Kept for older tests. The Bought-as row no longer fills a size from the pack unit."""
+        return
 
     def refill_from_pack_count(self):
-        """A case size follows the Pack Count, but only while Purchase Weight or Volume is
-        still the suggestion (or empty). A number you typed yourself is never overwritten."""
-        if not getattr(self, "_picked", False):   # 0.3.9: typing alone never fills
+        return
+
+    def _draft_item(self):
+        """The item as typed, not yet saved, for the live preview and pour cost."""
+        from .db import clean_item
+        data = {k: var.get() for k, var in self.v.items()}
+        data["description"] = (data.get("description") or "").strip() or "This item"
+        if (data.get("each_size") or "").strip():
+            stored = purchase.store_bought_as(
+                data.get("pack_count"), data.get("pack_size"), data.get("each_size"),
+                data.get("each_unit"), data.get("price"), original=self.item)
+            data.update(stored)
+        data.pop("each_size", None)
+        data.pop("each_unit", None)
+        return clean_item(data)
+
+    def show_preview(self):
+        if not hasattr(self, "preview"):
             return
-        label = self.v["pack_size"].get()
-        if not (rules.pack_size_each(label) and
-                (rules.is_case_pack(label) or self.v["unit"].get() in ("case", "half case"))):
+        if rules.is_house_made(self.v["area"].get()):
+            self.preview.config(text="")
             return
-        now = ((self.v["purchase_weight"].get() or "").strip(), self.v["weight_unit"].get())
-        if now[0] and now != self._suggested:
-            return
-        self.fill_from_pack_size()
+        try:
+            item = self._draft_item()
+            self.preview.config(text=purchase.live_cost_text(item, self.app.db.currency()))
+        except (ValueError, units.UnitError, TypeError, KeyError):
+            self.preview.config(text="")
 
     def show_pour(self):
         """Live 'Cost per Pour' on a Bar item, worked out from what is typed (not saved yet)."""
@@ -777,13 +867,10 @@ class ItemDialog(tk.Toplevel):
         if self.v["area"].get() != "Bar":
             self.pour_info.config(text="")
             return
-        from .db import clean_item
-        data = {k: var.get() for k, var in self.v.items()}
-        data["description"] = (data.get("description") or "").strip() or "This item"
         try:
-            item = clean_item(data)
+            item = self._draft_item()
             p = costing.pour_cost(self.app.db, item)
-        except (ValueError, costing.CostError, units.UnitError):
+        except (ValueError, costing.CostError, units.UnitError, TypeError, KeyError):
             self.pour_info.config(text="needs a price and a volume bought")
             return
         txt = f"= {self.app.money(p['cost'])} a pour"
@@ -814,6 +901,37 @@ class ItemDialog(tk.Toplevel):
         unit = self.v["unit"].get()
         self.par_unit.config(text=f"{unit}  (the item's unit)" if unit else "")
 
+    @staticmethod
+    def _should_open_drawer(item):
+        if not item:
+            return False
+        y = item.get("yield_pct")
+        if y is not None and y != 100:
+            return True
+        return bool(item.get("net_weight") or item.get("drained_weight"))
+
+    def toggle_drawer(self):
+        self.drawer_open.set(not self.drawer_open.get())
+        self.apply_drawer()
+
+    def apply_drawer(self):
+        if not hasattr(self, "drawer"):
+            return
+        house = rules.is_house_made(self.v["area"].get())
+        open_ = self.drawer_open.get() and not house
+        self.drawer_btn.config(
+            text=("−  Yield %, Label Net Weight & Drained Weight" if open_
+                  else "+  Yield %, Label Net Weight & Drained Weight"))
+        if house:
+            self.drawer_btn.grid_remove()
+            self.drawer.grid_remove()
+            return
+        self.drawer_btn.grid()
+        if open_:
+            self.drawer.grid()
+        else:
+            self.drawer.grid_remove()
+
     def combo_in(self, fr, key, values):
         unit_combo(fr, self.v[key], values, width=8).pack(side="left", padx=(8, 0))
 
@@ -840,16 +958,33 @@ class ItemDialog(tk.Toplevel):
         for lab, w in self.house_rows:
             (lab.grid if house else lab.grid_remove)()
             (w.grid if house else w.grid_remove)()
+        for w in getattr(self, "par_bits", []):
+            w.pack_forget()
+        if not house:
+            # "Par" label, par entry, unit label — same order as built
+            bits = list(getattr(self, "par_bits", []))
+            if len(bits) >= 3:
+                bits[0].pack(side="left", padx=(16, 4))
+                bits[1].pack(side="left", padx=(0, 4))
+                bits[2].pack(side="left")
+            else:
+                for w in bits:
+                    w.pack(side="left", padx=(6, 4))
         area = self.v["area"].get()
         for lab, w in self.bar_rows:
             (lab.grid if area == "Bar" else lab.grid_remove)()
             (w.grid if area == "Bar" else w.grid_remove)()
         self.build_sds_row(area == "Chemical")
         self.show_pour()
+        self.show_preview()
+        self.apply_drawer()
+        if house:
+            if hasattr(self, "preview"):
+                self.preview.grid_remove()
+        elif hasattr(self, "preview"):
+            self.preview.grid()
         linked = house and self.linked_recipe_id() is not None
-        for w in self.cost_row.winfo_children():
-            w.configure(state=("disabled" if linked else
-                               ("readonly" if isinstance(w, ttk.Combobox) else "normal")))
+        self.show_linked_cost(linked)
         self.note.config(text=(
             ("House-Made items have no par. The cost per L or kg comes from the\n"
              "linked recipe: its food total ÷ its batch yield." if linked else
@@ -858,11 +993,35 @@ class ItemDialog(tk.Toplevel):
             "Par is optional. Leave it blank for no par. An item is flagged LOW\n"
             "only when a par is set and on hand is below it."))
 
+    def show_linked_cost(self, linked):
+        """When a recipe is linked, show the live cost in the locked Cost Per area."""
+        if not hasattr(self, "cost_live"):
+            return
+        if not linked:
+            self.cost_live.pack_forget()
+            self.cost_entry_row.pack(side="left")
+            for w in self.cost_entry_row.winfo_children():
+                try:
+                    w.configure(state=("readonly" if isinstance(w, ttk.Combobox) else "normal"))
+                except tk.TclError:
+                    pass
+            return
+        self.cost_entry_row.pack_forget()
+        self.cost_live.pack(side="left")
+        data = {k: var.get() for k, var in self.v.items()}
+        data["description"] = (data.get("description") or "").strip() or "This item"
+        data["recipe_id"] = self.linked_recipe_id()
+        data["area"] = rules.HOUSE_MADE
+        try:
+            from .db import clean_item
+            item = clean_item(data)
+            c, b = costing.linked_cost_display(self.app.db, item)
+            self.cost_live.config(text=f"{self.app.money(c)} / {b}  (from recipe)")
+        except (ValueError, costing.CostError, units.UnitError, TypeError, KeyError):
+            self.cost_live.config(text="set the batch yield on the linked recipe")
+
     def update_case_units(self):
-        """Every unit box uses the same master list. A unit that cannot convert is caught
-        on Save, with a plain message, rather than hidden."""
-        values = list(units.STANDARD_UNITS)
-        self.case_cb.configure(values=values, height=len(values))
+        return
 
     def linked_recipe_id(self):
         lab = self.link_var.get()
@@ -879,7 +1038,24 @@ class ItemDialog(tk.Toplevel):
                 "then pick one from the list.", parent=self)
             return
         data = {k: var.get() for k, var in self.v.items()}
-        data["allergen"] = bool(rules.split_allergens(data.get("allergens")))   # 0.3.9
+        stored = purchase.store_bought_as(
+            data.get("pack_count"), data.get("pack_size"), data.get("each_size"),
+            data.get("each_unit"), data.get("price"), original=self.item)
+        data.update(stored)
+        data.pop("each_size", None)
+        data.pop("each_unit", None)
+        if not rules.is_house_made(data.get("area") or self.v["area"].get()):
+            if self.full_packs.get():
+                if self._custom_case and self.item and self.item.get("vendor_case_amount"):
+                    data["vendor_case_amount"] = self.item["vendor_case_amount"]
+                    data["vendor_case_unit"] = self.item["vendor_case_unit"]
+                else:
+                    data["vendor_case_amount"] = data.get("pack_count") or 1
+                    data["vendor_case_unit"] = data.get("pack_size") or data.get("unit")
+            else:
+                data["vendor_case_amount"] = ""
+                data["vendor_case_unit"] = ""
+        data["allergen"] = bool(rules.split_allergens(data.get("allergens")))
         data["recipe_id"] = self.linked_recipe_id()
         try:
             if self.item:
@@ -891,3 +1067,4 @@ class ItemDialog(tk.Toplevel):
             return
         self.destroy()
         self.on_saved()
+

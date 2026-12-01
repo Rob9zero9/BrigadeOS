@@ -371,8 +371,8 @@ class TutorialAssets(unittest.TestCase):
         self.assertIn("only items below par", text)
         self.assertIn("80 for 80%", text)
         fields = {f: t for f, t, _ in ui_help.FIELD_NOTES}
-        self.assertEqual((fields["Pack count"], fields["Pack size"], fields["Price"]),
-                         ("6", "can", "45.00"))       # 0.3.9: Pack Size = what each unit is
+        self.assertIn("Bought as", fields)
+        self.assertIn("6", fields["Bought as"])
         self.assertIn("3", fields["Label net weight"])
         self.assertIn("2", fields["Drained weight"])
         self.assertEqual(fields["Yield %"], "100")
@@ -744,9 +744,7 @@ class AddItemDialog(unittest.TestCase):
     def test_hints_and_unit_boxes_are_there(self):
         app, db, dlg = self.open_add()
         t = texts(dlg)
-        for hint in ("how many units come in what you buy, e.g. 24",
-                     "what each unit is: pick one or type your own", "type 80 for 80%",
-                     "Pack Count = how many units come in what you buy"):
+        for hint in ("Bought As", "type 80 for 80%", "Vendor Only Sells Full Packs"):
             self.assertTrue(any(hint in x for x in t), hint)
         combos = [w for w in dlg.winfo_children()[0].winfo_children()]
         def walk(w):
@@ -757,7 +755,7 @@ class AddItemDialog(unittest.TestCase):
         # standard list; the label net and drained weights take weights only
         std = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
                and tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
-        self.assertEqual(len(std), 4)        # 0.3.9: Pack Size uses the same list
+        self.assertEqual(len(std), 3)        # 0.3.11: On Hand, pack unit, size of each
         self.assertEqual(len([c for c in walk(dlg) if c.winfo_class() == "TCombobox" and
                               tuple(c.cget("values")) == tuple(units.WEIGHT_UNITS)]), 2)
         app.destroy()
@@ -980,8 +978,8 @@ class TutorialPage(unittest.TestCase):
         for needle in ("How to Use BrigadeOS", "Set it up in this order", "Settings & Backup",
                        "Order Sheet", "Backup", "Par is in the item's unit",
                        "Order Sheet shows only items below par", "80 for 80%",
-                       "green beans", "Custom Foods", "Pack size", "$7.50 a can",
-                       "$3.75 per lb", "2 cases", "Drained weight", "Pack count"):
+                       "green beans", "Custom Foods", "Bought as", "$7.50 a can",
+                       "$3.75 per lb", "2 cases", "Drained weight"):
             self.assertIn(needle, t, needle)
         self.assertNotIn("(example picture missing)", t)
         app.destroy()

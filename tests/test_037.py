@@ -358,7 +358,7 @@ class BarAndChemicalForm(unittest.TestCase):
     def unit_box(self, dlg):
         from brigadeos import units
         boxes = [w for w in _walk_all(dlg) if w.winfo_class() == "TCombobox"
-                 and str(w.cget("textvariable")) == str(dlg.v["weight_unit"])]
+                 and str(w.cget("textvariable")) == str(dlg.v["each_unit"])]
         self.assertEqual(len(boxes), 1)
         return boxes[0], units
 
@@ -366,20 +366,20 @@ class BarAndChemicalForm(unittest.TestCase):
         app, db, dlg = self.dlg("Bar")
         try:
             dlg.v["description"].set("Vodka")
-            dlg.v["unit"].set("btl")
-            dlg.v["purchase_weight"].set("1")
-            dlg.v["weight_unit"].set("kg")               # wrong unit from before
-            dlg.v["pack_size"].set("1 L bottle")
-            dlg.pack_cb.event_generate("<<ComboboxSelected>>")
+            dlg.v["unit"].set("bottle")
+            dlg.v["pack_count"].set("1")
+            dlg.v["pack_size"].set("bottle")
+            dlg.v["each_size"].set("1")
+            dlg.v["each_unit"].set("L")
             app.update()
-            self.assertEqual((dlg.v["purchase_weight"].get(), dlg.v["weight_unit"].get()),
+            self.assertEqual((dlg.v["each_size"].get(), dlg.v["each_unit"].get()),
                              ("1", "L"))
             dlg.v["price"].set("25")
             dlg.save()
             app.update()
             it = db.list_items("Bar")[0]
             self.assertEqual((it["purchase_weight"], it["weight_unit"], it["pack_size"]),
-                             (1.0, "L", "1 L bottle"))
+                             (1.0, "L", "bottle"))
         finally:
             app.destroy()
 
@@ -396,10 +396,10 @@ class BarAndChemicalForm(unittest.TestCase):
     def test_chemical_starts_in_litres_and_food_in_kg(self):
         app, db, dlg = self.dlg("Chemical")
         try:
-            self.assertEqual(dlg.v["weight_unit"].get(), "L")
+            self.assertEqual(dlg.v["each_unit"].get(), "L")
             dlg.v["area"].set("Dry")
             app.update()
-            self.assertEqual(dlg.v["weight_unit"].get(), "kg")
+            self.assertEqual(dlg.v["each_unit"].get(), "kg")
             dlg.v["area"].set("Chemical")
             app.update()
             self.assertEqual(dlg.v["weight_unit"].get(), "L")
