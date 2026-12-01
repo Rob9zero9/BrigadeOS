@@ -104,6 +104,23 @@ def convert(amount, from_unit, to_unit, pack_count=None):
     return b / per
 
 
+def blank_unit(unit):
+    """True for a unit that was never filled in: None, '' or the word 'None'."""
+    return unit is None or str(unit).strip().lower() in ("", "none")
+
+
+def display_safe(amount, unit, system="Metric", pack_count=None):
+    """Fix after 0.3.9: display() for screens and printouts that never fails. A blank unit (None, ''
+    or 'None') shows just the number; a unit the app does not know is shown as typed,
+    unconverted."""
+    if blank_unit(unit):
+        return amount, ""
+    try:
+        return display(amount, unit, system, pack_count)
+    except UnitError:
+        return amount, normalize(unit)
+
+
 def display(amount, unit, system="Metric", pack_count=None):
     """Display-only conversion. Never changes stored numbers."""
     if amount is None:

@@ -191,8 +191,15 @@ class DishScreen(tk.Frame):
             if str(cur if cur is not None else "") == val or \
                (numeric and cur is not None and val and _same(cur, val)):
                 return
+            change = {field: val}
+            # Fix after 0.3.9: the serving unit box shows "g" before it was ever saved. Typing a
+            # serving size now saves the unit you see with it, so it is never left blank.
+            if field == "serving_size" and val.strip() and \
+               units.blank_unit(self.recipe.get("serving_unit")):
+                shown = getattr(self, "unit_vars", {}).get("serving_unit")
+                change["serving_unit"] = (shown.get() if shown else "") or "g"
             try:
-                self.app.db.update_recipe(self.rid, **{field: val})
+                self.app.db.update_recipe(self.rid, **change)
                 self.status.config(text="")
             except ValueError as e:
                 self.status.config(text=str(e))
@@ -220,9 +227,13 @@ class DishScreen(tk.Frame):
         return e
 
     def combo(self, parent, field, values, row, col, default=None):
-        var = tk.StringVar(value=self.recipe[field] or default or "")
+        saved = None if units.blank_unit(self.recipe[field]) else self.recipe[field]
+        var = tk.StringVar(value=saved or default or "")
         cb = unit_combo(parent, var, values, width=6)
         cb.grid(row=row, column=col, sticky="w", padx=(0, 14))
+        if not hasattr(self, "unit_vars"):
+            self.unit_vars = {}
+        self.unit_vars[field] = var
         self.bind_save(cb, field, var)
         return cb
 
@@ -574,7 +585,7 @@ class DishScreen(tk.Frame):
 
     # -- refresh ----------------------------------------------------------
     def shown(self, amount, unit, pack_count=None):
-        v, u = units.display(amount, unit, self.system.get(), pack_count)
+        v, u = units.display_safe(amount, unit, self.system.get(), pack_count)
         return v, u
 
     def refresh(self):

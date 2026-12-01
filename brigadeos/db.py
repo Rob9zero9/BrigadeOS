@@ -693,7 +693,7 @@ class Database:
                 v = v if (v or "").strip() else None
             elif k in ("serving_unit", "yield_unit"):
                 from . import units as _units
-                v = _units.normalize(v) or None
+                v = None if _units.blank_unit(v) else _units.normalize(v)
                 if v is not None and v not in rules.LINE_UNITS:
                     raise ValueError("Pick a unit from the list.")
             elif k == "yield_is_manual":

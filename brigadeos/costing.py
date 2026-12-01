@@ -537,7 +537,7 @@ def cost_card(db, recipe_id, factor=1.0):
             c = line_cost(db, ln, factor, {recipe_id})
             row["unit_cost"], row["total"] = c["unit_cost"], c["total"]
             food += c["total"]
-        except CostError as e:
+        except (CostError, units.UnitError) as e:   # an odd unit in an old file: not costed
             errors.append(str(e))
         lines.append(row)
     q_money = food * r["q_factor_pct"] / 100.0

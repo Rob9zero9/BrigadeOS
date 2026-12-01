@@ -240,14 +240,17 @@ def _scaled_note(card):
         return ""
     batch = ""
     if card["yield_amount"]:
-        batch = f"  ·  batch {units.fmt(card['yield_amount'])} {card['yield_unit']}"
+        unit = "" if units.blank_unit(card["yield_unit"]) else f" {card['yield_unit']}"
+        batch = f"  ·  batch {units.fmt(card['yield_amount'])}{unit}"
     return (f"Scaled copy  ·  factor {units.fmt(card['factor'])}{batch}  ·  "
             f"printed {datetime.date.today().isoformat()}  ·  the saved dish is unchanged")
 
 
 def _shown(amount, unit, system, pack_count=None, scaled=False):
-    v, u = units.display(amount, unit, system, pack_count)
-    return f"{(units.fmt_amount if scaled else units.fmt)(v)} {u}"
+    """'250 g'. A serving size or yield saved without a unit prints as just the number
+    (Fix after 0.3.9: it used to stop the whole printout with "Unknown unit 'None'")."""
+    v, u = units.display_safe(amount, unit, system, pack_count)
+    return f"{(units.fmt_amount if scaled else units.fmt)(v)} {u}".rstrip()
 
 
 def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
@@ -365,7 +368,7 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         if not c.get("costed", True):
             name = c["name"] + "  (covered by Q-factor)"
             if c["amount"] is not None and c["unit"]:
-                v, u = units.display(c["amount"], c["unit"], system)
+                v, u = units.display_safe(c["amount"], c["unit"], system)
                 qty = (units.fmt_amount if card["factor"] != 1 else units.fmt)(v)
             else:
                 v, u, qty = None, "", ""
@@ -377,10 +380,13 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             pdf.text(W - MARGIN, pdf.y, _money(cur, 0), 10, align="right")
             pdf.y -= 15
             continue
-        v, u = units.display(c["amount"], c["unit"], system, c["pack_count"])
+        v, u = units.display_safe(c["amount"], c["unit"], system, c["pack_count"])
         uc = None
         if c["unit_cost"] is not None:
-            uc = c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"])
+            try:
+                uc = c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"])
+            except units.UnitError:
+                uc = c["unit_cost"] if u == units.normalize(c["unit"]) else None
         pdf.text(MARGIN, pdf.y, name, 10)
         pdf.text(QX, pdf.y, (units.fmt_amount if card["factor"] != 1 else units.fmt)(v),
                  10, align="right")
