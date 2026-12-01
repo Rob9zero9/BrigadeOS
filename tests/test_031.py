@@ -292,7 +292,7 @@ class FriendlyNumberErrors(unittest.TestCase):
 class MenuCurrencyAndOrderText(unittest.TestCase):
     def test_home_menu_order_and_the_how_to_page(self):
         self.assertEqual([l for l, _ in rules.MENU],
-                         ["Inventory", "Cost Cards", "Recipe Manager", "Inventory Count",
+                         ["Inventory", "Recipe Manager", "Cost Cards", "Inventory Count",
                           "Order Sheet", "Baker's Percentage", "Settings & Backup",
                           "How to Use BrigadeOS"])
         self.assertTrue(all(b for _, b in rules.MENU))
@@ -362,8 +362,9 @@ class TutorialAssets(unittest.TestCase):
     def test_the_page_text_covers_what_was_asked(self):
         from brigadeos import ui_help
         names = [n for n, _ in ui_help.SETUP]
-        self.assertEqual(names, ["Settings & Backup", "Inventory", "Cost Cards",
-                                 "Recipe Manager", "Inventory Count", "Order Sheet", "Backup"])
+        # 0.3.9: Recipe Manager first, then Cost Cards (the new Home menu order)
+        self.assertEqual(names, ["Settings & Backup", "Inventory", "Recipe Manager",
+                                 "Cost Cards", "Inventory Count", "Order Sheet", "Backup"])
         text = " ".join(t for _, t in ui_help.SETUP) + " ".join(
             a + b for a, b in ui_help.RULES)
         self.assertIn("Par is in the item's unit", text)
@@ -371,7 +372,7 @@ class TutorialAssets(unittest.TestCase):
         self.assertIn("80 for 80%", text)
         fields = {f: t for f, t, _ in ui_help.FIELD_NOTES}
         self.assertEqual((fields["Pack count"], fields["Pack size"], fields["Price"]),
-                         ("6", "#10 can", "45.00"))
+                         ("6", "can", "45.00"))       # 0.3.9: Pack Size = what each unit is
         self.assertIn("3", fields["Label net weight"])
         self.assertIn("2", fields["Drained weight"])
         self.assertEqual(fields["Yield %"], "100")
@@ -743,8 +744,9 @@ class AddItemDialog(unittest.TestCase):
     def test_hints_and_unit_boxes_are_there(self):
         app, db, dlg = self.open_add()
         t = texts(dlg)
-        for hint in ("number of units in the case, e.g. 6", "pick one, or type your own",
-                     "type 80 for 80%"):
+        for hint in ("how many units come in what you buy, e.g. 24",
+                     "what each unit is: pick one or type your own", "type 80 for 80%",
+                     "Pack Count = how many units come in what you buy"):
             self.assertTrue(any(hint in x for x in t), hint)
         combos = [w for w in dlg.winfo_children()[0].winfo_children()]
         def walk(w):
@@ -755,7 +757,7 @@ class AddItemDialog(unittest.TestCase):
         # standard list; the label net and drained weights take weights only
         std = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
                and tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
-        self.assertEqual(len(std), 3)
+        self.assertEqual(len(std), 4)        # 0.3.9: Pack Size uses the same list
         self.assertEqual(len([c for c in walk(dlg) if c.winfo_class() == "TCombobox" and
                               tuple(c.cget("values")) == tuple(units.WEIGHT_UNITS)]), 2)
         app.destroy()
@@ -832,7 +834,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         app, db = make_app()
         app.show(SettingsScreen)
         scr = app.current
-        self.assertEqual(scr.cur_var.get(), "$")
+        self.assertEqual(scr.cur_var.get(), "$  USD  US dollar")     # 0.3.9: sign and code
         scr.cur_var.set("£"); scr.change_currency(); app.update()
         title, msg = ui_common.CONFIRM_LOG[-1]
         self.assertIn("NOT converted", msg)
@@ -851,7 +853,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         ui_common.CONFIRM_ANSWER = False
         scr.cur_var.set("€"); scr.change_currency(); app.update()
         self.assertEqual(db.currency(), "$")
-        self.assertEqual(scr.cur_var.get(), "$")
+        self.assertEqual(scr.cur_var.get(), "$  USD  US dollar")
         ui_common.CONFIRM_ANSWER = True
         before = len(ui_common.CONFIRM_LOG)
         scr.cur_var.set("$"); scr.change_currency()           # same currency: no question
@@ -897,7 +899,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         buttons = [w for w in app.current.winfo_children()[0].winfo_children()
                    if w.winfo_class() == "TButton"]
         self.assertEqual([b.cget("text") for b in buttons],
-                         ["Inventory", "Cost Cards", "Recipe Manager", "Inventory Count",
+                         ["Inventory", "Recipe Manager", "Cost Cards", "Inventory Count",
                           "Order Sheet", "Baker's Percentage", "Settings & Backup",
                           "How to Use BrigadeOS"])
         buttons[-1].invoke(); app.update()
@@ -978,7 +980,7 @@ class TutorialPage(unittest.TestCase):
         for needle in ("How to Use BrigadeOS", "Set it up in this order", "Settings & Backup",
                        "Order Sheet", "Backup", "Par is in the item's unit",
                        "Order Sheet shows only items below par", "80 for 80%",
-                       "green beans", "Custom Foods", "#10 can", "$7.50 a can",
+                       "green beans", "Custom Foods", "Pack size", "$7.50 a can",
                        "$3.75 per lb", "2 cases", "Drained weight", "Pack count"):
             self.assertIn(needle, t, needle)
         self.assertNotIn("(example picture missing)", t)

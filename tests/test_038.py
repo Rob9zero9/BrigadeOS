@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from brigadeos import costing, pdf, rules, ui_common, units  # noqa: E402
-from brigadeos.db import Database  # noqa: E402
+from brigadeos.db import SCHEMA_VERSION, Database  # noqa: E402
 from test_031 import dialogs, make_app, texts  # noqa: E402
 from test_032 import gui  # noqa: E402
 
@@ -98,7 +98,8 @@ class StandardUnitBoxes(unittest.TestCase):
             for area in ("Dry", "Cold", "Freezer", "Bar", "Chemical"):
                 dlg = item_dialog(app, area)
                 std = [c for c in combos(dlg) if list(c.cget("values")) == STANDARD]
-                self.assertEqual(len(std), 3, area)    # On Hand, Purchase, Vendor Sells By
+                # On Hand, Pack Size (0.3.9), Purchase, Vendor Sells By
+                self.assertEqual(len(std), 4, area)
                 dlg.v["unit"].set("lb")
                 app.update()
                 self.assertEqual(list(dlg.case_cb.cget("values")), STANDARD, area)
@@ -122,12 +123,11 @@ class StandardUnitBoxes(unittest.TestCase):
 # ======================================================================
 class PackSizePresets(unittest.TestCase):
     def test_case_and_can_presets(self):
+        # 0.3.9: the 0.3.8 sized presets became the plain standard list (case and can in it)
         labels = rules.PACK_SIZE_LABELS
-        self.assertTrue(any(l.startswith("Case of") for l in labels))
-        self.assertTrue(sum(l.endswith(" can") for l in labels) >= 4)
-        self.assertIn("12 fl oz can", labels)
-        self.assertIn("Case of 12 fl oz cans", labels)
-        self.assertIn("Case of 750 mL bottles", labels)
+        self.assertIn("case", labels)
+        self.assertIn("can", labels)
+        self.assertFalse(any(any(ch.isdigit() for ch in l) for l in labels))
 
     def test_case_size_comes_from_the_pack_count(self):
         f = rules.pack_size_amount
@@ -137,7 +137,8 @@ class PackSizePresets(unittest.TestCase):
         self.assertIsNone(f("Case of 12 fl oz cans", "case", None))   # no guessed 24
         self.assertEqual(f("750 mL bottle", "half case", 12), (4500.0, "mL"))
         self.assertEqual(f("1 L bottle", "bottle", None), (1.0, "L"))
-        self.assertIsNone(f("My own 3 L tub"))                        # typed: no suggestion
+        # 0.3.9: a typed size is read (for the math); the screen never fills from typing
+        self.assertEqual(f("My own 3 L tub"), (3.0, "L"))
 
 
 @gui
@@ -321,7 +322,8 @@ class UnitNameUpgrade(unittest.TestCase):
         db = Database(path)
         self.assertEqual(db.get_item(i)["unit"], "bottle")
         self.assertEqual(db.list_lines(r)[0]["unit"], "bottle")
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 10)
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],
+                         SCHEMA_VERSION)
         snaps = os.listdir(os.path.join(d, "snapshots"))
         self.assertTrue(any(s.startswith("before-upgrade-") for s in snaps), snaps)
         old = sqlite3.connect(os.path.join(d, "snapshots", snaps[0]))
@@ -620,9 +622,9 @@ class RecipePageButtons(unittest.TestCase):
             m.destroy()
             d = ItemDialog(app, "Bar", None, lambda *x: None)
             app.update()
-            box = [w for w in walk(d) if w.winfo_class() == "TCombobox"
-                   and "Case of 12 fl oz cans" in w.cget("values")][0]
-            self.assertLessEqual(int(box.cget("height")), 14)   # scrolls, never off-screen
+            box = d.pack_cb                    # 0.3.9: the 20-unit standard list
+            self.assertEqual(int(box.cget("height")), len(box.cget("values")))
+            self.assertLessEqual(len(box.cget("values")), 20)   # never runs off the screen
             d.destroy()
             app.show(DishScreen, r, "recipe")
             app.update()
@@ -706,8 +708,8 @@ class Version(unittest.TestCase):
         from brigadeos import __version__
         from brigadeos.db import SCHEMA_VERSION
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, "0.3.8-beta")
-        self.assertEqual(SCHEMA_VERSION, 10)
+        self.assertTrue(__version__.startswith("0.3."))       # 0.3.9 has its own check
+        self.assertGreaterEqual(SCHEMA_VERSION, 10)
         self.assertIn("0.3.8-beta", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
         src = (root / "brigadeos" / "ui_settings.py").read_text(encoding="utf-8")
         self.assertIn("Cooked up by Robert & Grok Bot", src)

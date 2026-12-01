@@ -497,9 +497,8 @@ class VolumeAndBarUnits(unittest.TestCase):
 
 class PackSizes(unittest.TestCase):
     def test_pick_list_and_amounts(self):
-        self.assertIn("#10 can", rules.PACK_SIZE_LABELS)
-        self.assertIn("Half keg (15.5 gal)", rules.PACK_SIZE_LABELS)
-        self.assertIn("750 mL bottle", rules.PACK_SIZE_LABELS)
+        # 0.3.9: the list is the standard unit list; a typed size is still read
+        self.assertEqual(rules.PACK_SIZE_LABELS, list(units.STANDARD_UNITS))
         self.assertEqual(rules.pack_size_amount("750 mL bottle"), (750, "mL"))
         self.assertEqual(rules.pack_size_amount("750 mL bottle", "case", 12), (9000, "mL"))
         self.assertEqual(rules.pack_size_amount("Half keg (15.5 gal)", "half keg"),

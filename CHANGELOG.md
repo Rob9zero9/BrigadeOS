@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.3.9-beta (2026-12-01) - Allergens, one Pack Size list, new menu order, CAD / AUD / NZD
+
+Derrek's 0.3.9 list.
+
+**Pack Size**
+- Pack Size now uses the same unit list as On Hand, Purchase Weight or Volume and Vendor
+  Sells By: g, kg, oz, lb, mL, L, fl oz, qt, gal, each, dozen, can, bottle, case, half
+  case, keg, half keg, bag, box, pack. The long list of set sizes (Case of 355 mL cans,
+  keg sizes and so on) is gone. You can still type your own, like 750 mL bottle.
+- A plain line in Add Item and Edit Item says what the two boxes mean: Pack Count = how
+  many units come in what you buy. Pack Size = what each unit is. The size or amount goes
+  in Purchase Weight or Volume.
+- Example: a case of 24 cans of 355 mL is Pack Count 24, Pack Size can, Purchase Weight or
+  Volume 8,520 mL (or 1 case).
+
+**Home menu**
+- New order: Inventory, Recipe Manager, Cost Cards, Inventory Count, Order Sheet, Baker's
+  Percentage, Settings & Backup, How to Use BrigadeOS. Cost Cards sits right under Recipe
+  Manager. How to Use lists the same order.
+
+**Taskbar icon**
+- The toque is crisper at 24, 32 and 48 px: a thicker outline (2 px, 3 px at 48), solid
+  black pleats and straight edges on whole pixels, so it no longer looks soft in the Linux
+  Mint taskbar.
+
+**Allergens**
+- Edit Item has one Allergens box right under Description, for every item. Type your own,
+  comma-separated (Milk, Wheat), or tick the U.S. Big 9 from the Big 9 list: Milk, Eggs,
+  Fish, Shellfish, Tree Nuts, Peanuts, Wheat, Soy, Sesame.
+- Inventory has a short Allergens column.
+- Recipes and Cost Cards show a highlighted Contains: line (coloured like LOW) right under
+  Ingredients. It is worked out from every ingredient's Allergens box, House-Made items
+  included. Printed recipes and cost cards have it too. The Recipe Manager list has an
+  Allergens column.
+- Cross-contact note: an optional line on each dish (shared fryer, shared grill). It shows
+  above Step 1 in Method and prints with the recipe and the cost card.
+- The old House-Made "Contains an Allergen" tick box is replaced by the Allergens box. An
+  item that had it ticked shows "Allergen (not named yet)" until you type the real names.
+
+**Method**
+- Method rows are tighter: each step is as tall as its lines of text, with no extra gap.
+
+**Currency**
+- Settings adds CAD, AUD and NZD. All three use $ with two decimals, like USD. The list
+  shows the sign and the code ($ USD, $ CAD, $ AUD, $ NZD) so the dollars are easy to tell
+  apart. Older files read as USD.
+
+**Data file**
+- Data file layout 11: item allergens and the cross-contact note. A safety copy is saved
+  first in ~/BrigadeOS/snapshots (before-upgrade-<date>.db).
+- 28 new tests (451 in all).
+
 ## 0.3.8-beta (2026-11-29) - Right-click menus, one unit list, weight and volume from the label
 
 Derrek's 0.3.8 list.

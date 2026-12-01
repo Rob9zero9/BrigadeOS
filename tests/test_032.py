@@ -601,7 +601,7 @@ class UnitBoxesEverywhere(unittest.TestCase):
         dlg = self.item_dialog(app, db)
         # 0.3.8: on hand, purchase weight or volume, vendor sells by = the standard list
         full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
-        self.assertEqual(len(full), 3)
+        self.assertEqual(len(full), 4)      # 0.3.9: Pack Size too
         for unit in ("lb", "cup", "each", "can"):
             dlg.v["unit"].set(unit); app.update()
             self.assertEqual(list(dlg.case_cb.cget("values")), list(units.STANDARD_UNITS), unit)

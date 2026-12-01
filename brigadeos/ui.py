@@ -127,7 +127,7 @@ class App(tk.Tk):
         st.map("Small.TButton", background=[("pressed", "#FFFFFF"), ("active", "#D8DCE0")])
         st.configure("Treeview", font=(f, 11), rowheight=28, background="#FFFFFF",
                      fieldbackground="#FFFFFF")
-        st.configure("Steps.Treeview", font=(f, 11), rowheight=56, background="#FFFFFF",
+        st.configure("Steps.Treeview", font=(f, 11), rowheight=28, background="#FFFFFF",
                      fieldbackground="#FFFFFF")
         st.configure("Treeview.Heading", font=(f, 10, "bold"), background="#E1E4E8",
                      foreground=CHARCOAL, padding=6)
@@ -177,8 +177,9 @@ class SetupDialog(tk.Toplevel):
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
         ttk.Label(self, text="Currency (you can change it later in Settings):").grid(
             row=1, column=0, columnspan=2, sticky="w")
-        self.cur = tk.StringVar(value=rules.CURRENCIES[0])
-        ttk.Combobox(self, textvariable=self.cur, values=rules.CURRENCIES, width=6,
+        self.cur = tk.StringVar(value=rules.CURRENCY_LABELS[0])
+        ttk.Combobox(self, textvariable=self.cur, values=rules.CURRENCY_LABELS, width=26,
+                     height=len(rules.CURRENCY_LABELS),
                      state="readonly").grid(row=2, column=0, sticky="w", pady=(2, 12))
         ttk.Label(self, text="Restaurant or kitchen name (optional):").grid(
             row=3, column=0, columnspan=2, sticky="w")
@@ -264,6 +265,7 @@ class HomeScreen(tk.Frame):
 # ----------------------------------------------------------------------
 COLUMNS = [            # 0.3.6: sized so every tab, Bar included, fits a 1200 px window
     ("description", "Description", 170, "w"),
+    ("allergens", "Allergens", 110, "w"),      # 0.3.9: short list, e.g. "Milk, Wheat"
     ("vendor", "Vendor", 90, "w"),
     ("on_hand", "On hand", 80, "e"),
     ("unit", "Unit", 70, "w"),
@@ -396,9 +398,6 @@ class InventoryScreen(tk.Frame):
                 if linked:
                     cost = (cost + " (recipe)") if cost else "set recipe yield"
                 per_unit, status = "", ""
-                if item["allergen"]:
-                    status = "Allergen"
-                    tags.append("allergen")
                 par = "—"
                 case = ""
                 vendor = ""
@@ -423,7 +422,7 @@ class InventoryScreen(tk.Frame):
                     status = "LOW"
                     tags.append("low")
             iid = tree.insert("", "end", iid=str(item["id"]), tags=tags, values=(
-                item["description"], vendor, fmt_num(item["on_hand"]), item["unit"],
+                item["description"], item.get("allergens") or "", vendor, fmt_num(item["on_hand"]), item["unit"],
                 par, case, cost, per_unit, yld, pour, sds_txt, status))
             self.rows[item["id"]] = item
         self.update_empty_hint()
@@ -493,6 +492,7 @@ class ItemDialog(tk.Toplevel):
         self.v = {
             "area": tk.StringVar(value=item["area"] if item else area),
             "description": v("description"), "vendor": v("vendor"),
+            "allergens": v("allergens"),
             "on_hand": v("on_hand", "0"),
             "unit": v("unit", "each" if not item else ""),
             "pack_count": v("pack_count"), "pack_size": v("pack_size"),
@@ -511,7 +511,6 @@ class ItemDialog(tk.Toplevel):
             "pour_size": v("pour_size"), "pour_unit": v("pour_unit", "fl oz"),
             "sds": v("sds"),
         }
-        self.allergen = tk.BooleanVar(value=bool(item and item["allergen"]))
 
         self.body = tk.Frame(self, bg=BG)
         self.body.pack()
@@ -520,17 +519,25 @@ class ItemDialog(tk.Toplevel):
         self.row = 0
         self.field("Storage area", self.combo("area", rules.AREAS))
         self.field("Description", ttk.Entry(self.body, textvariable=self.v["description"], width=38))
+        # 0.3.9: ONE Allergens box for every item, right under Description: type your own
+        # (comma-separated) or tick the U.S. Big 9 from the Pick list.
+        self.field("Allergens", self.allergen_box())
         # 0.3.8: On Hand, Purchase Weight or Volume and Vendor Sells By all use the ONE
         # standard unit list, in every storage area.
         self.field("On hand", self.pair("on_hand", "unit", units.STANDARD_UNITS, "Unit"))
         # purchased-only
         self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
+        # 0.3.9: what the two pack fields mean, in one line above them
+        self.pack_help = tk.Label(self.body, text=rules.PACK_SIZE_HELP, bg=BG, fg=STEEL,
+                                  font=(app.family, 10), wraplength=470, justify="left")
+        self.field("", self.pack_help, "p")
         self.field("Pack count", self.hinted(ttk.Entry, "pack_count", 10,
-                                             "number of units in the case, e.g. 6"), "p")
+                                             "how many units come in what you buy, e.g. 24"),
+                   "p")
         self.field("Pack size", self.pack_size_box(), "p")
         self.field("Purchase weight or volume", self.pair(
             "purchase_weight", "weight_unit", units.STANDARD_UNITS, None,
-            "what the price buys, e.g. 18 kg, 750 mL, 1 case"), "p")
+            "the size or amount the price buys, e.g. 18 kg, 9 L, 1 case"), "p")
         self.field("Price", self.money_box("price"), "p")
         # 0.3.8: the label net weight works for ANY item (a can, a bottle of beer, a jar of
         # oyster sauce). With a volume too, the item can be used in g or mL on a recipe.
@@ -589,8 +596,6 @@ class ItemDialog(tk.Toplevel):
         self.cost_row = self.pair("cost_per", "cost_basis", rules.COST_BASES, None,
                                   money=True)
         self.field("Cost per", self.cost_row, "h")
-        self.field("Allergen", ttk.Checkbutton(self.body, text="Contains an Allergen",
-                                               variable=self.allergen), "h")
         self.note = tk.Label(self.body, bg=BG, fg=STEEL, font=(app.family, 10), justify="left")
         self.note.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.row += 1
@@ -645,22 +650,64 @@ class ItemDialog(tk.Toplevel):
                  font=(self.app.family, 10)).pack(side="left")
         return fr
 
+    # ---- 0.3.9 ---------------------------------------------------------------
+    def allergen_box(self):
+        """Allergens: a typeable box (e.g. "Milk, Wheat") with a Pick list of the U.S. Big 9.
+        Ticking one adds it, unticking takes it out; anything you typed yourself stays."""
+        fr = tk.Frame(self.body, bg=BG)
+        self.allergen_entry = ttk.Entry(fr, textvariable=self.v["allergens"], width=30)
+        self.allergen_entry.pack(side="left")
+        mb = ttk.Menubutton(fr, text="Big 9 ▾", style="Small.TButton")
+        menu = tk.Menu(mb, tearoff=0, font=(self.app.family, 11))
+        self.allergen_checks = {}
+        for name in rules.BIG_9:
+            var = tk.BooleanVar(value=False)
+            self.allergen_checks[name] = var
+            menu.add_checkbutton(label=name, variable=var,
+                                 command=lambda n=name: self.toggle_allergen(n))
+        menu.configure(postcommand=self.sync_allergen_checks)
+        mb.configure(menu=menu)
+        mb.pack(side="left", padx=(8, 0))
+        self.allergen_menu = menu
+        tk.Label(fr, text="  pick or type, comma-separated", bg=BG, fg=STEEL,
+                 font=(self.app.family, 10)).pack(side="left")
+        return fr
+
+    def sync_allergen_checks(self):
+        have = rules.split_allergens(self.v["allergens"].get())
+        for name, var in self.allergen_checks.items():
+            var.set(name in have)
+
+    def toggle_allergen(self, name):
+        have = rules.split_allergens(self.v["allergens"].get())
+        if name in have:
+            have.remove(name)
+        else:
+            have.append(name)
+        self.v["allergens"].set(rules.join_allergens(have))
+        self.sync_allergen_checks()
+
     # ---- 0.3.6 ---------------------------------------------------------------
     def pack_size_box(self):
         """Pack size: pick a common size or type your own. Picking one with an amount fills
         Purchase Weight or Volume when that box is still empty."""
         fr = tk.Frame(self.body, bg=BG)
         # 0.3.8: a long list scrolls (14 at a time) so it never runs off the screen
+        # 0.3.9: the same standard unit list as every other unit box (no sizes built in)
         cb = ttk.Combobox(fr, textvariable=self.v["pack_size"], values=rules.PACK_SIZE_LABELS,
-                          width=24, height=min(14, len(rules.PACK_SIZE_LABELS)))
+                          width=16, height=len(rules.PACK_SIZE_LABELS))
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self.fill_from_pack_size())
         self.pack_cb = cb
-        self.pack_hint = tk.Label(fr, text="  pick one, or type your own", bg=BG, fg=STEEL,
+        self.pack_hint = tk.Label(fr, text="  what each unit is: pick one or type your own", bg=BG, fg=STEEL,
                                   font=(self.app.family, 10))
         self.pack_hint.pack(side="left")
         self._suggested = None
+        self._picked = False
         self.v["pack_count"].trace_add("write", lambda *a: self.refill_from_pack_count())
+        # 0.3.9: a size you type yourself (not on the list) never fills anything in
+        self.v["pack_size"].trace_add("write", lambda *a: self.v["pack_size"].get() in
+                                      rules.PACK_SIZE_LABELS or setattr(self, "_picked", False))
         return fr
 
     def liquid_default(self):
@@ -687,6 +734,7 @@ class ItemDialog(tk.Toplevel):
         its unit). Both stay free: change either one afterwards and nothing snaps back, and
         the unit list is never cut down. A case uses the Pack Count (12 x 750 mL); a case
         with no Pack Count yet says to type it. Typing your own size never changes anything."""
+        self._picked = True
         label = self.v["pack_size"].get()
         pc = self.pack_count_value()
         if rules.is_case_pack(label) and self.v["unit"].get() in ("", "each"):
@@ -704,11 +752,13 @@ class ItemDialog(tk.Toplevel):
                                   fg="#9A6700")
         else:
             self._suggested = None
-            self.pack_hint.config(text="  pick one, or type your own", fg=STEEL)
+            self.pack_hint.config(text="  what each unit is: pick one or type your own", fg=STEEL)
 
     def refill_from_pack_count(self):
         """A case size follows the Pack Count, but only while Purchase Weight or Volume is
         still the suggestion (or empty). A number you typed yourself is never overwritten."""
+        if not getattr(self, "_picked", False):   # 0.3.9: typing alone never fills
+            return
         label = self.v["pack_size"].get()
         if not (rules.pack_size_each(label) and
                 (rules.is_case_pack(label) or self.v["unit"].get() in ("case", "half case"))):
@@ -827,7 +877,7 @@ class ItemDialog(tk.Toplevel):
                 "then pick one from the list.", parent=self)
             return
         data = {k: var.get() for k, var in self.v.items()}
-        data["allergen"] = self.allergen.get()
+        data["allergen"] = bool(rules.split_allergens(data.get("allergens")))   # 0.3.9
         data["recipe_id"] = self.linked_recipe_id()
         try:
             if self.item:

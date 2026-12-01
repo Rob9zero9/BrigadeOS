@@ -46,17 +46,21 @@ class SettingsScreen(tk.Frame):
         name.bind("<Return>", self.save_name)
 
         self.row_label(left, "Currency")
-        self.cur_var = tk.StringVar(value=self.db.currency() or "")
+        # 0.3.9: the list shows the sign AND the code (USD, CAD, AUD, NZD all use $)
+        code = self.db.currency_code()
+        self.cur_var = tk.StringVar(value=rules.currency_label(code) if code else "")
         cur_line = tk.Frame(left, bg="#FFFFFF")
         cur_line.pack(anchor="w", pady=(2, 0))
-        self.cur_cb = ttk.Combobox(cur_line, textvariable=self.cur_var, values=rules.CURRENCIES,
-                                   width=6, state="readonly", font=(f, 13, "bold"))
+        self.cur_cb = ttk.Combobox(cur_line, textvariable=self.cur_var,
+                                   values=rules.CURRENCY_LABELS, height=len(rules.CURRENCY_LABELS),
+                                   width=26, state="readonly", font=(f, 11, "bold"))
         self.cur_cb.pack(side="left")
         self.cur_name = tk.Label(cur_line, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 10))
         self.cur_name.pack(side="left", padx=(10, 0))
         self.cur_cb.bind("<<ComboboxSelected>>", self.change_currency)
         self.show_currency_name()
-        tk.Label(left, text="Used on every price, cost and printout. ₩ shows whole won, like "
+        tk.Label(left, text="Used on every price, cost and printout. USD, CAD, AUD and NZD "
+                 "all show as $ with two decimals, like $1,394.20. ₩ shows whole won, like "
                  "₩1,395 (no decimals, always rounded up so a plate is never under-costed). "
                  "If you change it, prices already typed are NOT converted: re-enter them "
                  "in the new currency.",
@@ -167,31 +171,42 @@ class SettingsScreen(tk.Frame):
             self.say("Restaurant name saved.")
 
     def show_currency_name(self):
-        """'US dollar (USD)' or 'Korean won (KRW), whole won' next to the sign."""
-        name = rules.CURRENCY_NAMES.get(self.cur_var.get(), "")
-        if name:
-            name += "   e.g. " + rules.format_money(1394.2, self.cur_var.get())
-        self.cur_name.config(text=name)
+        """'Canadian dollar (CAD)   e.g. $1,394.20' next to the list."""
+        code = rules.currency_code(self.cur_var.get())
+        text = ""
+        if code:
+            text = (rules.currency_name(code) + "   e.g. " +
+                    rules.format_money(1394.2, rules.CURRENCY_CODES[code][0]))
+        self.cur_name.config(text=text)
 
     def change_currency(self, _e=None):
-        old, new = self.db.currency(), self.cur_var.get()
-        if new == old:
+        """0.3.9: the box holds a list line ('$  CAD  Canadian dollar'); a sign or a code
+        on its own works too."""
+        old = self.db.currency_code()
+        new = rules.currency_code(self.cur_var.get())
+        if new is None or new == old:
+            if old:
+                self.cur_var.set(rules.currency_label(old))
+            self.show_currency_name()
             return
-        warning = (f"Change the currency from {old or '(none)'} to {new}?\n\n"
+        new_sign = rules.CURRENCY_CODES[new][0]
+        self.cur_var.set(rules.currency_label(new))
+        old_txt = f"{rules.CURRENCY_CODES[old][0]} {old}" if old else "(none)"
+        warning = (f"Change the currency from {old_txt} to {new_sign} {new}?\n\n"
                    "Your existing prices are NOT converted. A price typed as 45.00 will "
-                   f"simply show as {rules.format_money(45, new)}.\n\n"
+                   f"simply show as {rules.format_money(45, new_sign)} ({new}).\n\n"
                    "After changing it, go through Inventory (item prices and House-Made "
                    "costs) and your Cost Cards (menu prices) and re-enter them in the new "
                    "currency.\n\nChange the currency?")
         if not confirm(self, "Change currency", warning):
-            self.cur_var.set(old or "")
+            self.cur_var.set(rules.currency_label(old) if old else "")
             self.show_currency_name()
             self.say("Currency not changed.")
             return
         try:
             self.db.set_currency(new)
         except ValueError as e:
-            self.cur_var.set(old or "")
+            self.cur_var.set(rules.currency_label(old) if old else "")
             self.show_currency_name()
             self.say(str(e), bad=True)
             return

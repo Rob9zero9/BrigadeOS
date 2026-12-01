@@ -256,7 +256,7 @@ class RealArrowKeys(unittest.TestCase):
 
         cbs = combos()
         # 0.3.7: Purchase Weight or Volume lists weights and volumes only
-        master = [c for c in cbs if list(c.cget("values") or []) in
+        master = [c for c in cbs if c is not dlg.pack_cb and list(c.cget("values") or []) in
                   (list(units.STANDARD_UNITS), list(units.WEIGHT_UNITS))]   # 0.3.8
         self.assertGreaterEqual(len(master), 4)
         on_hand, purchase, net, drained = master[:4]

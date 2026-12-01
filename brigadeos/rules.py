@@ -9,7 +9,7 @@ HOUSE_MADE = "House-Made"
 
 # Units: ONE master list lives in units.py; every unit box in the program draws from it.
 from .units import (COUNT_UNITS, ITEM_UNITS as UNITS, MASTER_UNITS as LINE_UNITS,  # noqa: F401
-                    PURCHASE_UNITS, VOLUME_UNITS, WEIGHT_UNITS)
+                    PURCHASE_UNITS, STANDARD_UNITS, VOLUME_UNITS, WEIGHT_UNITS)
 
 # 0.3.6: the Yields reference page (Inventory > Yields), in this order.
 YIELD_CATEGORIES = ["Meats & Seafood", "Fruits & Vegetables", "Pastas & Grains"]
@@ -26,6 +26,48 @@ CURRENCIES = ["$", "₩", "£", "€"]
 CURRENCY_NAMES = {"$": "US dollar (USD)", "₩": "Korean won (KRW), whole won",
                   "£": "British pound (GBP)", "€": "Euro (EUR)"}
 WHOLE_CURRENCIES = {"₩"}
+
+# 0.3.9: the currency list by code. CAD, AUD and NZD use the $ sign and 2 decimals, the
+# same as USD; the code is kept with it so Settings can tell them apart.
+#   code: (sign, name)
+CURRENCY_CODES = {
+    "USD": ("$", "US dollar"),
+    "CAD": ("$", "Canadian dollar"),
+    "AUD": ("$", "Australian dollar"),
+    "NZD": ("$", "New Zealand dollar"),
+    "KRW": ("₩", "Korean won"),
+    "GBP": ("£", "British pound"),
+    "EUR": ("€", "Euro"),
+}
+CURRENCY_ORDER = ["USD", "CAD", "AUD", "NZD", "KRW", "GBP", "EUR"]
+_SIGN_CODE = {"$": "USD", "₩": "KRW", "£": "GBP", "€": "EUR"}   # a sign on its own
+
+
+def currency_label(code):
+    """What the Settings list shows: '$  CAD  Canadian dollar'."""
+    sign, name = CURRENCY_CODES[code]
+    return f"{sign}  {code}  {name}"
+
+
+CURRENCY_LABELS = [currency_label(c) for c in CURRENCY_ORDER]
+
+
+def currency_code(choice):
+    """The code for a choice: 'CAD', a list label ('$  CAD  Canadian dollar') or a sign
+    on its own ('$' = USD, from older files). None if it is not on the list."""
+    text = " ".join((choice or "").split())
+    if text in _SIGN_CODE:
+        return _SIGN_CODE[text]
+    for part in text.replace("(", " ").replace(")", " ").split():
+        if part.upper() in CURRENCY_CODES and (part.isupper() or part == text):
+            return part.upper()
+    return None
+
+
+def currency_name(code):
+    """'Canadian dollar (CAD)'; won adds ', whole won'."""
+    sign, name = CURRENCY_CODES[code]
+    return f"{name} ({code})" + (", whole won" if sign in WHOLE_CURRENCIES else "")
 
 
 def format_money(v, cur, small=False):
@@ -63,10 +105,11 @@ def unit_cost_text(v, unit, cur):
     return f"{format_money(v, cur, small=True)}/{unit}"
 
 # Home menu: (label, built yet?)
+# 0.3.9: Cost Cards sits right under Recipe Manager (same dishes, two views).
 MENU = [
     ("Inventory", True),
-    ("Cost Cards", True),
     ("Recipe Manager", True),
+    ("Cost Cards", True),
     ("Inventory Count", True),
     ("Order Sheet", True),
     ("Baker's Percentage", True),
@@ -186,70 +229,43 @@ def order_plan(item):
             "text": f"{qty} {unit_label(qty, item['unit'])}", "shortfall": short}
 
 
-# ---- pack size drop-down (0.3.6; cases and cans 0.3.8) ----------------------------------
-# Pick one, or type your own: the box still takes any text. Picking one only SUGGESTS
-# Purchase Weight or Volume (amount and unit); both stay free to change. A case is never a
-# fixed number: how many are in it comes from the Pack Count (12 x 750 mL = 9,000 mL).
-PACK_SIZES = [
-    ("12 fl oz can", 12.0, "fl oz"),
-    ("16 fl oz can", 16.0, "fl oz"),
-    ("355 mL can", 355.0, "mL"),
-    ("500 mL can", 500.0, "mL"),
-    ("15 oz can", 15.0, "oz"),
-    ("28 oz can", 28.0, "oz"),
-    ("#10 can", None, None),
-    ("750 mL bottle", 750.0, "mL"),
-    ("1 L bottle", 1.0, "L"),
-    ("1.75 L bottle", 1.75, "L"),
-    ("12 fl oz bottle", 12.0, "fl oz"),
-    ("Case of 12 fl oz cans", 12.0, "fl oz"),
-    ("Case of 355 mL cans", 355.0, "mL"),
-    ("Case of 12 fl oz bottles", 12.0, "fl oz"),
-    ("Case of 750 mL bottles", 750.0, "mL"),
-    ("Case of 1 L bottles", 1.0, "L"),
-    ("Case of 28 oz cans", 28.0, "oz"),
-    ("Case of #10 cans", None, None),
-    ("Half keg (15.5 gal)", 15.5, "gal"),
-    ("Quarter keg (7.75 gal)", 7.75, "gal"),
-    ("Sixth keg (5.16 gal)", 5.16, "gal"),
-    ("50 L keg", 50.0, "L"),
-    ("30 L keg", 30.0, "L"),
-    ("20 L keg", 20.0, "L"),
-    ("1 gal jug", 1.0, "gal"),
-    ("5 gal pail", 5.0, "gal"),
-    ("1 L jug", 1.0, "L"),
-    ("4 L jug", 4.0, "L"),
-    ("25 lb bag", 25.0, "lb"),
-    ("50 lb bag", 50.0, "lb"),
-    ("10 kg bag", 10.0, "kg"),
-    ("20 kg bag", 20.0, "kg"),
-]
-PACK_SIZE_LABELS = [p[0] for p in PACK_SIZES]
-
-
-def _pack_entry(label):
-    want = " ".join((label or "").split()).lower()       # '750 ml bottle' still matches
-    for entry in PACK_SIZES:
-        if entry[0].lower() == want:
-            return entry
-    return None
+# ---- pack size (0.3.6; 0.3.9: the one standard unit list) -------------------------------
+# Pack Count = how many units come in what you buy (24). Pack Size = what each unit is
+# (can, bottle, bag). The size or amount the price buys goes in Purchase Weight or Volume.
+# 0.3.9: the Pack Size list is the SAME standard unit list as On Hand, Purchase Weight or
+# Volume and Vendor Sells By. No sizes are built into the list. You can still type your
+# own (750 mL bottle, 1 L bottle); a size typed like that is read for the weight/volume
+# math and can suggest Purchase Weight or Volume, but it never locks anything.
+PACK_SIZE_LABELS = list(STANDARD_UNITS)
+PACK_SIZE_HELP = ("Pack Count = how many units come in what you buy. "
+                  "Pack Size = what each unit is (can, bottle, bag). "
+                  "The size or amount goes in Purchase Weight or Volume.")
 
 
 def is_case_pack(label):
-    """'Case of 750 mL bottles' (a preset or typed): the item is bought by the case."""
+    """'Case of 750 mL bottles' (typed): the item is bought by the case."""
     return " ".join((label or "").split()).lower().startswith("case of")
 
 
 def pack_size_each(label):
-    """(amount, unit) in ONE can or bottle of a picked size, or None."""
-    e = _pack_entry(label)
-    return (e[1], e[2]) if e and e[1] is not None else None
+    """(amount, unit) in ONE unit when the Pack Size text has a size in it ('750 mL
+    bottle' -> (750, 'mL'), 'Half keg (15.5 gal)' -> (15.5, 'gal')), else None. A unit
+    word on its own ('can', 'bottle') or '#10 can' has no size: None."""
+    import re
+    from . import units
+    for m in re.finditer(r"(?<![#\d.])(\d+(?:\.\d+)?)\s*(fl\.?\s*oz|[a-zA-Z]+)\b",
+                         label or ""):
+        unit = m.group(2)
+        unit = "fl oz" if re.fullmatch(r"fl\.?\s*oz", unit, re.I) else units.normalize(unit)
+        if unit in units.GRAMS or unit in units.MILLILITERS:
+            return float(m.group(1)), unit
+    return None
 
 
 def pack_size_amount(label, unit=None, pack_count=None):
-    """(amount, unit) a picked pack size suggests for Purchase Weight or Volume, or None (a
-    label-only size like #10 can, a size you typed yourself, or a case with no Pack Count
-    yet). A case is one size x the Pack Count (12 x 750 mL = 9,000 mL); a half case is half."""
+    """(amount, unit) a typed pack size suggests for Purchase Weight or Volume, or None (a
+    plain unit word like 'can', '#10 can', or a case with no Pack Count yet). A case is one
+    size x the Pack Count (12 x 750 mL = 9,000 mL); a half case is half."""
     each = pack_size_each(label)
     if not each:
         return None
@@ -259,3 +275,35 @@ def pack_size_amount(label, unit=None, pack_count=None):
             return None if is_case_pack(label) else (amt, u)
         return amt * pack_count * (0.5 if unit == "half case" else 1.0), u
     return amt, u
+
+
+# ---- 0.3.9: allergens -----------------------------------------------------------------
+# The U.S. "Big 9". The Allergens box takes any of these, or your own words, comma-separated.
+BIG_9 = ["Milk", "Eggs", "Fish", "Shellfish", "Tree Nuts", "Peanuts", "Wheat", "Soy",
+         "Sesame"]
+_BIG_9_KEYS = {a.lower(): a for a in BIG_9}
+_BIG_9_KEYS.update({"egg": "Eggs", "dairy": "Milk", "tree nut": "Tree Nuts",
+                    "peanut": "Peanuts", "crustacean shellfish": "Shellfish"})
+
+
+def split_allergens(text):
+    """'milk, Wheat,, tree nuts' -> ['Milk', 'Wheat', 'Tree Nuts']. Big 9 names are written
+    the standard way; your own words are kept as typed. No repeats."""
+    out, seen = [], set()
+    for part in (text or "").replace(";", ",").split(","):
+        word = " ".join(part.split())
+        if not word:
+            continue
+        word = _BIG_9_KEYS.get(word.lower(), word)
+        if word.lower() not in seen:
+            seen.add(word.lower())
+            out.append(word)
+    return out
+
+
+def join_allergens(names):
+    """Big 9 first, in the standard order, then your own words A-Z: 'Milk, Wheat, Mustard'."""
+    names = split_allergens(", ".join(names))
+    big = [a for a in BIG_9 if a in names]
+    own = sorted((a for a in names if a not in BIG_9), key=str.lower)
+    return ", ".join(big + own)

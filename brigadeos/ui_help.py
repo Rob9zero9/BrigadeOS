@@ -14,6 +14,8 @@ EXAMPLE_IMAGE = os.path.join(ASSETS, "add-item-green-beans.png")
 
 INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
          "computer only. Nothing goes on the internet and nothing is sent anywhere. "
+         "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Inventory "
+         "Count, Order Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
 SETUP = [
@@ -24,15 +26,18 @@ SETUP = [
      "Add everything you buy, one item at a time, in its storage area (Dry, Cold, Freezer, "
      "Bar, Chemical). Type what you pay, what is in a pack, and your par. House-Made items "
      "(sauces, stocks, dressings) are made from a recipe, so you add those a little later."),
-    ("Cost Cards",
-     "Start a dish. Add ingredients from your Inventory and type how much of each goes in. "
-     "The card works out the food cost, the cost of one portion and a suggested menu price. "
-     "Type your real menu price to see your actual food cost %."),
     ("Recipe Manager",
-     "The same dish, shown as a recipe: the ingredients and the method steps with temperature "
-     "and time, notes and allergens. It is one record, so changing an amount here changes the "
-     "cost card too. Double-click a step to edit it, or right-click a step to edit, delete, "
-     "insert a step above or below, or move it."),
+     "Start a dish. Add ingredients from your Inventory and type how much of each goes in, "
+     "then the method steps with temperature and time. A highlighted Contains: line under "
+     "Ingredients lists every allergen in the dish, picked up from each item's Allergens box. "
+     "Type a cross-contact note (shared fryer, shared grill) above Step 1 if you need one. "
+     "Double-click a step to edit it, or right-click a step to edit, delete, insert a step "
+     "above or below, or move it."),
+    ("Cost Cards",
+     "The same dish, shown as a cost card. It is one record, so changing an amount on the "
+     "recipe changes the cost card too. The card works out the food cost, the cost of one "
+     "portion and a suggested menu price. Type your real menu price to see your actual food "
+     "cost %."),
     ("Inventory Count",
      "Walk the shelves. Click an item, type what is really there, press Enter. It saves and "
      "jumps to the next item. Anything under its par turns red and says LOW."),
@@ -59,7 +64,7 @@ RULES = [
      "up (Trim Yield %). Cooked Yield % (rice, pasta, beans) is NOT an item's Yield %."),
 ]
 
-# 0.3.6 to 0.3.8: bar, chemicals, yields, baking, won and units, in a few plain lines.
+# 0.3.6 to 0.3.9: bar, chemicals, yields, baking, won, units and allergens, in plain lines.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
     "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
@@ -67,9 +72,18 @@ NEW_036 = [
     "Bar cost per pour: on a Bar item, type the pour size (1.5 fl oz, or 16 fl oz for a "
     "beer). Example: a $30.00 bottle of 750 mL is $0.04 a mL; 1.5 fl oz is 44.36 mL; "
     "0.04 × 44.36 = $1.77 a pour, about 16.9 pours.",
-    "Pack size: pick a common size (1 L bottle, 12 fl oz can, Case of 750 mL bottles, Half "
-    "keg (15.5 gal)) and it suggests Purchase Weight or Volume. Change it freely. A case uses "
-    "your Pack Count: 12 x 750 mL = 9,000 mL. You can also type your own size.",
+    "Pack Count and Pack Size: Pack Count = how many units come in what you buy (24). Pack "
+    "Size = what each unit is (can, bottle, bag), picked from the same unit list as On Hand. "
+    "The size or amount the price buys goes in Purchase Weight or Volume: a case of 24 "
+    "cans of 355 mL is Pack Count 24, Pack Size can, Purchase 8,520 mL (or 1 case). "
+    "You can still type your own Pack Size, like 750 mL bottle.",
+    "Allergens: on any item, type them in the Allergens box under Description, or tick "
+    "the U.S. Big 9 from the Big 9 list (Milk, Eggs, Fish, Shellfish, Tree Nuts, Peanuts, "
+    "Wheat, Soy, Sesame). Your own words work too, comma-separated. Every recipe and cost "
+    "card shows a highlighted Contains: line with all of its ingredients' allergens, "
+    "printouts too.",
+    "Currency: Settings lists USD, CAD, AUD and NZD (all $, two decimals), KRW, GBP and "
+    "EUR. The code shows next to the sign so the dollars are easy to tell apart.",
     "Weight and volume from the label: type the Label Net Weight on any item (a bottle of "
     "beer, a jar of oyster sauce). With a volume too (1 L, label 1,150 g), the item can be "
     "used in g or mL on a recipe: 1,150 g ÷ 1,000 mL = 1.15 g per mL.",
@@ -164,10 +178,11 @@ EXAMPLE_INTRO = ("Worked example: a case of green beans. In Inventory, open the 
 FIELD_NOTES = [
     ("Storage area", "Dry", "Where it lives. Canned goods are Dry."),
     ("Description", "Green beans", "The name you will pick in a recipe."),
+    ("Allergens", "(blank)", "None of the Big 9 here. A sauce might be Milk, Wheat."),
     ("On hand", "1  case", "What is on the shelf right now."),
     ("Vendor", "Custom Foods", "Who you buy it from. The Order Sheet groups by vendor."),
-    ("Pack count", "6", "How many cans are in one case."),
-    ("Pack size", "#10 can", "A label only, it is not used in any math."),
+    ("Pack count", "6", "How many units come in what you buy: 6 cans in a case."),
+    ("Pack size", "can", "What each unit is, picked from the unit list."),
     ("Purchase weight", "(blank)", "Only for things you buy by weight, like a 10 lb bag."),
     ("Price", "45.00", "What you pay for one case. The currency sign is already there."),
     ("Label net weight", "3  lb", "The weight on the label of one can."),
@@ -307,7 +322,7 @@ class HowToScreen(tk.Frame):
         for line in SCALE_STEPS:
             para("•  " + line, indent=8)
 
-        heading("Bar, chemicals, yields, baking, won and units")
+        heading("Bar, chemicals, yields, baking, units, allergens and currency")
         for line in NEW_036:
             para("•  " + line, indent=8)
 

@@ -9,7 +9,8 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 10       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle"
+SCHEMA_VERSION = 11       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
+                          # 0.3.9: item allergens, recipe cross-contact note
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -42,7 +43,8 @@ CREATE TABLE IF NOT EXISTS {name} (
     recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
     pour_size REAL,
     pour_unit TEXT,
-    sds TEXT
+    sds TEXT,
+    allergens TEXT
 );
 """
 
@@ -73,7 +75,8 @@ CREATE TABLE IF NOT EXISTS recipes (
     yield_is_manual INTEGER NOT NULL DEFAULT 0,
     holding_temp REAL,
     holding_temp_unit TEXT,
-    main_line_id INTEGER
+    main_line_id INTEGER,
+    cross_contact TEXT
 );
 CREATE TABLE IF NOT EXISTS recipe_lines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -165,7 +168,9 @@ HOUSE_ONLY = ["cost_per", "cost_basis", "allergen", "recipe_id"]
 NUMERIC = ["on_hand", "pack_count", "purchase_weight", "price", "net_weight",
            "drained_weight", "par", "yield_pct", "cost_per", "vendor_case_amount",
            "pour_size"]
-ALL_FIELDS = (["area", "description", "on_hand", "unit"] + PURCHASED_ONLY + HOUSE_ONLY)
+# 0.3.9: allergens (a comma-separated list, e.g. "Milk, Wheat") is kept for every item.
+ALL_FIELDS = (["area", "description", "allergens", "on_hand", "unit"] + PURCHASED_ONLY +
+              HOUSE_ONLY)
 
 # Plain names and an example for each number box, used in the error messages.
 FIELD_LABELS = {
@@ -224,6 +229,8 @@ def clean_item(data):
               "drained_weight_unit", "cost_basis"):
         item[k] = _units.normalize(item[k])         # 0.3.7: "ml" typed -> "mL"
     item["description"] = (item["description"] or "").strip()
+    # 0.3.9: "milk, wheat" -> "Milk, Wheat" (Big 9 names written the standard way)
+    item["allergens"] = rules.join_allergens(rules.split_allergens(item["allergens"])) or None
     if not item["description"]:
         raise ValueError("Please enter a description.")
     if item["area"] not in rules.AREAS:
@@ -305,11 +312,12 @@ def clean_item(data):
             raise ValueError("Pick L or kg for the House-Made cost.")
         if item["cost_per"] is None:
             item["cost_basis"] = None
-        item["allergen"] = 1 if item["allergen"] else 0
+        # the older House-Made allergen box still counts; any named allergen sets it too
+        item["allergen"] = 1 if (item["allergen"] or item["allergens"]) else 0
     else:
         for k in HOUSE_ONLY:
             item[k] = None
-        item["allergen"] = 0  # purchased items have no allergen tracking
+        item["allergen"] = 1 if item["allergens"] else 0   # 0.3.9: from the Allergens box
     return item
 
 
@@ -351,6 +359,7 @@ class Database:
                               "NOT NULL DEFAULT 0")
             # Keep a yield that was already typed: do not overwrite it with a new automatic sum.
             self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
+        self.add_allergen_columns()
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
@@ -417,6 +426,39 @@ class Database:
 
     write_ml_as_mL = write_unit_names        # the 0.3.7 name
 
+    # 0.3.9: what an older House-Made item with the allergen box ticked (but no names) shows.
+    UNNAMED_ALLERGEN = "Allergen (not named yet)"
+
+    def add_allergen_columns(self):
+        """0.3.9: an older file gets items.allergens and recipes.cross_contact. A file with
+        data in it is copied to snapshots/ (before-upgrade-<date>.db) first, and it all runs
+        in one transaction: any problem undoes all of it. A House-Made item that had the old
+        allergen box ticked gets "Allergen (not named yet)" so it still shows on its dishes
+        until the real names are typed. Returns True when the file was changed."""
+        icols = {r["name"] for r in self.conn.execute("PRAGMA table_info(items)")}
+        rcols = {r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")}
+        if "allergens" in icols and "cross_contact" in rcols:
+            return False
+        self.conn.commit()
+        if self.has_data():
+            self.safety_copy()
+        try:
+            self.conn.execute("BEGIN")
+            if "allergens" not in icols:
+                self.conn.execute("ALTER TABLE items ADD COLUMN allergens TEXT")
+                if "allergen" in icols:
+                    self.conn.execute("UPDATE items SET allergens=? WHERE allergen=1 AND "
+                                      "(allergens IS NULL OR allergens='')",
+                                      (self.UNNAMED_ALLERGEN,))
+            if "cross_contact" not in rcols:
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN cross_contact TEXT")
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        return True
+
     def rebuild_items_if_old(self):
         """Files made before 0.3.2 lock the unit column to the old unit list. Rebuild the items
         table without that lock (every row, id and link kept), after saving a safety copy of
@@ -472,12 +514,26 @@ class Database:
     def currency(self):
         return self.get_setting("currency")
 
-    def set_currency(self, symbol):
-        """Pick $, ₩, £ or €. It can be changed any time in Settings. Existing prices are NOT
-        converted: they stay the numbers that were typed, so they must be re-entered."""
-        if symbol not in rules.CURRENCIES:
-            raise ValueError("Pick $, ₩, £ or € from the list.")
-        self.set_setting("currency", symbol)
+    def set_currency(self, choice):
+        """Pick a currency: a code (USD, CAD, AUD, NZD, KRW, GBP, EUR), a line from the
+        Settings list, or a sign on its own ($ = USD). It can be changed any time in Settings.
+        Existing prices are NOT converted: they stay the numbers that were typed, so they must
+        be re-entered. 0.3.9: the sign is kept as "currency" (what prices show) and the code
+        as "currency_code", so CAD, AUD and NZD ($ too) are told apart."""
+        code = rules.currency_code(choice)
+        if code is None:
+            raise ValueError("Pick a currency from the list (USD, CAD, AUD, NZD, KRW, GBP "
+                             "or EUR).")
+        self.set_setting("currency", rules.CURRENCY_CODES[code][0])
+        self.set_setting("currency_code", code)
+
+    def currency_code(self):
+        """'CAD'. A file from before 0.3.9 has only the sign: $ reads as USD."""
+        code = self.get_setting("currency_code")
+        if code in rules.CURRENCY_CODES and \
+                rules.CURRENCY_CODES[code][0] == self.currency():
+            return code
+        return rules.currency_code(self.currency()) if self.currency() else None
 
     def restaurant_name(self):
         return (self.get_setting("restaurant_name", "") or "").strip()
@@ -600,7 +656,7 @@ class Database:
     RECIPE_FIELDS = ["name", "station", "notes", "portions", "serving_size", "serving_unit",
                      "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
                      "yield_unit", "yield_is_manual", "holding_temp", "holding_temp_unit",
-                     "main_line_id"]
+                     "main_line_id", "cross_contact"]
 
     def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()

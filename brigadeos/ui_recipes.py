@@ -61,7 +61,7 @@ class RecipeListScreen(tk.Frame):
                  font=(app.family, 10), fg=STEEL, bg=BG).pack(side="right")
         cols = [("name", self.noun.capitalize(), 300, "w"), ("station", "Station", 140, "w"),
                 ("portions", "Portions", 80, "e"), ("portion", "Portion cost", 110, "e"),
-                ("sell", "Selling price", 110, "e"), ("flag", "Allergen", 110, "w")]
+                ("sell", "Selling price", 110, "e"), ("flag", "Allergens", 160, "w")]
         self.tree = ttk.Treeview(self, columns=[c[0] for c in cols], show="headings",
                                  selectmode="browse")
         for k, t, w, a in cols:
@@ -85,7 +85,7 @@ class RecipeListScreen(tk.Frame):
         self.tree.delete(*self.tree.get_children())
         for r in self.app.db.list_recipes():
             card = costing.cost_card(self.app.db, r["id"])
-            flag = "Allergen" if card["allergens"] else ""
+            flag = ", ".join(card["contains"])          # 0.3.9: "Milk, Wheat"
             self.tree.insert("", "end", iid=str(r["id"]), tags=("allergen",) if flag else (),
                              values=(r["name"], r["station"] or "", units.fmt(r["portions"]),
                                      money(self.app, card["portion_cost"]),
@@ -173,8 +173,6 @@ class DishScreen(tk.Frame):
         tk.Label(tools, text="Show units (display only):", bg=BG, fg=STEEL,
                  font=(f, 10)).pack(side="right", padx=6)
 
-        self.flag = tk.Label(self, text="", bg=LOW_BG, fg=LOW_FG, font=(f, 11, "bold"),
-                             anchor="w", padx=10, pady=5)
         self.status = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(f, 10), anchor="w")
         self.body = tk.Frame(self, bg=BG)
         self.body.pack(fill="both", expand=True, pady=(8, 0))
@@ -379,6 +377,7 @@ class DishScreen(tk.Frame):
         # button bar first (packed to the bottom) so a long list never hides it
         bar = tk.Frame(left, bg=BG)
         bar.pack(side="bottom", fill="x", pady=(6, 0))
+        self.contains_box = self.make_contains(left)        # 0.3.9
         self.lines = self.make_tree(left, cols, height=4)
         self.lines.tag_configure("text", foreground=STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
@@ -464,6 +463,8 @@ class DishScreen(tk.Frame):
         left = tk.Frame(mid, bg=BG)
         left.grid(row=0, column=0, sticky="nsew")
         tk.Label(left, text="Ingredients", bg=BG, fg=CHARCOAL, font=(f, 12, "bold")).pack(anchor="w")
+        # 0.3.9: "Contains: Milk, Wheat" right under the header, highlighted like LOW
+        self.contains_box = self.make_contains(left)
         # The button bar is packed BEFORE the list, so a long list can never push it off the
         # bottom of a small window (1024x768).
         bar = tk.Frame(left, bg=BG)
@@ -496,6 +497,19 @@ class DishScreen(tk.Frame):
                  font=(f, 9)).pack(side="left")
         self.step_bar = bar = tk.Frame(right, bg=BG)
         bar.pack(side="bottom", fill="x", pady=(6, 0))
+        # 0.3.9: an optional cross-contact note (shared fryer, shared grill), above Step 1
+        cc = tk.Frame(right, bg=BG)
+        cc.pack(fill="x", pady=(2, 4))
+        tk.Label(cc, text="Cross-contact:", bg=BG, fg=ALLERGEN_FG,
+                 font=(f, 10, "bold")).pack(side="left")
+        self.cross_var = tk.StringVar(value=self.recipe.get("cross_contact") or "")
+        self.cross_entry = ttk.Entry(cc, textvariable=self.cross_var)
+        self.cross_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        self.cross_hint = tk.Label(cc, text="optional, e.g. shared fryer", bg=BG, fg=STEEL,
+                                   font=(f, 9))
+        self.cross_hint.pack(side="left", padx=(6, 0))
+        for ev in ("<FocusOut>", "<Return>", "<KeyRelease>"):
+            self.cross_entry.bind(ev, self.save_cross_contact, add="+")
         self.steps = self.make_tree(right, [("n", "#", 30, "e"), ("text", "Step", 200, "w"),
                                             ("temp", "Temp", 125, "w"), ("time", "Time", 60, "w")],
                                     height=4)
@@ -514,6 +528,28 @@ class DishScreen(tk.Frame):
             self.step_buttons[text] = b
 
     RIGHT_CLICK = RIGHT_CLICK       # Button-3; on a Mac also Button-2 and Control-click
+
+    def save_cross_contact(self, _e=None):
+        text = " ".join(self.cross_var.get().split())
+        if text != (self.recipe.get("cross_contact") or ""):
+            self.app.db.update_recipe(self.rid, cross_contact=text or None)
+
+    def make_contains(self, parent):
+        """The highlighted 'Contains:' line (shown only when the dish has an allergen)."""
+        box = tk.Frame(parent, bg=BG)
+        box.pack(fill="x")
+        self.contains = tk.Label(box, text="", bg=LOW_BG, fg=LOW_FG,
+                                 font=(self.app.family, 11, "bold"), anchor="w", justify="left",
+                                 padx=8, pady=3, wraplength=440)
+        return box
+
+    def show_contains(self, names):
+        text = costing.contains_text(names)
+        self.contains.config(text=text)
+        if text:
+            self.contains.pack(fill="x", pady=(2, 4))
+        else:
+            self.contains.pack_forget()
 
     def save_notes(self, _e=None):
         text = self.notes.get("1.0", "end-1c")
@@ -542,12 +578,8 @@ class DishScreen(tk.Frame):
         db = self.app.db
         card = costing.cost_card(db, self.rid)
         self.card = card
-        if card["allergens"]:
-            self.flag.config(text="⚠ Allergen flag: uses " + ", ".join(card["allergens"]) +
-                             " (House-Made, allergen box checked). Write the details in the notes.")
-            self.flag.pack(fill="x", before=self.body, pady=(6, 0))
-        else:
-            self.flag.pack_forget()
+        # 0.3.9: every allergen, rolled up from the ingredients (House-Made ones included)
+        self.show_contains(card["contains"])
         self.status.config(text="  ·  ".join("Not costed: " + e for e in card["errors"]))
         sel = self.lines.selection()
         self.lines.delete(*self.lines.get_children())
@@ -619,8 +651,11 @@ class DishScreen(tk.Frame):
                 self.steps.insert("", "end", iid=str(st["id"]), values=(
                     i, wrapped, units.both_temps(st["temp"], st["temp_unit"]),
                     units.time_text(st["time"], st["time_unit"])))
+            # 0.3.9: tighter rows: the font's own line height per line, plus a small gap
+            line_h = self._wrap_font.metrics("linespace") if getattr(
+                self, "_wrap_font", None) else 18
             style = ttk.Style(self)
-            style.configure("Steps.Treeview", rowheight=20 * lines_max + 10)
+            style.configure("Steps.Treeview", rowheight=line_h * lines_max + 6)
             self.reselect(self.steps, ssel)
         self.reselect(self.lines, sel)
         self.refresh_yield()

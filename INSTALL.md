@@ -8,10 +8,10 @@ You need Python 3.9 or later, with the window toolkit that comes with it
 
 ## 1. Unzip BrigadeOS
 
-1. Download `BrigadeOS-0.3.8-beta.zip`.
+1. Download `BrigadeOS-0.3.9-beta.zip`.
 2. Unzip it (Windows: right-click and choose **Extract All…**; Mac: double-click
    the zip; Linux: right-click and choose **Extract Here**).
-3. Open the new folder, named `BrigadeOS-0.3.8-beta`. Leave this folder where
+3. Open the new folder, named `BrigadeOS-0.3.9-beta`. Leave this folder where
    you can find it; the app runs from it.
 
 ## 2. Start the app
@@ -72,7 +72,8 @@ require you to right-click it and choose **Allow Launching**.
 
 ## The first time
 
-The app asks for your currency ($, ₩, £ or €). You can change it later in
+The app asks for your currency: USD, CAD, AUD or NZD (all $), KRW (₩), GBP (£)
+or EUR (€). You can change it later in
 Settings, but prices you already typed are **not** converted, so you would
 have to re-enter them. A restaurant or kitchen name is optional; you can add
 or change it later in Settings.

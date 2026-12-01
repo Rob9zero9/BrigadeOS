@@ -149,6 +149,9 @@ class RealFieldArrows(unittest.TestCase):
         self.assertEqual(dlg.v["area"].get(), "Dry")
         desc = app.focus_get()
         self.assertEqual(desc.winfo_class(), "TEntry")
+        # 0.3.9: Allergens (a box and its Big 9 list) comes right after Description
+        real_keys(app, "Down", pause=0.3)
+        self.assertIs(app.focus_get(), dlg.allergen_entry)
         real_keys(app, "Down", pause=0.3)
         on_hand = app.focus_get()
         self.assertEqual(on_hand.winfo_class(), "TEntry")

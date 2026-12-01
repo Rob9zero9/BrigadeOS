@@ -195,6 +195,46 @@ def _flag(pdf, allergens):
     pdf.y -= 14
 
 
+# 0.3.9: the Contains: line, coloured like the LOW flag on screen (#F6D5D0 / #8A1C12)
+LOW_BG = (0.965, 0.835, 0.816)
+
+
+def _contains(pdf, card, gap=12):
+    """'Contains: Milk, Wheat' in a highlighted band (nothing when the dish has none)."""
+    from .costing import contains_text
+    text = contains_text(card.get("contains"))
+    if not text:
+        return
+    W = pdf.size[0]
+    lines = wrap(text, 10.5, W - 2 * MARGIN - 16, True)
+    h = 14 * len(lines) + 8
+    pdf.need(h + gap)
+    pdf.rect(MARGIN, pdf.y - h + 12, W - 2 * MARGIN, h, LOW_BG)
+    for ln in lines:
+        pdf.text(MARGIN + 8, pdf.y, ln, 10.5, bold=True, color=FLAG)
+        pdf.y -= 14
+    pdf.y -= gap
+
+
+def _cross_contact(pdf, card, gap=10):
+    """'Cross-contact: shared fryer with fish' (the dish's optional note)."""
+    note = card.get("cross_contact")
+    if not note:
+        return
+    W = pdf.size[0]
+    label = "Cross-contact: "
+    lines = wrap(label + note, 10, W - 2 * MARGIN, False)
+    pdf.need(14 * len(lines) + gap)
+    for i, ln in enumerate(lines):
+        if i == 0:
+            pdf.text(MARGIN, pdf.y, label, 10, bold=True, color=FLAG)
+            pdf.text(MARGIN + text_width(label, 10, True), pdf.y, ln[len(label):], 10)
+        else:
+            pdf.text(MARGIN, pdf.y, ln, 10)
+        pdf.y -= 14
+    pdf.y -= gap
+
+
 def _scaled_note(card):
     if card["factor"] == 1:
         return ""
@@ -229,10 +269,9 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     if note:
         pdf.text(MARGIN, pdf.y, note, 9, bold=True, color=STEEL)
         pdf.y -= 26
-    _flag(pdf, card["allergens"])
-
     pdf.text(MARGIN, pdf.y, "INGREDIENTS", 10, bold=True, color=STEEL)
     pdf.y -= 16
+    _contains(pdf, card, gap=6)          # 0.3.9: right under the Ingredients header
     costed = {c["line"]["id"]: c for c in card["lines"]}
     for ln in db.list_lines(recipe_id):
         pdf.need(16)
@@ -252,10 +291,11 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     pdf.y -= 12
 
     steps = db.list_steps(recipe_id)
-    if steps:
+    if steps or card.get("cross_contact"):
         pdf.need(40)
         pdf.text(MARGIN, pdf.y, "METHOD", 10, bold=True, color=STEEL)
         pdf.y -= 16
+        _cross_contact(pdf, card, gap=4)  # 0.3.9: above Step 1
         for i, st in enumerate(steps, 1):
             extra = "   ".join(x for x in (units.both_temps(st["temp"], st["temp_unit"]),
                                            units.time_text(st["time"], st["time_unit"])) if x)
@@ -306,7 +346,8 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     if note:
         pdf.text(MARGIN, pdf.y, note, 9, bold=True, color=STEEL)
         pdf.y -= 26
-    _flag(pdf, card["allergens"])
+    _contains(pdf, card)                 # 0.3.9
+    _cross_contact(pdf, card)
 
     # 0.3.6: Title Case headers and the item's Yield % next to the (EP) Unit Cost.
     QX, SX, YX, UX = MARGIN + 262, MARGIN + 270, MARGIN + 345, MARGIN + 432

@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.8-beta
+# BrigadeOS 0.3.9-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.8 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.9 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.8-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.9-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -59,7 +59,8 @@ Ubuntu 24.04 may require you to right-click it and choose **Allow Launching**.
 
 ### The first time
 
-The app asks for your currency ($, ₩, £ or €). You can change it later in
+The app asks for your currency: USD, CAD, AUD or NZD (all $), KRW (₩), GBP (£)
+or EUR (€). You can change it later in
 Settings, but prices you already typed are **not** converted, so you would
 have to re-enter them. A restaurant or kitchen name is optional; you can add
 or change it later in Settings.
@@ -79,7 +80,7 @@ handled in **Settings & Backup**. To use a different file, set the
 
 ## What it does
 
-**Home menu.** Inventory, Cost Cards, Recipe Manager, Inventory Count, Order
+**Home menu.** Inventory, Recipe Manager, Cost Cards, Inventory Count, Order
 Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS.
 
 **Labels.** Every label and column header is in Title Case, and every list
@@ -90,16 +91,17 @@ Chemical. Add, edit (or double-click) and delete items. Lists are alphabetical.
 Par is typed by you, in the unit the item is counted or bought in. Leave it
 blank for no par. A row turns red and says LOW only when a par is set and on
 hand is below it. House-Made items never have a par. Purchased items show the
-reminder “Check the vendor label for allergens.” House-Made items have a
-single allergen checkbox. Number boxes say what is wrong in plain words if you
+reminder “Check the vendor label for allergens.” Every item has one *Allergens*
+box under Description: type your own (comma-separated, e.g. Milk, Wheat) or tick
+the U.S. Big 9 from its list (Milk, Eggs, Fish, Shellfish, Tree Nuts, Peanuts,
+Wheat, Soy, Sesame). Inventory shows a short Allergens column. Number boxes say what is wrong in plain words if you
 type something that is not a number.
 
-**Counted items and cans.** For an item you buy by the case or each: *Pack count*
-is the number of units in the case (a plain number, e.g. 6), *Pack size* is a
-drop-down of common sizes that also takes anything you type (e.g. #10 can, 12 fl oz
-can, Case of 750 mL bottles). Picking a size only *suggests* Purchase Weight or
-Volume: change the amount or the unit freely. A case uses your Pack Count (12 x
-750 mL = 9,000 mL); nothing assumes 24. *Label net weight* and *Drained weight*
+**Counted items and cans.** For an item you buy by the case or each: *Pack Count*
+= how many units come in what you buy (a plain number, e.g. 24). *Pack Size* =
+what each unit is (can, bottle, bag), picked from the same unit list as On Hand,
+or typed yourself (e.g. 750 mL bottle). The size or amount the price buys goes in
+*Purchase Weight or Volume*. A case uses your Pack Count; nothing assumes 24. *Label net weight* and *Drained weight*
 (cans) each take a number and a unit (g, kg, oz, lb). *Par* is in the item's own unit, shown next to
 the box. *Yield %* is typed as 80 for 80%. In a recipe's Add Ingredient box such
 an item offers g, kg, oz, lb, each, dozen, case and can. Weights are costed from
@@ -229,8 +231,11 @@ it) and time, a notes box, a hand-typed Station, and a holding temperature.
 Press **+ Add step** (always visible), double-click a step to edit it, or
 right-click a step for Edit, Delete, Insert step above, Insert step below,
 Move up and Move down. Cancel always just closes the box.
-An allergen flag appears on both views when a dish uses a House-Made item
-with its box ticked. A baked item such as ciabatta can be turned into a House-Made
+A highlighted *Contains:* line right under Ingredients lists every allergen in
+the dish, rolled up from each ingredient's Allergens box (House-Made items
+included); it is on the Cost Card and on printouts too. An optional
+*Cross-contact* note (shared fryer, shared grill) sits above Step 1 and prints
+with the method. A baked item such as ciabatta can be turned into a House-Made
 inventory item with **Make House-Made item**, then added as an ingredient in a
 sandwich so the sandwich is costed from the loaf. **Scale…** works from the main
 item only: pick the main item (right in the box if

@@ -256,6 +256,29 @@ def allergen_items(db, recipe_id, _seen=None):
     return found
 
 
+def recipe_allergens(db, recipe_id, _seen=None):
+    """0.3.9: every allergen in a dish, rolled up from its ingredients' Allergens boxes,
+    including inside House-Made items made from a linked recipe. Big 9 first in the
+    standard order, then any of your own words A-Z: ['Milk', 'Wheat', 'Mustard']."""
+    seen = set(_seen or ())
+    if recipe_id in seen:
+        return []
+    seen.add(recipe_id)
+    found = []
+    for ln in db.list_lines(recipe_id, "costed"):
+        item = db.get_item(ln["item_id"])
+        found += rules.split_allergens(item.get("allergens"))
+        if rules.is_house_made(item["area"]) and item.get("recipe_id"):
+            found += recipe_allergens(db, item["recipe_id"], seen)
+    joined = rules.join_allergens(found)
+    return rules.split_allergens(joined)
+
+
+def contains_text(names):
+    """'Contains: Milk, Wheat', or '' when there is nothing to show."""
+    return ("Contains: " + ", ".join(names)) if names else ""
+
+
 def line_unit_choices(db, item):
     """Units offered for a costed line of this item, all taken from the master unit list.
     Weight items: g, kg, oz, lb. Volume items: ml ... gal. Counted items: each, dozen, case
@@ -541,6 +564,8 @@ def cost_card(db, recipe_id, factor=1.0):
         "yield_unit": ey[1],
         "yield_source": ey[2],
         "allergens": sorted(allergen_items(db, recipe_id)),
+        "contains": recipe_allergens(db, recipe_id),          # 0.3.9
+        "cross_contact": (r.get("cross_contact") or "").strip(),  # 0.3.9
     }
 
 

@@ -236,14 +236,17 @@ def toque_svg(stroke=STROKE_FULL, fracs=PLEAT_FRACS, rim=True):
 # grid instead: every edge on a whole pixel, no blur. Same hat: blue rounded square, tall
 # white toque with a black outline, a small peak, pleats, a white band at the bottom.
 PIXEL_SIZES = (16, 24, 32, 48)
+# 0.3.9: crisper at 24, 32 and 48 (the Linux Mint taskbar sizes): a 2 px outline at 24 and
+# 32 and 3 px at 48, solid black pleats (no grey), straight sides at 24 and 32, and every
+# pleat mirrored on whole pixels, so nothing reads as soft or blurred.
 #        size: (corner, left, top, bottom, outline, peak, widen, band, pleat count)
 PIXEL_SPEC = {16: (3, 4, 3, 13, 1, 1, 0, 2, 2),
-              24: (4, 5, 4, 20, 1, 1, 0, 3, 3),
-              32: (6, 7, 5, 27, 1, 2, 0, 4, 4),
-              48: (9, 10, 7, 41, 2, 3, 2, 6, 6)}
+              24: (4, 5, 4, 20, 2, 1, 0, 3, 2),
+              32: (6, 7, 5, 27, 2, 2, 0, 4, 4),
+              48: (9, 10, 7, 41, 3, 3, 2, 6, 6)}
 # Pleat columns, placed by hand so they sit evenly and mirror left to right.
-PIXEL_PLEATS = {16: (6, 9), 24: (8, 10, 13, 15), 32: (11, 14, 17, 20),
-                48: (15, 18, 22, 25, 29, 32)}
+PIXEL_PLEATS = {16: (6, 9), 24: (9, 14), 32: (11, 14, 17, 20),
+                48: (17, 21, 26, 30)}
 
 
 def pixel_icon(size):
@@ -291,7 +294,7 @@ def pixel_icon(size):
         for y in range(top + w, band_line):
             t = top_of(x, lx_top, rx_top)
             if y >= t + w + (1 if size >= 32 else 0):
-                px[x, y] = black if size >= 32 else (60, 60, 60, 255)
+                px[x, y] = black if size >= 24 else (60, 60, 60, 255)
     return img
 
 
@@ -307,11 +310,19 @@ def render_svg(svg, size, dest):
         os.remove(tmp)
 
 
-def main():
+def main(small_only=False):
+    """All sizes, or with --small only the hand-drawn 16-48 px ones (and the .ico), which
+    need no rsvg-convert."""
+    import shutil
+    import sys
+    small_only = small_only or "--small" in sys.argv[1:] or not shutil.which("rsvg-convert")
     os.makedirs(OUT, exist_ok=True)
-    with open(SVG_PATH, "w", encoding="utf-8") as fh:
-        fh.write(toque_svg())
+    if not small_only:
+        with open(SVG_PATH, "w", encoding="utf-8") as fh:
+            fh.write(toque_svg())
     for size in SIZES:
+        if small_only and size not in PIXEL_SIZES:
+            continue
         if size in PIXEL_SIZES:
             pixel_icon(size).save(os.path.join(OUT, f"brigadeos-{size}.png"))
             continue
