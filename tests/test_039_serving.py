@@ -182,5 +182,18 @@ class ServingSizeSavesItsUnit(unittest.TestCase):
             app.destroy()
 
 
+class Version(unittest.TestCase):
+    def test_0_3_10(self):
+        from brigadeos import __version__
+        self.assertEqual(__version__, "0.3.10-beta")
+        root = os.path.join(os.path.dirname(__file__), "..")
+        with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as fh:
+            log = fh.read()
+        self.assertLess(log.index("## 0.3.10-beta"), log.index("## 0.3.9-beta"))
+        for name in ("README.md", "INSTALL.md"):
+            with open(os.path.join(root, name), encoding="utf-8") as fh:
+                self.assertIn("0.3.10-beta", fh.read())
+
+
 if __name__ == "__main__":
     unittest.main()

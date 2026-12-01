@@ -508,7 +508,7 @@ class Currencies(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_version_schema_changelog_and_credit(self):
         from brigadeos import __version__
-        self.assertEqual(__version__, "0.3.9-beta")
+        self.assertTrue(__version__.startswith("0.3."))   # 0.3.9 or a later patch
         self.assertEqual(SCHEMA_VERSION, 11)
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()

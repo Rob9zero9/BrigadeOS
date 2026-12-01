@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.10-beta (2026-12-01) - Print and Save PDF fix
+
+**Printing**
+- Print and Save PDF work again on a dish that has a Serving size but no saved serving
+  unit. Before, the whole page stopped with "Sorry, BrigadeOS could not finish that" (or
+  "could not write that PDF"). This was an old problem, not the new allergens.
+- Such a serving size now prints as just the number. Fill in the unit and it prints as
+  before, like 120 g.
+- Typing a Serving size now also saves the unit shown next to it ("g" unless you pick
+  another), so it is never left blank.
+- An ingredient line with an unknown unit from an old file now shows under "Not costed" on
+  the Cost Card instead of stopping the printout.
+- 10 new tests (461 in all).
+
 ## 0.3.9-beta (2026-12-01) - Allergens, one Pack Size list, new menu order, CAD / AUD / NZD
 
 Derrek's 0.3.9 list.
@@ -40,7 +54,7 @@ Derrek's 0.3.9 list.
   item that had it ticked shows "Allergen (not named yet)" until you type the real names.
 
 **Method**
-- Method rows are tighter: each step is as tall as its lines of text, with no extra gap.
+- Method rows are tighter, with no extra gap between steps.
 
 **Currency**
 - Settings adds CAD, AUD and NZD. All three use $ with two decimals, like USD. The list

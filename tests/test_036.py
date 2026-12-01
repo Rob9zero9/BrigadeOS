@@ -39,7 +39,8 @@ class Version(unittest.TestCase):
     def test_version_is_0_3_6_beta(self):
         # 0.3.7 moved the version on; 0.3.6 stays in the CHANGELOG and its file layout (8)
         # still opens.
-        self.assertTrue(__version__ >= "0.3.6-beta")
+        nums = tuple(int(n) for n in __version__.split("-")[0].split("."))
+        self.assertGreaterEqual(nums, (0, 3, 6))      # by number: 0.3.10 is after 0.3.6
         self.assertIn("0.3.6-beta", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
         self.assertGreaterEqual(SCHEMA_VERSION, 8)
 
