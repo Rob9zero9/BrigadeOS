@@ -350,7 +350,8 @@ class AllergensOnScreen(unittest.TestCase):
             self.assertLess(lab.winfo_rooty(), scr.lines.winfo_rooty())
             # cross-contact above Step 1, saved as you type
             self.assertLess(scr.cross_entry.winfo_rooty(), scr.steps.winfo_rooty())
-            scr.cross_var.set("Shared fryer with fish")
+            self.assertEqual(scr.cross_entry.winfo_class(), "Text")    # wraps, 2 lines
+            scr.cross_entry.insert("1.0", "Shared fryer with fish")
             scr.save_cross_contact()
             self.assertEqual(db.get_recipe(r)["cross_contact"], "Shared fryer with fish")
             # tighter Method rows: one line of the font per wrapped line, plus a small gap

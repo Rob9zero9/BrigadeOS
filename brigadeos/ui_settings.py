@@ -55,8 +55,9 @@ class SettingsScreen(tk.Frame):
                                    values=rules.CURRENCY_LABELS, height=len(rules.CURRENCY_LABELS),
                                    width=26, state="readonly", font=(f, 11, "bold"))
         self.cur_cb.pack(side="left")
-        self.cur_name = tk.Label(cur_line, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 10))
-        self.cur_name.pack(side="left", padx=(10, 0))
+        # 0.3.9: the name and an example on their own line under the list
+        self.cur_name = tk.Label(left, text="", bg="#FFFFFF", fg=CHARCOAL, font=(f, 10))
+        self.cur_name.pack(anchor="w", pady=(2, 0))
         self.cur_cb.bind("<<ComboboxSelected>>", self.change_currency)
         self.show_currency_name()
         tk.Label(left, text="Used on every price, cost and printout. USD, CAD, AUD and NZD "

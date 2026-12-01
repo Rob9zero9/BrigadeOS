@@ -113,7 +113,9 @@ class App(tk.Tk):
         st.theme_use("clam")
         st.configure(".", font=(f, 11), background=BG, foreground=CHARCOAL)
         st.configure("TLabel", background=BG)
-        st.configure("Menu.TButton", font=(f, 14), padding=(18, 12), anchor="w",
+        # 0.3.9: a little less padding so all 8 buttons, the name and the backup reminder
+        # fit a 760 px window without cutting off the top of the wordmark
+        st.configure("Menu.TButton", font=(f, 14), padding=(18, 9), anchor="w",
                      background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
                      relief="solid", bordercolor="#C9CDD2")
         st.map("Menu.TButton",
@@ -220,7 +222,7 @@ class HomeScreen(tk.Frame):
             btn = ttk.Button(center, text=text, style="Menu.TButton", width=34,
                              state="normal" if built else "disabled",
                              command=(lambda l=label: self.open(l)) if built else None)
-            btn.pack(pady=4, fill="x")
+            btn.pack(pady=3, fill="x")
             self.menu_buttons.append(btn)
             btn.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
             btn.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])

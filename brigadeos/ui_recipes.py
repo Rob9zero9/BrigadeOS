@@ -59,9 +59,9 @@ class RecipeListScreen(tk.Frame):
                  font=(app.family, 20, "bold"), fg=CHARCOAL, bg=BG).pack(side="left", padx=16)
         tk.Label(top, text="Each dish is one record: a Cost Card view and a Recipe view.",
                  font=(app.family, 10), fg=STEEL, bg=BG).pack(side="right")
-        cols = [("name", self.noun.capitalize(), 300, "w"), ("station", "Station", 140, "w"),
+        cols = [("name", self.noun.capitalize(), 240, "w"), ("station", "Station", 140, "w"),
                 ("portions", "Portions", 80, "e"), ("portion", "Portion cost", 110, "e"),
-                ("sell", "Selling price", 110, "e"), ("flag", "Allergens", 160, "w")]
+                ("sell", "Selling price", 110, "e"), ("flag", "Allergens", 250, "w")]
         self.tree = ttk.Treeview(self, columns=[c[0] for c in cols], show="headings",
                                  selectmode="browse")
         for k, t, w, a in cols:
@@ -497,18 +497,21 @@ class DishScreen(tk.Frame):
                  font=(f, 9)).pack(side="left")
         self.step_bar = bar = tk.Frame(right, bg=BG)
         bar.pack(side="bottom", fill="x", pady=(6, 0))
-        # 0.3.9: an optional cross-contact note (shared fryer, shared grill), above Step 1
+        # 0.3.9: an optional cross-contact note (shared fryer, shared grill), above Step 1.
+        # Two lines that wrap, so a longer note is read in full.
         cc = tk.Frame(right, bg=BG)
         cc.pack(fill="x", pady=(2, 4))
-        tk.Label(cc, text="Cross-contact:", bg=BG, fg=ALLERGEN_FG,
+        cc_head = tk.Frame(cc, bg=BG)
+        cc_head.pack(fill="x")
+        tk.Label(cc_head, text="Cross-contact", bg=BG, fg=ALLERGEN_FG,
                  font=(f, 10, "bold")).pack(side="left")
-        self.cross_var = tk.StringVar(value=self.recipe.get("cross_contact") or "")
-        self.cross_entry = ttk.Entry(cc, textvariable=self.cross_var)
-        self.cross_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
-        self.cross_hint = tk.Label(cc, text="optional, e.g. shared fryer", bg=BG, fg=STEEL,
-                                   font=(f, 9))
-        self.cross_hint.pack(side="left", padx=(6, 0))
-        for ev in ("<FocusOut>", "<Return>", "<KeyRelease>"):
+        tk.Label(cc_head, text="  optional, e.g. shared fryer or grill", bg=BG, fg=STEEL,
+                 font=(f, 9)).pack(side="left")
+        self.cross_entry = tk.Text(cc, height=2, font=(f, 10), wrap="word", relief="solid",
+                                   bd=1, highlightthickness=0, fg=CHARCOAL)
+        self.cross_entry.pack(fill="x")
+        self.cross_entry.insert("1.0", self.recipe.get("cross_contact") or "")
+        for ev in ("<FocusOut>", "<KeyRelease>"):
             self.cross_entry.bind(ev, self.save_cross_contact, add="+")
         self.steps = self.make_tree(right, [("n", "#", 30, "e"), ("text", "Step", 200, "w"),
                                             ("temp", "Temp", 125, "w"), ("time", "Time", 60, "w")],
@@ -530,7 +533,7 @@ class DishScreen(tk.Frame):
     RIGHT_CLICK = RIGHT_CLICK       # Button-3; on a Mac also Button-2 and Control-click
 
     def save_cross_contact(self, _e=None):
-        text = " ".join(self.cross_var.get().split())
+        text = " ".join(self.cross_entry.get("1.0", "end-1c").split())
         if text != (self.recipe.get("cross_contact") or ""):
             self.app.db.update_recipe(self.rid, cross_contact=text or None)
 
