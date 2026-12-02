@@ -113,9 +113,9 @@ class App(tk.Tk):
         st.theme_use("clam")
         st.configure(".", font=(f, 11), background=BG, foreground=CHARCOAL)
         st.configure("TLabel", background=BG)
-        # 0.3.9: a little less padding so all 8 buttons, the name and the backup reminder
-        # fit a 760 px window without cutting off the top of the wordmark
-        st.configure("Menu.TButton", font=(f, 14), padding=(18, 9), anchor="w",
+        # 0.3.12: a little less padding so all 9 buttons, the name and the backup reminder
+        # fit a 1024x768 window without cutting off the top of the wordmark
+        st.configure("Menu.TButton", font=(f, 14), padding=(18, 7), anchor="w",
                      background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
                      relief="solid", bordercolor="#C9CDD2")
         st.map("Menu.TButton",
@@ -215,14 +215,14 @@ class HomeScreen(tk.Frame):
         tk.Label(center, text="Recipes, costing and inventory for working kitchens",
                  font=(app.family, 11), fg=STEEL, bg=BG).pack()
         tk.Label(center, text=f"{__version__}", font=(app.family, 10), fg=STEEL,
-                 bg=BG).pack(pady=(2, 26))
+                 bg=BG).pack(pady=(2, 14))
         self.menu_buttons = []
         for label, built in rules.MENU:
             text = label if built else f"{label}   (not built yet)"
             btn = ttk.Button(center, text=text, style="Menu.TButton", width=34,
                              state="normal" if built else "disabled",
                              command=(lambda l=label: self.open(l)) if built else None)
-            btn.pack(pady=3, fill="x")
+            btn.pack(pady=2, fill="x")
             self.menu_buttons.append(btn)
             btn.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
             btn.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
@@ -232,7 +232,7 @@ class HomeScreen(tk.Frame):
         if msg:
             note = tk.Label(center, text=msg, font=(app.family, 10), fg=LOW_FG, bg=BG,
                             cursor="hand2", wraplength=420, justify="center")
-            note.pack(pady=(16, 0))
+            note.pack(pady=(10, 0))
             note.bind("<Button-1>", lambda e: app.show(self.settings_cls()))
 
     @staticmethod
@@ -248,6 +248,9 @@ class HomeScreen(tk.Frame):
             self.app.show(RecipeListScreen, "recipe")
         elif label == "Cost Cards":
             self.app.show(RecipeListScreen, "cost")
+        elif label == "Menu":
+            from .ui_menu import MenuScreen
+            self.app.show(MenuScreen)
         elif label == "Inventory Count":
             from .ui_count import CountScreen
             self.app.show(CountScreen)

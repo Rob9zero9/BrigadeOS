@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.3.12-beta (2026-12-02) - Menu, Batch / Catering, sales and BCG classes
+
+**Home**
+- A Menu button sits right under Cost Cards. All nine home buttons, the name and the
+  backup reminder fit a 1024×768 window.
+
+**Cost Card and Recipe**
+- Two mutually exclusive ticks sit on both views, on the row under Station / Portions /
+  Batch Yield / Hold At (or Q-Factor / COGS / Menu Price / Batch Yield): Prep / Sub-Recipe
+  (Not Sold Directly) and Batch / Catering (Tray / Pan). Checking one clears the other.
+- On the Recipe Manager list, Cost Cards › sits next to Inventory › and opens the Cost
+  Cards list; on Cost Cards the same button says Recipes ›. The helper line is shorter so
+  it is not clipped on a 1024-wide window.
+- The Unit Cost column is a little wider, so a cost like $0.3125/each is not clipped.
+
+**Menu**
+- A new Menu page (Home > Menu) lists what you sell: Mains, Appetizers, Sides, Desserts,
+  Beverages, and Batch / Catering. Jump to Recipes or Inventory from the top bar, or press
+  Enter Sales… to type units sold for a period (Dec 2026).
+- Each a-la-carte row shows Description, Allergens, EP Cost (the live portion cost from
+  the linked recipe, or the unit cost of a bottled or canned inventory item, plus Included
+  Sides / Add-ons), Menu Price, Food Cost %, Margin, Units Sold and Class. Batch / Catering
+  shows Portions, Batch Cost (Total After Q-Factor plus sides), Selling Price, Cost % and
+  Gross Profit.
+- Add / Edit Menu Item: Menu Name, Menu Section, Main Recipe / Item (non-prep Cost Cards,
+  with [Batch] on a batch recipe; inventory items too), Included Sides / Add-ons, allergens
+  rolled up automatically plus optional extras, and Menu Price (Selling Price on a batch
+  item). A live cost and margin line sits above Save. Picking a batch recipe while adding
+  selects the Batch / Catering section; picking a recipe fills a blank name and a blank
+  price from the Cost Card.
+- Enter Sales… stores units sold for the period you name. Classes (Star, Plowhorse,
+  Puzzle, Dog) are worked out independently in each a-la-carte tab: high popularity is
+  70% of the average units sold in that tab, when there are at least two items and some
+  sales; average margin is weighted by units sold among priced items that have sales.
+  A missing price or zero sales never crashes the page; Class stays blank until there is
+  enough to classify.
+
+**How to Use BrigadeOS**
+- The in-app page and this file describe the Menu, Included Sides, the Batch / Catering
+  tick, Enter Sales and the 70% BCG classes, and the Cost Cards › / Recipes › list toggle.
+
+**Data file**
+- Data file layout 13: recipes.is_batch, menu items, included sides, and sales periods.
+  A safety copy is saved first in ~/BrigadeOS/snapshots (before-upgrade-<date>.db) when
+  the file has data. Existing dishes stay a-la-carte (the batch flag starts off). Item
+  costs, portion counts and the Order Sheet do not change when an older file is opened.
+
+
 ## 0.3.11-beta (2026-12-02) - Simpler Edit Item, inventory totals, Cost Card polish
 
 **Edit Item**

@@ -193,7 +193,7 @@ class SchemaUpgrade(unittest.TestCase):
         db = Database(path)
         item = db.list_items()[0]
         rec = db.get_recipe(1)
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 12)
+        self.assertGreaterEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 12)
         self.assertEqual((item["purchase_weight"], item["pack_count"]), (3000, 12))
         self.assertAlmostEqual(costing.item_cost_per_base(db, item)[1], 0.012)
         self.assertEqual(rec["portions"], 8)
@@ -211,13 +211,12 @@ class SchemaUpgrade(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_0_3_11(self):
         from brigadeos import __version__
-        self.assertEqual(__version__, "0.3.11-beta")
-        self.assertEqual(SCHEMA_VERSION, 12)
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertLess(log.index("## 0.3.11-beta"), log.index("## 0.3.10-beta"))
-        readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
-        self.assertIn("0.3.11-beta", readme)
+        self.assertGreaterEqual(SCHEMA_VERSION, 12)
+        # 0.3.12 and later keep 0.3.11 in the changelog; the current version is tested in 0312.
+        self.assertIn("## 0.3.11-beta", log)
 
 
 @gui
@@ -431,7 +430,7 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             scr = app.current
             self.assertIsInstance(scr, RecipeListScreen)
             self.assertEqual(scr.view, "recipe")
-            self.assertIn("Each dish is one record: a Cost Card view and a Recipe view.",
+            self.assertIn("Each dish is one record: a Cost Card and a Recipe.",
                           texts(scr))
             inv = button(scr, "Inventory ›")
             self.assertTrue(fully_visible(app, inv))

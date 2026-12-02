@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.11-beta
+# BrigadeOS 0.3.12-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.9 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.12 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.11-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.12-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -80,7 +80,7 @@ handled in **Settings & Backup**. To use a different file, set the
 
 ## What it does
 
-**Home menu.** Inventory, Recipe Manager, Cost Cards, Inventory Count, Order
+**Home menu.** Inventory, Recipe Manager, Cost Cards, Menu, Inventory Count, Order
 Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS.
 
 **Labels.** Every label and column header is in Title Case, and every list
@@ -214,12 +214,16 @@ can type a different number (for example after baking loss) and press Back to
 automatic. In the Recipe Manager the buttons say
 *New recipe* and *Recipe name*; on Cost Cards they say *New dish* and *Dish name*.
 Press *Inventory ›* next to the Recipe Manager title, or next to the Recipe button
-on a Cost Card or Recipe, to jump to Inventory and fix a price. The back button
-on a dish says *‹ Recipes* on both views. Portions can be worked out automatically
+on a Cost Card or Recipe, to jump to Inventory and fix a price. On the Recipe
+Manager list, *Cost Cards ›* (next to *Inventory ›*) opens the Cost Cards list; on
+Cost Cards the same button says *Recipes ›*. The back button on a dish says
+*‹ Recipes* on both views. Portions can be worked out automatically
 (batch yield ÷ serving size) when both are a weight or both are a volume; type
 your own count if you want, then press ↺ Auto to return. Tick *Prep / Sub-Recipe
 (Not Sold Directly)* on a batch you do not sell on its own to highlight Batch
-Cost and Cost per Yield Unit and hide the selling-price figures.
+Cost and Cost per Yield Unit and hide the selling-price figures, or *Batch /
+Catering (Tray / Pan)* for a tray or pan you sell as a whole. The two ticks are
+mutually exclusive.
 
 The Cost Card shows each ingredient's Yield % beside its Unit Cost. Unit Cost
 is the EP cost: AP price ÷ Yield % ($10.00/kg at 80% = $12.50/kg).
@@ -232,6 +236,9 @@ selling price = portion cost ÷ COGS% (default 32); Gross Profit at that price
 type the actual menu price. When it is filled in, the card also shows the real
 food cost % (portion cost ÷ menu price) and the Gross Profit at that price.
 When it is blank, only the suggested figures show.
+
+**Menu.** A selling list in tabs: Mains, Appetizers, Sides, Desserts, Beverages, and Batch / Catering. Each item links to a Cost Card or an inventory item (a bottled beer, a can of soda) and can include sides or add-ons, whose cost and allergens roll into the plate. The list shows EP cost, menu price, food cost %, margin, and, after you press *Enter Sales…* and type a period (Dec 2026), units sold and a BCG class (Star, Plowhorse, Puzzle or Dog), worked out separately in each a-la-carte tab with the 70% rule. Batch / Catering shows batch cost, selling price, cost % and gross profit.
+
 
 Purchased items cost by EP: price ÷ amount bought ÷ yield %. House-Made items
 cost per L or kg; link a recipe (or press “Make House-Made item”) and that

@@ -56,9 +56,12 @@ class RecipeListScreen(tk.Frame):
         # Cost Cards talk about dishes; the Recipe Manager talks about recipes.
         self.noun = "dish" if view == "cost" else "recipe"
         tk.Label(top, text="Cost Cards" if view == "cost" else "Recipe Manager",
-                 font=(app.family, 20, "bold"), fg=CHARCOAL, bg=BG).pack(side="left", padx=16)
+                 font=(app.family, 20, "bold"), fg=CHARCOAL, bg=BG).pack(side="left", padx=8)
         ttk.Button(top, text="Inventory ›", command=self.show_inventory).pack(side="left")
-        tk.Label(top, text="Each dish is one record: a Cost Card view and a Recipe view.",
+        # 0.3.12: toggle between the two list views, next to Inventory ›
+        hop = "Recipes ›" if view == "cost" else "Cost Cards ›"
+        ttk.Button(top, text=hop, command=self.show_other_list).pack(side="left", padx=(8, 0))
+        tk.Label(top, text="Each dish is one record: a Cost Card and a Recipe.",
                  font=(app.family, 10), fg=STEEL, bg=BG).pack(side="right")
         cols = [("name", self.noun.capitalize(), 240, "w"), ("station", "Station", 140, "w"),
                 ("portions", "Portions", 80, "e"), ("portion", "Portion cost", 110, "e"),
@@ -86,6 +89,11 @@ class RecipeListScreen(tk.Frame):
         """Jump to Inventory (the same screen Home > Inventory opens)."""
         from .ui import InventoryScreen
         self.app.show(InventoryScreen)
+
+    def show_other_list(self):
+        """Toggle Recipe Manager <-> Cost Cards, staying on the list."""
+        other = "cost" if self.view == "recipe" else "recipe"
+        self.app.show(RecipeListScreen, other)
 
     def refresh(self):
         self.tree.delete(*self.tree.get_children())
@@ -405,8 +413,32 @@ class DishScreen(tk.Frame):
         self.status.config(text="")
         self.refresh()
 
+    def flags_row(self, parent, row=2):
+        """Prep and Batch / Catering are mutually exclusive checkboxes."""
+        fr = tk.Frame(parent, bg=BG)
+        fr.grid(row=row, column=0, columnspan=10, sticky="w", pady=(4, 0))
+        self.prep_var = tk.BooleanVar(value=bool(self.recipe.get("is_prep")))
+        self.batch_var = tk.BooleanVar(value=bool(self.recipe.get("is_batch")))
+        ttk.Checkbutton(fr, text="Prep / Sub-Recipe (Not Sold Directly)",
+                        variable=self.prep_var, command=self.toggle_prep).pack(side="left")
+        ttk.Checkbutton(fr, text="Batch / Catering (Tray / Pan)",
+                        variable=self.batch_var, command=self.toggle_batch).pack(
+                            side="left", padx=(18, 0))
+
     def toggle_prep(self):
-        self.app.db.update_recipe(self.rid, is_prep=1 if self.prep_var.get() else 0)
+        if self.prep_var.get():
+            self.batch_var.set(False)
+            self.app.db.update_recipe(self.rid, is_prep=1, is_batch=0)
+        else:
+            self.app.db.update_recipe(self.rid, is_prep=0)
+        self.refresh()
+
+    def toggle_batch(self):
+        if self.batch_var.get():
+            self.prep_var.set(False)
+            self.app.db.update_recipe(self.rid, is_batch=1, is_prep=0)
+        else:
+            self.app.db.update_recipe(self.rid, is_batch=0)
         self.refresh()
 
     def refresh_portions(self):
@@ -451,11 +483,7 @@ class DishScreen(tk.Frame):
         self.cogs_entry = self.entry(fields, "COGS %", "cogs_pct", row=1, col=2)
         self.menu_entry = self.entry(fields, "Menu price", "menu_price", row=1, col=4, money=True)
         self.yield_row(fields, row=1, col=6)
-        prep = tk.Frame(fields, bg=BG)
-        prep.grid(row=2, column=0, columnspan=6, sticky="w", pady=(4, 0))
-        self.prep_var = tk.BooleanVar(value=bool(self.recipe.get("is_prep")))
-        ttk.Checkbutton(prep, text="Prep / Sub-Recipe (Not Sold Directly)",
-                        variable=self.prep_var, command=self.toggle_prep).pack(side="left")
+        self.flags_row(fields, row=2)
         self.sell_field_widgets = [w for w in fields.grid_slaves()
                                    if int(w.grid_info().get("row", -1) or -1) == 1
                                    and int(w.grid_info().get("column", -1) or -1) in (2, 3, 4, 5)]
@@ -466,9 +494,9 @@ class DishScreen(tk.Frame):
         left.pack(side="left", fill="both", expand=True)
         # 0.3.6: Title Case headers sized to fit, and the item's Yield % next to the Unit Cost.
         # Unit Cost is the EP cost: the AP price ÷ the Yield % (worked out in costing.py).
-        cols = [("name", "Ingredient", 180, "w"), ("amount", "Amount", 80, "e"),
+        cols = [("name", "Ingredient", 162, "w"), ("amount", "Amount", 80, "e"),
                 ("yield", "Yield %", 64, "e"),
-                ("ucost", "Unit Cost", 100, "e"), ("total", "Total Cost", 90, "e"),
+                ("ucost", "Unit Cost", 118, "e"), ("total", "Total Cost", 90, "e"),
                 ("main", "Main Item", 72, "center")]
         # button bar first (packed to the bottom) so a long list never hides it
         bar = tk.Frame(left, bg=BG)
@@ -561,6 +589,7 @@ class DishScreen(tk.Frame):
         self.yield_row(fields, row=0, col=4)
         self.entry(fields, "Hold at", "holding_temp", row=0, col=7)
         self.combo(fields, "holding_temp_unit", units.TEMP_UNITS, 0, 9, "°C")
+        self.flags_row(fields, row=1)
 
         notes_box = tk.Frame(self.body, bg=BG)
         notes_box.pack(side="bottom", fill="x", pady=(8, 0))

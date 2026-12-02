@@ -106,10 +106,12 @@ def unit_cost_text(v, unit, cur):
 
 # Home menu: (label, built yet?)
 # 0.3.9: Cost Cards sits right under Recipe Manager (same dishes, two views).
+# 0.3.12: Menu sits right under Cost Cards.
 MENU = [
     ("Inventory", True),
     ("Recipe Manager", True),
     ("Cost Cards", True),
+    ("Menu", True),
     ("Inventory Count", True),
     ("Order Sheet", True),
     ("Baker's Percentage", True),

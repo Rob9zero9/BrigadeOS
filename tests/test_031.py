@@ -292,7 +292,7 @@ class FriendlyNumberErrors(unittest.TestCase):
 class MenuCurrencyAndOrderText(unittest.TestCase):
     def test_home_menu_order_and_the_how_to_page(self):
         self.assertEqual([l for l, _ in rules.MENU],
-                         ["Inventory", "Recipe Manager", "Cost Cards", "Inventory Count",
+                         ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count",
                           "Order Sheet", "Baker's Percentage", "Settings & Backup",
                           "How to Use BrigadeOS"])
         self.assertTrue(all(b for _, b in rules.MENU))
@@ -375,7 +375,7 @@ class TutorialAssets(unittest.TestCase):
         names = [n for n, _ in ui_help.SETUP]
         # 0.3.9: Recipe Manager first, then Cost Cards (the new Home menu order)
         self.assertEqual(names, ["Settings & Backup", "Inventory", "Recipe Manager",
-                                 "Cost Cards", "Inventory Count", "Order Sheet", "Backup"])
+                                 "Cost Cards", "Menu", "Inventory Count", "Order Sheet", "Backup"])
         text = " ".join(t for _, t in ui_help.SETUP) + " ".join(
             a + b for a, b in ui_help.RULES)
         self.assertIn("Par is in the item's unit", text)
@@ -909,7 +909,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         buttons = [w for w in app.current.winfo_children()[0].winfo_children()
                    if w.winfo_class() == "TButton"]
         self.assertEqual([b.cget("text") for b in buttons],
-                         ["Inventory", "Recipe Manager", "Cost Cards", "Inventory Count",
+                         ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count",
                           "Order Sheet", "Baker's Percentage", "Settings & Backup",
                           "How to Use BrigadeOS"])
         buttons[-1].invoke(); app.update()
@@ -951,11 +951,12 @@ class EveryScreenFits1024x768(unittest.TestCase):
         from brigadeos.ui_count import CountScreen, OrderScreen
         from brigadeos.ui_recipes import DishScreen, RecipeListScreen
         from brigadeos.ui_settings import SettingsScreen
+        from brigadeos.ui_menu import MenuScreen
         app, db = make_app()
         r = dish(db, steps=4)
         screens = [(HomeScreen,), (InventoryScreen,), (CountScreen,), (OrderScreen,),
                    (SettingsScreen,), (RecipeListScreen, "recipe"), (RecipeListScreen, "cost"),
-                   (DishScreen, r, "cost"), (DishScreen, r, "recipe")]
+                   (DishScreen, r, "cost"), (DishScreen, r, "recipe"), (MenuScreen,)]
         for spec in screens:
             app.show(*spec)
             app.update()

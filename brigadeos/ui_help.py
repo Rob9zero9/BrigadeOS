@@ -15,7 +15,7 @@ EDIT_ITEM_IMAGE = os.path.join(ASSETS, "help_edit_item.png")
 
 INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
          "computer only. Nothing goes on the internet and nothing is sent anywhere. "
-         "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Inventory "
+         "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Menu, Inventory "
          "Count, Order Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
@@ -42,11 +42,23 @@ SETUP = [
      "The same dish, shown as a cost card. It is one record, so changing an amount on the "
      "recipe changes the cost card too. The back button says ‹ Recipes on both the Cost Card "
      "and the Recipe. Press Inventory › next to the Recipe button to jump to Inventory. "
+     "On the Recipe Manager list, press Cost Cards › (next to Inventory ›) to open the Cost "
+     "Cards list; on Cost Cards the same button says Recipes ›. "
      "Portions can be worked out automatically (batch yield ÷ serving size) when both are a "
      "weight or both are a volume; type your own count if you want, then press ↺ Auto to "
      "return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell on its "
-     "own. The card works out the food cost, the cost of one portion and a suggested menu "
-     "price. Type your real menu price to see your actual food cost %."),
+     "own, or Batch / Catering (Tray / Pan) for a tray or pan you sell as a whole. The two "
+     "ticks are mutually exclusive. The card works out the food cost, the cost of one portion "
+     "and a suggested menu price. Type your real menu price to see your actual food cost %."),
+    ("Menu",
+     "Your selling list, in tabs: Mains, Appetizers, Sides, Desserts, Beverages, and "
+     "Batch / Catering. Add a menu item, pick the main Cost Card or an inventory item "
+     "(bottled beer, canned soda), and add Included Sides / Add-ons (a portion of fries, "
+     "a dinner roll). Allergens roll up automatically; you can type extras. The live line "
+     "shows plate cost, menu price, food cost % and margin, or batch cost, selling price, "
+     "cost % and profit on a tray. Press Enter Sales… and type a period name (Dec 2026) "
+     "to enter units sold. BrigadeOS then classes each a-la-carte item in that period: "
+     "Star, Plowhorse, Puzzle or Dog (the 70% rule, worked out separately in each tab)."),
     ("Inventory Count",
      "Walk the shelves. Click an item, type what is really there, press Enter. It saves and "
      "jumps to the next item. Anything under its par turns red and says LOW."),
@@ -78,7 +90,7 @@ RULES = [
      "Recipe Manager too, or restore a backup from Settings & Backup."),
 ]
 
-# 0.3.6 to 0.3.11: bar, chemicals, yields, baking, won, units, allergens, Bought as and Cost Card.
+# 0.3.6 to 0.3.12: bar, chemicals, yields, baking, won, units, allergens, Bought as, Cost Card and Menu.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
     "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
@@ -97,13 +109,20 @@ NEW_036 = [
     "Inventory totals: the bar at the bottom of Inventory shows this tab's on-hand value "
     "and All Inventory, and updates as you go. Press Recipes › (next to Export SDS List) to "
     "jump to Recipe Manager. On Recipe Manager, and on a Cost Card or Recipe, press "
-    "Inventory › to jump back.",
+    "Inventory › to jump back. On the Recipe Manager list, Cost Cards › (next to "
+    "Inventory ›) opens the Cost Cards list; on Cost Cards the same button says Recipes ›.",
     "Cost Card: the back button says ‹ Recipes on both views. Portions can be worked out "
     "automatically (batch yield ÷ serving size) when both are a weight or both are a volume; "
     "type your own count if you want, then press ↺ Auto to return. Tick Prep / Sub-Recipe "
     "(Not Sold Directly) on a batch you do not sell on its own to highlight Batch Cost and "
-    "Cost per Yield Unit and hide the selling price. The Amount column shows 70 g, not a "
-    "separate quantity and unit.",
+    "Cost per Yield Unit and hide the selling price, or Batch / Catering (Tray / Pan) for a "
+    "tray you sell as a whole (the two ticks are mutually exclusive). The Amount column "
+    "shows 70 g, not a separate quantity and unit.",
+    "Menu: Home > Menu. Add a menu item, pick its main Cost Card or an inventory item, and "
+    "add Included Sides / Add-ons so the plate cost includes the side. Allergens roll up "
+    "from the main item and the sides. Press Enter Sales…, type a period (Dec 2026) and "
+    "units sold; each a-la-carte tab then shows Class (Star, Plowhorse, Puzzle or Dog) "
+    "using the 70% rule inside that tab only.",
     "Allergens: on any item, type them in the Allergens box under Description, or tick "
     "the U.S. Big 9 from the Big 9 list (Milk, Eggs, Fish, Shellfish, Tree Nuts, Peanuts, "
     "Wheat, Soy, Sesame). Your own words work too, comma-separated. Every recipe and cost "

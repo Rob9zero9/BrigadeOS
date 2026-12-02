@@ -9,9 +9,10 @@ import sys
 
 from . import rules
 
-SCHEMA_VERSION = 12       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
+SCHEMA_VERSION = 13       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
                           # 0.3.9: item allergens, recipe cross-contact note;
-                          # 0.3.11: portions automatic vs typed, prep / sub-recipe flag
+                          # 0.3.11: portions automatic vs typed, prep / sub-recipe flag;
+                          # 0.3.12: batch / catering flag, menu items, sales periods
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -79,7 +80,8 @@ CREATE TABLE IF NOT EXISTS recipes (
     main_line_id INTEGER,
     cross_contact TEXT,
     portions_is_manual INTEGER NOT NULL DEFAULT 1,
-    is_prep INTEGER NOT NULL DEFAULT 0
+    is_prep INTEGER NOT NULL DEFAULT 0,
+    is_batch INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS recipe_lines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,6 +117,39 @@ CREATE TABLE IF NOT EXISTS yields (
     cooked_pct REAL,
     source TEXT,
     notes TEXT
+);
+"""
+
+# 0.3.12: the Menu page, included sides, and sales periods used for BCG classes.
+SCHEMA_MENU = """
+CREATE TABLE IF NOT EXISTS menu_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    section TEXT NOT NULL DEFAULT 'Mains',
+    recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+    item_id INTEGER REFERENCES items(id) ON DELETE SET NULL,
+    menu_price REAL,
+    extra_allergens TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS menu_sides (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    menu_item_id INTEGER NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+    item_id INTEGER REFERENCES items(id) ON DELETE SET NULL,
+    amount REAL,
+    unit TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sales_periods (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS sales_units (
+    period_id INTEGER NOT NULL REFERENCES sales_periods(id) ON DELETE CASCADE,
+    menu_item_id INTEGER NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+    units_sold REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (period_id, menu_item_id)
 );
 """
 YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
@@ -364,6 +399,7 @@ class Database:
             self.conn.execute("UPDATE recipes SET yield_is_manual=1 WHERE yield_amount IS NOT NULL")
         self.add_allergen_columns()
         self.add_prep_columns()
+        self.add_menu_columns()
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
@@ -490,6 +526,34 @@ class Database:
             raise
         return True
 
+    def add_menu_columns(self):
+        """0.3.12: recipes.is_batch plus the Menu and sales tables.
+        Existing dishes stay a-la-carte (the flag starts off). A safety copy is
+        saved first when the file has data. Returns True when the file was changed."""
+        rcols = {r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")}
+        tables = {r[0] for r in self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        have_all = ("is_batch" in rcols and "menu_items" in tables
+                    and "menu_sides" in tables and "sales_periods" in tables
+                    and "sales_units" in tables)
+        if have_all:
+            return False
+        self.conn.commit()
+        if self.has_data():
+            self.safety_copy()
+        try:
+            self.conn.execute("BEGIN")
+            if "is_batch" not in rcols:
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN is_batch INTEGER "
+                                  "NOT NULL DEFAULT 0")
+            self.conn.executescript(SCHEMA_MENU)
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        return True
+
     def rebuild_items_if_old(self):
         """Files made before 0.3.2 lock the unit column to the old unit list. Rebuild the items
         table without that lock (every row, id and link kept), after saving a safety copy of
@@ -530,7 +594,13 @@ class Database:
         """True once there is anything worth backing up."""
         n = self.conn.execute("SELECT (SELECT COUNT(*) FROM items) + "
                               "(SELECT COUNT(*) FROM recipes)").fetchone()[0]
-        return n > 0
+        if n:
+            return True
+        tables = {r[0] for r in self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "menu_items" in tables:
+            return self.conn.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0] > 0
+        return False
 
     # ---- settings -------------------------------------------------------
     def get_setting(self, key, default=None):
@@ -687,7 +757,8 @@ class Database:
     RECIPE_FIELDS = ["name", "station", "notes", "portions", "serving_size", "serving_unit",
                      "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
                      "yield_unit", "yield_is_manual", "holding_temp", "holding_temp_unit",
-                     "main_line_id", "cross_contact", "portions_is_manual", "is_prep"]
+                     "main_line_id", "cross_contact", "portions_is_manual", "is_prep",
+                     "is_batch"]
 
     def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
@@ -732,11 +803,16 @@ class Database:
                 v = None if _units.blank_unit(v) else _units.normalize(v)
                 if v is not None and v not in rules.LINE_UNITS:
                     raise ValueError("Pick a unit from the list.")
-            elif k in ("yield_is_manual", "portions_is_manual", "is_prep"):
+            elif k in ("yield_is_manual", "portions_is_manual", "is_prep", "is_batch"):
                 v = 1 if v else 0
             clean[k] = v
         if not clean:
             return
+        # Prep and Batch / Catering are mutually exclusive.
+        if clean.get("is_prep"):
+            clean["is_batch"] = 0
+        elif clean.get("is_batch"):
+            clean["is_prep"] = 0
         # A yield amount typed through older callers (or the API) is a typed yield, unless
         # this same call set yield_is_manual itself (the screens always pass both).
         if "yield_amount" in clean and "yield_is_manual" not in clean:
@@ -967,3 +1043,213 @@ class Database:
     def list_steps(self, recipe_id):
         return [dict(r) for r in self.conn.execute(
             "SELECT * FROM method_steps WHERE recipe_id=? ORDER BY position, id", (recipe_id,))]
+
+    # ---- menu items and sales periods (0.3.12) --------------------------
+    MENU_FIELDS = ["name", "section", "recipe_id", "item_id", "menu_price", "extra_allergens",
+                   "position"]
+
+    def _clean_menu(self, fields, require_name=True):
+        from . import menu as _menu, units as _units
+        clean = {}
+        for k, v in fields.items():
+            if k not in self.MENU_FIELDS:
+                raise KeyError(k)
+            if k == "name":
+                v = (v or "").strip()
+                if require_name and not v:
+                    raise ValueError("Please enter a menu name.")
+            elif k == "section":
+                v = (v or "").strip()
+                if v not in _menu.SECTIONS:
+                    raise ValueError("Pick a menu section from the list.")
+            elif k in ("recipe_id", "item_id", "position"):
+                if v in ("", None):
+                    v = None if k != "position" else 0
+                else:
+                    v = int(v)
+            elif k == "menu_price":
+                if v in ("", None) or (isinstance(v, str) and not v.strip()):
+                    v = None
+                else:
+                    v = friendly_number("menu_price", v)
+                    if v is not None and v <= 0:
+                        raise ValueError("Menu price must be more than 0.")
+            elif k == "extra_allergens":
+                v = rules.join_allergens(rules.split_allergens(v or ""))
+            clean[k] = v
+        if "recipe_id" in clean and "item_id" not in clean and clean.get("recipe_id"):
+            clean["item_id"] = None
+        if "item_id" in clean and "recipe_id" not in clean and clean.get("item_id"):
+            clean["recipe_id"] = None
+        if clean.get("recipe_id") and clean.get("item_id"):
+            raise ValueError("Pick a main recipe or an inventory item, not both.")
+        return clean
+
+    def add_menu_item(self, name="New menu item", **fields):
+        fields = dict(fields)
+        fields["name"] = (name or fields.get("name") or "").strip() or "New menu item"
+        if "section" not in fields:
+            fields["section"] = "Mains"
+        if "extra_allergens" not in fields:
+            fields["extra_allergens"] = ""
+        if "position" not in fields:
+            last = self.conn.execute(
+                "SELECT COALESCE(MAX(position), 0) FROM menu_items WHERE section=?",
+                (fields.get("section") or "Mains",)).fetchone()[0]
+            fields["position"] = last + 1
+        clean = self._clean_menu(fields)
+        cols = ",".join(clean)
+        marks = ",".join("?" * len(clean))
+        cur = self.conn.execute(f"INSERT INTO menu_items({cols}) VALUES({marks})",
+                                list(clean.values()))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_menu_item(self, menu_item_id, **fields):
+        clean = self._clean_menu(fields, require_name="name" in fields)
+        if not clean:
+            return
+        sets = ",".join(f"{k}=?" for k in clean)
+        self.conn.execute(f"UPDATE menu_items SET {sets} WHERE id=?",
+                          list(clean.values()) + [menu_item_id])
+        self.conn.commit()
+
+    def get_menu_item(self, menu_item_id):
+        row = self.conn.execute("SELECT * FROM menu_items WHERE id=?", (menu_item_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_menu_items(self, section=None):
+        if section:
+            rows = self.conn.execute(
+                "SELECT * FROM menu_items WHERE section=? ORDER BY position, name, id",
+                (section,))
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM menu_items ORDER BY section, position, name, id")
+        return [dict(r) for r in rows]
+
+    def delete_menu_item(self, menu_item_id):
+        self.conn.execute("DELETE FROM menu_items WHERE id=?", (menu_item_id,))
+        self.conn.commit()
+
+    def add_menu_side(self, menu_item_id, recipe_id=None, item_id=None, amount=None, unit=""):
+        if recipe_id and item_id:
+            raise ValueError("A side is a recipe or an inventory item, not both.")
+        if not recipe_id and not item_id:
+            raise ValueError("Pick a side from Cost Cards or Inventory.")
+        if amount in ("", None) or (isinstance(amount, str) and not str(amount).strip()):
+            amount = None
+        else:
+            amount = friendly_number("amount", amount)
+            if amount is not None and amount <= 0:
+                raise ValueError("Amount must be more than 0.")
+        unit = (unit or "").strip()
+        last = self.conn.execute(
+            "SELECT COALESCE(MAX(position), 0) FROM menu_sides WHERE menu_item_id=?",
+            (menu_item_id,)).fetchone()[0]
+        cur = self.conn.execute(
+            "INSERT INTO menu_sides(menu_item_id, position, recipe_id, item_id, amount, unit) "
+            "VALUES(?, ?, ?, ?, ?, ?)",
+            (menu_item_id, last + 1, recipe_id, item_id, amount, unit))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_menu_side(self, side_id, **fields):
+        allowed = {"recipe_id", "item_id", "amount", "unit", "position"}
+        clean = {}
+        for k, v in fields.items():
+            if k not in allowed:
+                raise KeyError(k)
+            if k == "amount":
+                if v in ("", None) or (isinstance(v, str) and not str(v).strip()):
+                    v = None
+                else:
+                    v = friendly_number("amount", v)
+                    if v is not None and v <= 0:
+                        raise ValueError("Amount must be more than 0.")
+            elif k == "unit":
+                v = (v or "").strip()
+            elif k in ("recipe_id", "item_id", "position"):
+                v = None if v in ("", None) else int(v)
+            clean[k] = v
+        if not clean:
+            return
+        sets = ",".join(f"{k}=?" for k in clean)
+        self.conn.execute(f"UPDATE menu_sides SET {sets} WHERE id=?",
+                          list(clean.values()) + [side_id])
+        self.conn.commit()
+
+    def list_menu_sides(self, menu_item_id):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM menu_sides WHERE menu_item_id=? ORDER BY position, id",
+            (menu_item_id,))]
+
+    def delete_menu_side(self, side_id):
+        self.conn.execute("DELETE FROM menu_sides WHERE id=?", (side_id,))
+        self.conn.commit()
+
+    def add_sales_period(self, name):
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Please enter a sales period name, like Dec 2026.")
+        existing = self.conn.execute(
+            "SELECT id FROM sales_periods WHERE name=?", (name,)).fetchone()
+        if existing:
+            return existing["id"]
+        cur = self.conn.execute("INSERT INTO sales_periods(name) VALUES(?)", (name,))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def list_sales_periods(self):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM sales_periods ORDER BY id DESC")]
+
+    def get_sales_period(self, period_id):
+        if not period_id:
+            return None
+        row = self.conn.execute("SELECT * FROM sales_periods WHERE id=?", (period_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_sales_period(self, period_id):
+        self.conn.execute("DELETE FROM sales_periods WHERE id=?", (period_id,))
+        if str(self.get_setting("sales_period_id") or "") == str(period_id):
+            self.set_setting("sales_period_id", "")
+        self.conn.commit()
+
+    def set_units_sold(self, period_id, menu_item_id, units_sold):
+        if units_sold in ("", None) or (isinstance(units_sold, str) and not str(units_sold).strip()):
+            units_sold = 0
+        else:
+            units_sold = friendly_number("units_sold", units_sold)
+            if units_sold < 0:
+                raise ValueError("Units sold cannot be negative.")
+        self.conn.execute(
+            "INSERT INTO sales_units(period_id, menu_item_id, units_sold) VALUES(?, ?, ?) "
+            "ON CONFLICT(period_id, menu_item_id) DO UPDATE SET units_sold=excluded.units_sold",
+            (period_id, menu_item_id, units_sold))
+        self.conn.commit()
+
+    def get_units_sold(self, period_id, menu_item_id):
+        if not period_id:
+            return None
+        row = self.conn.execute(
+            "SELECT units_sold FROM sales_units WHERE period_id=? AND menu_item_id=?",
+            (period_id, menu_item_id)).fetchone()
+        return row["units_sold"] if row else None
+
+    def list_sales(self, period_id):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM sales_units WHERE period_id=?", (period_id,))]
+
+    def active_sales_period_id(self):
+        raw = self.get_setting("sales_period_id")
+        if not raw:
+            return None
+        try:
+            pid = int(raw)
+        except (TypeError, ValueError):
+            return None
+        return pid if self.get_sales_period(pid) else None
+
+    def set_active_sales_period(self, period_id):
+        self.set_setting("sales_period_id", "" if not period_id else str(int(period_id)))
