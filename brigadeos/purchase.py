@@ -226,7 +226,11 @@ def vendor_sells_text(item):
     """Inventory 'Vendor sells by': '12 bottle' or '1 case', never '1 case case'."""
     amt, u = item.get("vendor_case_amount"), item.get("vendor_case_unit")
     if not amt or not u:
-        return ""
+        # 0.3.13: no typed case size: show the whole pack the Order Sheet orders
+        info = rules.pack_order_info(item) if item.get("area") else None
+        if not info:
+            return ""
+        return f"1 {info['word']} ({info['text']})"
     u = units.normalize(u) or u
     if u == "case":
         return f"{units.fmt(amt)} {rules.unit_label(amt, 'case')}"

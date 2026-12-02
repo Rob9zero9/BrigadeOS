@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import orders, pdf, rules, units
 from .labels import title_case  # noqa: F401
+from .ui_common import StripedTreeview  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, focus_list,
                         step_tree)
@@ -87,7 +88,7 @@ class CountScreen(_PrintMixin, tk.Frame):
         for area in rules.AREAS:
             page = tk.Frame(self.nb, bg=BG)
             self.nb.add(page, text=area)
-            tree = ttk.Treeview(page, columns=[c[0] for c in cols], show="headings",
+            tree = StripedTreeview(page, columns=[c[0] for c in cols], show="headings",
                                 selectmode="browse")
             for k, t, w, a in cols:
                 set_heading(tree, k, t, w, a, stretch=(k in ("description", "item")))
@@ -226,7 +227,7 @@ class OrderScreen(_PrintMixin, tk.Frame):
         cols = [("item", "Item", 420, "w"), ("par", "Par", 140, "e"), ("qty", "Order", 220, "e")]
         frame = tk.Frame(self, bg=BG)
         frame.pack(fill="both", expand=True, pady=10)
-        self.tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
+        self.tree = StripedTreeview(frame, columns=[c[0] for c in cols], show="headings",
                                  selectmode="browse")
         for k, t, w, a in cols:
             set_heading(self.tree, k, t, w, a, stretch=(k in ("description", "item")))

@@ -17,7 +17,7 @@ from test_031 import dialogs, make_app, texts  # noqa: E402
 from test_032 import gui  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-STANDARD = ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can",
+STANDARD = ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "#10 can",
             "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"]
 
 
@@ -66,7 +66,8 @@ class PackSizeList(unittest.TestCase):
         self.assertEqual(rules.PACK_SIZE_LABELS, STANDARD)
         self.assertEqual(rules.PACK_SIZE_LABELS, list(units.STANDARD_UNITS))
         for label in rules.PACK_SIZE_LABELS:          # no sizes built in, no keg sizes
-            self.assertFalse(any(ch.isdigit() for ch in label), label)
+            if label != "#10 can":                       # 0.3.13: the one unit with a number
+                self.assertFalse(any(ch.isdigit() for ch in label), label)
             self.assertNotIn("Case of", label)
 
     def test_help_says_what_each_field_means(self):

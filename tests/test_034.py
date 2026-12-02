@@ -280,9 +280,8 @@ class RealArrowKeys(unittest.TestCase):
         self.assertNotEqual(app.focus_get(), drained)
 
         # Vendor sells by stays empty; Down moves off the box
-        self.assertFalse(dlg.full_packs.get())
+        self.assertFalse(hasattr(dlg, "full_packs"))        # 0.3.13: no such checkbox any more
         real_keys(app, "Down", widget=dlg.pack_cb, pause=0.3)
-        self.assertFalse(dlg.full_packs.get())
         self.assertNotEqual(app.focus_get(), dlg.pack_cb)
         app.destroy()
 

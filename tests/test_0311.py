@@ -490,7 +490,7 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             t = " ".join(texts(scr))
             self.assertIn("Inventory and the Edit Item box", t)
             self.assertIn("12 bottle", t)
-            self.assertIn("Vendor Only Sells Full Packs", t)
+            self.assertIn("Order Sheet orders whole packs", t)
             self.assertIn("Recipes ›", t)
             self.assertIn("Inventory ›", t)
             self.assertIn("Prep / Sub-Recipe (Not Sold Directly)", t)

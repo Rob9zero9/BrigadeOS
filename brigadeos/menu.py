@@ -277,3 +277,14 @@ def tab_summary(rows, batch=False, cur="$"):
     avg = sum(r["food_cost_pct"] for r in priced) / len(priced)
     marg = sum(r["margin"] or 0 for r in priced if r.get("margin") is not None)
     return f"Avg Food Cost: {avg:.1f}%    Total Margin: {money(marg)}"
+
+
+PRICE_NOTE_SIDES = "Includes sides—Menu Price is separate from the main recipe's Cost Card."
+PRICE_NOTE_SYNCED = "No sides: this Menu Price stays the same as the Cost Card's Menu Price."
+
+
+def price_sync_note(item):
+    """The short helper under Menu Price on Edit Menu Item. '' when no recipe is linked."""
+    if not item.get("recipe_id"):
+        return ""
+    return PRICE_NOTE_SIDES if item.get("sides") else PRICE_NOTE_SYNCED

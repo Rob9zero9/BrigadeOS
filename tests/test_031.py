@@ -756,7 +756,7 @@ class AddItemDialog(unittest.TestCase):
     def test_hints_and_unit_boxes_are_there(self):
         app, db, dlg = self.open_add()
         t = texts(dlg)
-        for hint in ("Bought As", "type 80 for 80%", "Vendor Only Sells Full Packs"):
+        for hint in ("Bought As", "type 80 for 80%", "whole packs"):
             self.assertTrue(any(hint in x for x in t), hint)
         combos = [w for w in dlg.winfo_children()[0].winfo_children()]
         def walk(w):
@@ -1000,7 +1000,7 @@ class TutorialPage(unittest.TestCase):
                        "green beans", "Custom Foods", "Bought as", "$7.50 a can",
                        "$3.75 per lb", "2 cases", "Drained weight",
                        "Inventory and the Edit Item box",
-                       "Vendor Only Sells Full Packs",
+                       "Order Sheet orders whole packs",
                        "Recipes ›", "Inventory ›", "‹ Recipes",
                        "Prep / Sub-Recipe (Not Sold Directly)",
                        "Deleting items does not delete your recipes"):

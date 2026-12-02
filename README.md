@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.12-beta
+# BrigadeOS 0.3.13-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.12 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.13 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.12-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.13-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.

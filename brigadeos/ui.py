@@ -10,6 +10,7 @@ from tkinter import messagebox, ttk
 from . import __version__, backup, costing, purchase, rules, units
 from .db import Database
 from .labels import title_case  # noqa: F401
+from .ui_common import StripedTreeview, hop_button  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, modal, money_text, release_grab,
@@ -306,6 +307,9 @@ class InventoryScreen(tk.Frame):
                                                                             padx=(8, 0))
         ttk.Button(top, text="Recipes ›", command=self.show_recipes).pack(side="left",
                                                                          padx=(8, 0))
+        # 0.3.13: the same quick hops on every main screen
+        self.menu_btn = hop_button(top, app, "menu")
+        self.menu_btn.pack(side="left", padx=(8, 0))
 
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, pady=(12, 8))
@@ -327,7 +331,7 @@ class InventoryScreen(tk.Frame):
         for area in rules.AREAS:
             page = tk.Frame(self.nb, bg=BG)
             self.nb.add(page, text=area)
-            tree = ttk.Treeview(page, columns=[c[0] for c in COLUMNS], show="headings",
+            tree = StripedTreeview(page, columns=[c[0] for c in COLUMNS], show="headings",
                                 selectmode="browse")
             for key, title, width, anchor in COLUMNS:
                 set_heading(tree, key, title, width, anchor, stretch=(key == "description"))
@@ -619,20 +623,19 @@ class ItemDialog(tk.Toplevel):
         ttk.Entry(bought_row, textvariable=self.v["price"], width=10).pack(side="left")
         self.field("Bought as", bought_row, "p")
 
-        packs = tk.Frame(self.body, bg=BG)
-        self.full_packs = tk.BooleanVar(value=bool(item and item.get("vendor_case_amount")))
+        # 0.3.13: no "Vendor Only Sells Full Packs" tick. The Order Sheet always orders whole
+        # packs (what Bought as says: 1 case of 12 kg). Only an older typed case size that is
+        # not just the pack itself is kept as it was.
         self._custom_case = False
         if item and item.get("vendor_case_amount"):
-            # keep a case size the chef already typed if it is not simply the pack itself
             same = (item.get("vendor_case_amount") == (item.get("pack_count") or 1)
                     and units.normalize(item.get("vendor_case_unit") or "")
                     == units.normalize((bought["pack_unit"] if bought else "") or ""))
             self._custom_case = not same
-        ttk.Checkbutton(packs, text="Vendor Only Sells Full Packs",
-                        variable=self.full_packs).pack(side="left")
-        tk.Label(packs, text="  Order Sheet orders whole packs", bg=BG, fg=STEEL,
-                 font=(app.family, 10)).pack(side="left")
-        self.field("", packs, "p")
+        self.pack_note = tk.Label(
+            self.body, text="The Order Sheet orders whole packs, like the Bought as row says.",
+            bg=BG, fg=STEEL, font=(app.family, 10), anchor="w")
+        self.field("", self.pack_note, "p")
 
         # Bar only: pour size, with the cost of one pour worked out as you type.
         pour = tk.Frame(self.body, bg=BG)
@@ -1067,13 +1070,9 @@ class ItemDialog(tk.Toplevel):
         data.pop("each_size", None)
         data.pop("each_unit", None)
         if not rules.is_house_made(data.get("area") or self.v["area"].get()):
-            if self.full_packs.get():
-                if self._custom_case and self.item and self.item.get("vendor_case_amount"):
-                    data["vendor_case_amount"] = self.item["vendor_case_amount"]
-                    data["vendor_case_unit"] = self.item["vendor_case_unit"]
-                else:
-                    data["vendor_case_amount"] = data.get("pack_count") or 1
-                    data["vendor_case_unit"] = data.get("pack_size") or data.get("unit")
+            if self._custom_case and self.item and self.item.get("vendor_case_amount"):
+                data["vendor_case_amount"] = self.item["vendor_case_amount"]
+                data["vendor_case_unit"] = self.item["vendor_case_unit"]
             else:
                 data["vendor_case_amount"] = ""
                 data["vendor_case_unit"] = ""

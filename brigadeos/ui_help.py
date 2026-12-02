@@ -32,7 +32,11 @@ SETUP = [
      "made from a recipe, so you add those a little later."),
     ("Recipe Manager",
      "Start a dish. Press Inventory › next to the title to jump back to Inventory and fix a "
-     "price. Add ingredients from your Inventory and type how much of each goes in, then the "
+     "price, or Menu › to jump to the Menu. Type in the Search box above the list and the "
+     "blue highlight jumps to the first match (a name that starts with it comes first); "
+     "press Enter, or double-click, to open it. Clear the box and the whole list is still "
+     "there. Tables use a very light grey stripe on every other row to make a long line easy "
+     "to follow. Add ingredients from your Inventory and type how much of each goes in, then the "
      "method steps with temperature and time. A highlighted Contains: line under Ingredients "
      "lists every allergen in the dish, picked up from each item's Allergens box. Type a "
      "cross-contact note (shared fryer, shared grill) above Step 1 if you need one. "
@@ -90,7 +94,7 @@ RULES = [
      "Recipe Manager too, or restore a backup from Settings & Backup."),
 ]
 
-# 0.3.6 to 0.3.12: bar, chemicals, yields, baking, won, units, allergens, Bought as, Cost Card and Menu.
+# 0.3.6 to 0.3.13: bar, chemicals, yields, baking, won, units, allergens, Bought as, Cost Card and Menu.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
     "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
@@ -101,8 +105,10 @@ NEW_036 = [
     "Bought as: one row on Add Item and Edit Item. Type how many you buy, what each one "
     "is, the size of each and the price: 12 bottle of 250 mL for $36.00, or 1 bag of 25 kg "
     "for $21.50. The live line under the row works out the total and the cost per bottle, "
-    "per litre and per mL as you type, and never shows a tiny price as $0.00/g. Tick "
-    "Vendor Only Sells Full Packs when the Order Sheet should order whole packs. Yield %, "
+    "per litre and per mL as you type, and never shows a tiny price as $0.00/g. The "
+    "Order Sheet orders whole packs, the way the Bought as row says: 1 case of 12 kg, 1 box "
+    "of 5 lb, 1 case of 6 #10 can. For one thing from the store, type 1 each or 1 bottle of "
+    "500 mL. Yield %, "
     "Label Net Weight and Drained Weight sit in a drawer under that, closed unless the item "
     "already has one of them set. A linked House-Made item shows the live recipe cost in "
     "the locked Cost Per box.",
@@ -231,8 +237,9 @@ EDIT_ITEM_STEPS = [
     "The live line under that row updates as you type, for example Total: 3,000 mL · "
     "$3.00/bottle · $12.00/L ($0.0120/mL). A tiny per-gram or per-mL cost never shows as "
     "$0.00/g; you will also see the cost per kg or per L.",
-    "Tick Vendor Only Sells Full Packs when the vendor will not split a case, so the Order "
-    "Sheet orders whole packs.",
+    "The Order Sheet orders whole packs. There is no tick box for it: a case is always a "
+    "whole case. Type 1 case of 12 kg for $72.00, 1 case of 6 #10 can, or 1 bottle of 500 mL "
+    "for a single one. #10 can is in every unit list.",
     "Yield %, Label Net Weight and Drained Weight sit in a drawer under the live line. Press "
     "+ Yield %, Label Net Weight & Drained Weight to open it. It starts closed, and opens on "
     "its own when an item already has a yield other than 100%, a label net weight, or a "
@@ -241,9 +248,14 @@ EDIT_ITEM_STEPS = [
     "for example $6.80 / kg (from recipe), instead of an empty box.",
     "The bar at the bottom of Inventory shows this tab's on-hand dollar total and All "
     "Inventory, and updates when you add, edit or delete items or switch tabs.",
-    "Press Recipes › (next to Export SDS List) to jump to Recipe Manager. On Recipe Manager, "
-    "and on a Cost Card or Recipe, press Inventory › to jump back and fix a price. The back "
+    "Press Recipes › (next to Export SDS List) to jump to Recipe Manager, or Menu › to jump "
+    "to the Menu. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
+    "Menu › to jump over. The Menu has Inventory ›, Recipes › and Cost Cards ›. The back "
     "button on a dish says ‹ Recipes on both views.",
+    "Menu Price stays in step with the Cost Card: a Menu item made from a recipe, with no "
+    "included sides, shares the recipe's Menu Price, so editing either one changes the "
+    "other. A Menu item with included sides keeps its own Menu Price; Edit Menu Item says "
+    "so under the price.",
     "On the Cost Card, portions can be worked out automatically (batch yield ÷ serving size) "
     "when both are a weight or both are a volume. Type your own count if you want, then press "
     "↺ Auto to return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell "

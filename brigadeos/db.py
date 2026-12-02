@@ -316,8 +316,16 @@ def clean_item(data):
         try:
             units.convert(1.0, item["vendor_case_unit"], item["unit"], item["pack_count"])
         except units.UnitError:
-            raise ValueError(f"The vendor case size ({item['vendor_case_unit']}) has to convert "
-                             f"to this item's unit ({item['unit']}). Pick a matching unit.")
+            # 0.3.13: a pack word (case, box ...) is fine when the Bought-as row says what
+            # is in it: 1 case of 12 kg on a kg item. Only a size that really cannot be
+            # turned into this item's unit is refused.
+            probe = dict(item)
+            probe["vendor_case_amount"] = probe["vendor_case_unit"] = None
+            if not rules.pack_order_info(probe):
+                raise ValueError(
+                    f"The vendor case size ({item['vendor_case_unit']}) has to convert "
+                    f"to this item's unit ({item['unit']}). Pick a matching unit.")
+            item["vendor_case_amount"] = item["vendor_case_unit"] = None
     for k in ("vendor", "pack_size"):
         item[k] = (item[k] or "").strip() or None
     if item["purchase_weight"] is None:
@@ -820,7 +828,33 @@ class Database:
         sets = ",".join(f"{k}=?" for k in clean)
         self.conn.execute(f"UPDATE recipes SET {sets} WHERE id=?",
                           list(clean.values()) + [recipe_id])
+        if "menu_price" in clean:
+            self.sync_menu_price_from_recipe(recipe_id, clean["menu_price"])
         self.conn.commit()
+
+    def sync_menu_price_from_recipe(self, recipe_id, price):
+        """0.3.13: the Cost Card's Menu Price is also the Menu price of every Menu item made
+        from that recipe that has NO included sides. A combo (with sides) keeps its own price."""
+        self.conn.execute(
+            "UPDATE menu_items SET menu_price=? WHERE recipe_id=? AND menu_price IS NOT ? "
+            "AND id NOT IN (SELECT menu_item_id FROM menu_sides)", (price, recipe_id, price))
+
+    def sync_recipe_price_from_menu(self, menu_item_id, price):
+        """0.3.13: the other way. A Menu item with a recipe and no included sides passes its
+        Menu Price back to that recipe's Cost Card, and on to any other side-less Menu item
+        made from the same recipe. Returns True when the recipe was changed."""
+        row = self.conn.execute("SELECT recipe_id FROM menu_items WHERE id=?",
+                                (menu_item_id,)).fetchone()
+        if not row or not row["recipe_id"]:
+            return False
+        if self.conn.execute("SELECT 1 FROM menu_sides WHERE menu_item_id=? LIMIT 1",
+                             (menu_item_id,)).fetchone():
+            return False
+        rid = row["recipe_id"]
+        self.conn.execute("UPDATE recipes SET menu_price=? WHERE id=?", (price, rid))
+        self.sync_menu_price_from_recipe(rid, price)
+        self.conn.commit()
+        return True
 
     def get_recipe(self, recipe_id):
         row = self.conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
@@ -1103,16 +1137,24 @@ class Database:
         cur = self.conn.execute(f"INSERT INTO menu_items({cols}) VALUES({marks})",
                                 list(clean.values()))
         self.conn.commit()
+        # a new item has no sides yet: its price and its recipe's price go together
+        if clean.get("recipe_id") and clean.get("menu_price") is not None:
+            self.sync_recipe_price_from_menu(cur.lastrowid, clean["menu_price"])
         return cur.lastrowid
 
     def update_menu_item(self, menu_item_id, **fields):
         clean = self._clean_menu(fields, require_name="name" in fields)
         if not clean:
             return
+        before = self.get_menu_item(menu_item_id)
         sets = ",".join(f"{k}=?" for k in clean)
         self.conn.execute(f"UPDATE menu_items SET {sets} WHERE id=?",
                           list(clean.values()) + [menu_item_id])
         self.conn.commit()
+        # 0.3.13: a changed Menu Price on an item with a recipe and no sides goes to the
+        # Cost Card too (see sync_recipe_price_from_menu). An unchanged price never does.
+        if before and "menu_price" in clean and clean["menu_price"] != before.get("menu_price"):
+            self.sync_recipe_price_from_menu(menu_item_id, clean["menu_price"])
 
     def get_menu_item(self, menu_item_id):
         row = self.conn.execute("SELECT * FROM menu_items WHERE id=?", (menu_item_id,)).fetchone()

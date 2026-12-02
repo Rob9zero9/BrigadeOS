@@ -185,27 +185,87 @@ def needs_order(item):
     return is_low(item)
 
 
-def case_size_in_item_unit(item):
-    """The vendor's case size expressed in the item's own unit (40 lb case on an item
-    counted in lb -> 40; 20 kg case on an item counted in lb -> 44.09). None if no case
-    size is set."""
+def _try_convert(amount, from_unit, to_unit, pack_count=None):
+    """amount of from_unit expressed in to_unit, or None if the two do not convert."""
     from . import units
-    amt, cu = item.get("vendor_case_amount"), item.get("vendor_case_unit")
-    if not amt or not cu or is_house_made(item["area"]):
+    try:
+        out = units.convert(amount, from_unit, to_unit, pack_count)
+    except (units.UnitError, TypeError, ValueError, KeyError, ZeroDivisionError):
         return None
-    return units.convert(amt, cu, item["unit"], item.get("pack_count"))
+    return out if out and out > 0 else None
+
+
+def pack_order_info(item):
+    """0.3.13: what ONE whole pack from the vendor is, in the item's own unit. The Order
+    Sheet always orders whole packs when this is known; there is no separate tick.
+
+    Read from the Bought-as row: 1 case of 12 kg -> 12 kg (pack total = count x size of each
+    in its unit); 12 bottle of 250 mL on a bottle item -> 12 bottle; 1 box of 5 lb -> 5 lb;
+    1 case of 6 #10 can on a case item -> 1 case. An older item that still has a typed
+    "Vendor sells by" case size keeps it. Returns None when the pack is simply one of the
+    item's unit (order whole units) or nothing converts. A dict:
+      size  the pack in the item's unit      word  what one pack is called (case, box ...)
+      text  '12 kg' / '12 bottle'
+    Never raises."""
+    from . import units
+    if is_house_made(item["area"]) or not item.get("unit"):
+        return None
+    unit, pc = item["unit"], item.get("pack_count")
+    amt, cu = item.get("vendor_case_amount"), item.get("vendor_case_unit")
+    if amt and cu:                                     # an older typed case size wins
+        size = _try_convert(amt, cu, unit, pc)
+        if size:
+            return {"size": size, "word": "case", "text": f"{units.fmt(amt)} {cu}"}
+    from . import purchase
+    count = pc or 1
+    pu = purchase.pack_unit_of(item)
+    pw, wu = item.get("purchase_weight"), units.normalize(item.get("weight_unit"))
+    size = None
+    if pu in units.CASES and unit in units.CASES:
+        # 1 case of 6 #10 can, counted in cases: the pack is the case(s) bought, whatever is
+        # inside. (Pack Count here is how many cases, not how many cans.)
+        size = count * units.CASES[pu] / units.CASES[unit]
+    elif pw and wu and wu not in units.CASES:
+        size = _try_convert(pw, wu, unit, pc)
+        if size is None and units.COUNT.get(wu) and item.get("net_weight") \
+                and item.get("net_weight_unit") in units.GRAMS:
+            # 6 x #10 can with a 3 lb label weight each, counted in lb: 18 lb
+            size = _try_convert(pw * units.COUNT[wu] * item["net_weight"],
+                                item["net_weight_unit"], unit)
+    if size is None:
+        size = _try_convert(count, pu, unit, pc)
+    if size is None or abs(size - 1) < 1e-9:
+        return None                                    # one of the unit: order whole units
+    if count > 1:
+        text, word = f"{units.fmt(count)} {pu}", "case"
+    elif pw and wu:
+        text, word = f"{units.fmt(pw)} {wu}", (pu if pu != "each" else "case")
+    else:
+        text, word = f"{units.fmt(count)} {pu}", (pu if pu != "each" else "case")
+    return {"size": size, "word": word, "text": text}
+
+
+def case_size_in_item_unit(item):
+    """One whole pack in the item's own unit (40 lb case on an item counted in lb -> 40;
+    20 kg case on an item counted in lb -> 44.09), or None when it is simply one unit."""
+    info = pack_order_info(item)
+    return info["size"] if info else None
+
+
+_PACK_PLURALS = {"case": "cases", "box": "boxes", "bag": "bags", "pack": "packs",
+                 "bottle": "bottles", "can": "cans", "#10 can": "#10 cans", "keg": "kegs",
+                 "half case": "half cases", "half keg": "half kegs", "dozen": "dozen"}
 
 
 def order_plan(item):
     """What to order for one item, or None when there is nothing to order.
 
-    No case size set: shortfall (par - on hand) rounded up to a whole unit.
-    Case size set ("Vendor sells by"): shortfall rounded up to WHOLE CASES, because the
-    vendor will not break a case. Returns a dict:
-      qty        number to order (cases when a case size is set, else whole units)
-      unit       what qty is counted in ("case" or the item's unit)
-      by_case    True when rounded to cases
-      case_text  '40 lb' (the case size, as the vendor sells it) or None
+    0.3.13: whole packs whenever the pack is known (pack_order_info). Otherwise the
+    shortfall (par - on hand) rounded up to a whole unit. Returns a dict:
+      qty        number to order (packs when the pack is known, else whole units)
+      unit       what qty is counted in ("case", "box" ... or the item's unit)
+      by_case    True when rounded to packs
+      case_text  '40 lb' (the pack, as the vendor sells it) or None
       text       '1 case (40 lb)', '2 cases (40 lb each)' or '3 gal'
       shortfall  raw par - on hand in the item's unit
     """
@@ -214,15 +274,16 @@ def order_plan(item):
     short = order_quantity(item)
     if short is None or short <= 0:
         return None
-    size = case_size_in_item_unit(item)
-    if size:
-        cases = max(int(math.ceil(short / size - 1e-9)), 0)
-        if cases == 0:
+    info = pack_order_info(item)
+    if info:
+        packs = max(int(math.ceil(short / info["size"] - 1e-9)), 0)
+        if packs == 0:
             return None
-        case_text = f"{units.fmt(item['vendor_case_amount'])} {item['vendor_case_unit']}"
-        text = (f"{cases} case ({case_text})" if cases == 1
-                else f"{cases} cases ({case_text} each)")
-        return {"qty": cases, "unit": "case", "by_case": True, "case_text": case_text,
+        word = info["word"]
+        name = word if packs == 1 else _PACK_PLURALS.get(word, word)
+        text = (f"{packs} {name} ({info['text']})" if packs == 1
+                else f"{packs} {name} ({info['text']} each)")
+        return {"qty": packs, "unit": word, "by_case": True, "case_text": info["text"],
                 "text": text, "shortfall": short}
     qty = order_quantity_whole(item)
     if not qty:

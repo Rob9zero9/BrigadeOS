@@ -18,7 +18,7 @@ from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, text
 
 # 0.3.8: the one standard list (20 units) plus tsp, tbsp, cup and pt for recipe lines
 MASTER = ["g", "kg", "oz", "lb", "mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
-          "each", "dozen", "can", "bottle", "case", "half case", "keg", "half keg", "bag",
+          "each", "dozen", "can", "#10 can", "bottle", "case", "half case", "keg", "half keg", "bag",
           "box", "pack"]
 STANDARD = [u for u in MASTER if u not in ("tsp", "tbsp", "cup", "pt")]
 

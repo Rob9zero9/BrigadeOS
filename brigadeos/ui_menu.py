@@ -6,8 +6,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from . import menu, rules, units
-from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, STEEL, confirm, modal, money_text,
-                        row_menu, searchable_combo, set_heading)
+from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, STEEL, StripedTreeview, confirm, hop_button,
+                        modal, money_text, row_menu, searchable_combo, set_heading)
 
 
 CLASS_STYLE = {
@@ -76,16 +76,25 @@ class MenuScreen(tk.Frame):
         tk.Label(top, text="Menu", font=(app.family, 20, "bold"),
                  fg=CHARCOAL, bg=BG).pack(side="left", padx=16)
         ttk.Button(top, text="Enter Sales…", command=self.enter_sales).pack(side="left")
-        ttk.Button(top, text="Recipes ›",
-                   command=lambda: app.show(RecipeListScreen, "recipe")).pack(
-                       side="left", padx=(8, 0))
-        ttk.Button(top, text="Inventory ›",
-                   command=lambda: app.show(InventoryScreen)).pack(side="left", padx=(8, 0))
-        self.period_label = tk.Label(top, text="", font=(app.family, 10), fg=STEEL, bg=BG)
-        self.period_label.pack(side="right")
-
+        # 0.3.13: the same quick hops as the other main screens
+        for key in ("inventory", "recipes", "cost"):
+            btn = hop_button(top, app, key)
+            btn.pack(side="left", padx=(8, 0))
+            setattr(self, f"{key}_btn", btn)
+        # 0.3.13: Sales period sits on the tab row, right side, so the hop buttons
+        # keep their room on a 1024-wide window (same layout as Inventory's allergen note).
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, pady=12)
+        self.period_label = tk.Label(self, text="", font=(app.family, 10), fg=STEEL, bg=BG)
+        def _place_period(_e=None):
+            if not self.nb.winfo_ismapped():
+                return
+            self.period_label.place(in_=self.nb, relx=1.0, x=-8, y=6, anchor="ne")
+            self.period_label.lift()
+        self._place_period = _place_period
+        self.nb.bind("<Configure>", _place_period, add="+")
+        self.nb.bind("<Map>", _place_period, add="+")
+        self.bind("<Map>", _place_period, add="+")
         self.trees = {}
         ala = [("name", "Description", 200, "w"),
                ("allergens", "Allergens", 160, "w"),
@@ -106,7 +115,7 @@ class MenuScreen(tk.Frame):
             frame = tk.Frame(self.nb, bg=BG)
             self.nb.add(frame, text=section)
             cols = batch if section == menu.SECTION_BATCH else ala
-            tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
+            tree = StripedTreeview(frame, columns=[c[0] for c in cols], show="headings",
                                 selectmode="browse")
             for k, t, w, a in cols:
                 set_heading(tree, k, t, w, a, stretch=(k == "name"))
@@ -149,6 +158,8 @@ class MenuScreen(tk.Frame):
         p = self.app.db.get_sales_period(self.period_id())
         text = f"Sales period: {p['name']}" if p else "Sales period: not set"
         self.period_label.config(text=text)
+        if hasattr(self, "_place_period"):
+            self._place_period()
 
     def refresh(self):
         self.show_period()
@@ -292,13 +303,17 @@ class MenuItemDialog(tk.Toplevel):
         self.price_label.grid(row=9, column=0, sticky="w", pady=(10, 0))
         ttk.Entry(self, textvariable=self.price_var, width=14).grid(
             row=9, column=1, sticky="w", pady=(10, 0))
+        # 0.3.13: why the price moves with the Cost Card, or why it does not
+        self.price_note = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10),
+                                   wraplength=520, justify="left", anchor="w")
+        self.price_note.grid(row=10, column=0, columnspan=4, sticky="w")
 
         self.preview = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10),
                                 wraplength=520, justify="left")
-        self.preview.grid(row=10, column=0, columnspan=4, sticky="w", pady=(12, 4))
+        self.preview.grid(row=11, column=0, columnspan=4, sticky="w", pady=(8, 4))
 
         btns = tk.Frame(self, bg=BG)
-        btns.grid(row=11, column=0, columnspan=4, sticky="e", pady=(8, 0))
+        btns.grid(row=12, column=0, columnspan=4, sticky="e", pady=(8, 0))
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
         ttk.Button(btns, text="Save", command=self.save).pack(side="right", padx=8)
 
@@ -414,6 +429,7 @@ class MenuItemDialog(tk.Toplevel):
         flags = menu.rolled_allergens(self.app.db, d)
         self.allergen_auto.config(text="Contains: " + ", ".join(flags) if flags else "Contains: —")
         self.preview.config(text=menu.preview_text(self.app.db, d, self.app.db.currency()))
+        self.price_note.config(text=menu.price_sync_note(d))
 
     def add_side(self):
         SideDialog(self, self.app, self._side_added)
@@ -445,8 +461,10 @@ class MenuItemDialog(tk.Toplevel):
                                  parent=self)
             return
         fields = {k: d[k] for k in ("name", "section", "recipe_id", "item_id",
-                                    "menu_price", "extra_allergens")}
+                                    "extra_allergens")}
         try:
+            # The price is saved LAST, after the sides: a Menu item with no sides passes its
+            # price to the Cost Card; one with sides keeps it to itself.
             if self.mid:
                 self.app.db.update_menu_item(self.mid, **fields)
                 mid = self.mid
@@ -458,6 +476,7 @@ class MenuItemDialog(tk.Toplevel):
                 self.app.db.add_menu_side(mid, recipe_id=s.get("recipe_id"),
                                           item_id=s.get("item_id"),
                                           amount=s.get("amount"), unit=s.get("unit") or "")
+            self.app.db.update_menu_item(mid, menu_price=d["menu_price"])
         except ValueError as err:
             messagebox.showerror("Menu Item", str(err), parent=self)
             return

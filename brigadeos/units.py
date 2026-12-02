@@ -13,7 +13,7 @@ MILLILITERS = {"L": 1000.0, "mL": 1.0, "gal": 3785.411784, "qt": 946.352946,
 # containers (each, can, bottle, bag, box, pack, keg, half keg) are ONE container each; what
 # is in it (750 mL, 15.5 gal) goes in Purchase Weight or Volume. A dozen is 12. A case is the
 # Pack Count (how many in it, typed on the item, never guessed), and a half case is half that.
-COUNT = {"each": 1.0, "dozen": 12.0, "can": 1.0, "bottle": 1.0, "keg": 1.0, "half keg": 1.0,
+COUNT = {"each": 1.0, "dozen": 12.0, "can": 1.0, "#10 can": 1.0, "bottle": 1.0, "keg": 1.0, "half keg": 1.0,
          "bag": 1.0, "box": 1.0, "pack": 1.0}
 CASES = {"case": 1.0, "half case": 0.5}
 
@@ -21,7 +21,7 @@ WEIGHT_UNITS = ["g", "kg", "oz", "lb"]
 # every volume a recipe line can use (tsp, tbsp, cup and pt stay for recipe lines)
 VOLUME_UNITS = ["mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
 STANDARD_VOLUMES = ["mL", "L", "fl oz", "qt", "gal"]
-COUNT_UNITS = ["each", "dozen", "can", "bottle", "case", "half case", "keg", "half keg",
+COUNT_UNITS = ["each", "dozen", "can", "#10 can", "bottle", "case", "half case", "keg", "half keg",
                "bag", "box", "pack"]
 # THE standard unit list: On Hand, Purchase Weight or Volume, and Vendor Sells By, in every
 # storage area. No filtering by area: a can of tomatoes and a can of beer are both a can.
@@ -49,7 +49,7 @@ MILLILITERS["ml"] = MILLILITERS["mL"]     # an old "ml" still converts (never sh
 
 # 0.3.8: the old short names an older BrigadeOS saved (or a person types) -> the one name.
 OLD_NAMES = {"btl": "bottle", "btls": "bottle", "bottles": "bottle", "bt": "bottle",
-             "cs": "case", "cases": "case", "ea": "each", "doz": "dozen", "dz": "dozen",
+             "cs": "case", "cases": "case", "#10can": "#10 can", "#10 cans": "#10 can", "ea": "each", "doz": "dozen", "dz": "dozen",
              "pk": "pack", "pkg": "pack", "bx": "box", "cans": "can", "bags": "bag",
              "kegs": "keg", "half-keg": "half keg", "half-case": "half case"}
 

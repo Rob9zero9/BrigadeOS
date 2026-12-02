@@ -7,6 +7,8 @@ DISABLED_FG = "#A3A9AF"
 LOW_BG = "#F6D5D0"
 LOW_FG = "#8A1C12"
 ALLERGEN_FG = "#8A5A00"
+ZEBRA_BG = "#F4F5F7"     # 0.3.13: the quiet stripe on every other table row (white between)
+ZEBRA_TAG = "zebra"
 
 HEADLESS_DIALOGS = False  # tests set this so dialogs don't wait for the window manager
 
@@ -836,3 +838,101 @@ def order_entries(ids, iid, edit, delete, insert=None, move=None, extra=()):
     if extra:
         out += [None] + list(extra)
     return out
+
+
+# ---- 0.3.13: zebra stripes on the table screens ----------------------------------------
+from tkinter import ttk as _ttk_z
+
+
+class StripedTreeview(_ttk_z.Treeview):
+    """A Treeview whose every other row is shaded a very light gray (#F4F5F7). A status
+    tint always wins: a row that already carries a tag with its own background (red LOW
+    rows, gold or BCG rows, a vendor heading) is never striped, so the status colour shows
+    exactly as before. Rows with only a text colour (allergen amber, grey notes) still
+    get the stripe behind them. The selection highlight is unchanged."""
+
+    def __init__(self, master=None, **kw):
+        super().__init__(master, **kw)
+        self.tag_configure(ZEBRA_TAG, background=ZEBRA_BG)
+        self._stripe_job = None
+
+    def _has_status_bg(self, tags):
+        for tag in tags:
+            if tag == ZEBRA_TAG:
+                continue
+            try:
+                if self.tag_configure(tag, "background"):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def insert(self, parent, index, iid=None, **kw):
+        tags = tuple(kw.get("tags") or ())
+        tags = tuple(t for t in tags if t != ZEBRA_TAG)
+        at_end = index in ("end", "END")
+        if at_end and len(self.get_children(parent)) % 2 == 1 and not self._has_status_bg(tags):
+            tags += (ZEBRA_TAG,)
+        kw["tags"] = tags
+        new = super().insert(parent, index, iid, **kw) if iid is not None \
+            else super().insert(parent, index, **kw)
+        if not at_end:
+            self.restripe_soon()
+        return new
+
+    def delete(self, *items):
+        super().delete(*items)
+        self.restripe_soon()
+
+    def move(self, item, parent, index):
+        super().move(item, parent, index)
+        self.restripe_soon()
+
+    def restripe_soon(self):
+        if self._stripe_job is None:
+            try:
+                self._stripe_job = self.after_idle(self.restripe)
+            except Exception:
+                self._stripe_job = None
+
+    def restripe(self, parent=""):
+        """Put the stripe back in step with the row order (after a delete or a move)."""
+        self._stripe_job = None
+        try:
+            for i, iid in enumerate(self.get_children(parent)):
+                tags = tuple(t for t in self.item(iid, "tags") if t != ZEBRA_TAG)
+                if i % 2 == 1 and not self._has_status_bg(tags):
+                    tags += (ZEBRA_TAG,)
+                if tags != tuple(self.item(iid, "tags")):
+                    self.item(iid, tags=tags)
+        except Exception:                       # the table was closed in the meantime
+            pass
+
+
+# ---- 0.3.13: the same quick-hop buttons on every main screen ---------------------------
+HOP_TEXT = {"inventory": "Inventory ›", "recipes": "Recipes ›", "cost": "Cost Cards ›",
+            "menu": "Menu ›"}
+
+
+def go_hop(app, key):
+    """Open Inventory, Recipe Manager, the Cost Cards list or Menu."""
+    if key == "inventory":
+        from .ui import InventoryScreen
+        app.show(InventoryScreen)
+    elif key == "recipes":
+        from .ui_recipes import RecipeListScreen
+        app.show(RecipeListScreen, "recipe")
+    elif key == "cost":
+        from .ui_recipes import RecipeListScreen
+        app.show(RecipeListScreen, "cost")
+    elif key == "menu":
+        from .ui_menu import MenuScreen
+        app.show(MenuScreen)
+    else:
+        raise KeyError(key)
+
+
+def hop_button(parent, app, key, **kw):
+    """One quick-hop button (not packed). Its text is the Title Case label with a ›."""
+    from tkinter import ttk
+    return ttk.Button(parent, text=HOP_TEXT[key], command=lambda: go_hop(app, key), **kw)

@@ -14,7 +14,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from . import costing, pdf, purchase, rules, units
 from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
-from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm,
+from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, StripedTreeview,
+                        confirm, hop_button,
                         focus_list, modal, money_text, release_grab, restore_grab,
                         searchable_combo, unit_combo)
 from .ui_common import RIGHT_CLICK, build_menu, order_entries, row_menu
@@ -59,19 +60,36 @@ class RecipeListScreen(tk.Frame):
                  font=(app.family, 20, "bold"), fg=CHARCOAL, bg=BG).pack(side="left", padx=8)
         ttk.Button(top, text="Inventory ›", command=self.show_inventory).pack(side="left")
         # 0.3.12: toggle between the two list views, next to Inventory ›
+        # 0.3.13: and Menu › after it, so every main screen can hop to the others
         hop = "Recipes ›" if view == "cost" else "Cost Cards ›"
-        ttk.Button(top, text=hop, command=self.show_other_list).pack(side="left", padx=(8, 0))
-        tk.Label(top, text="Each dish is one record: a Cost Card and a Recipe.",
+        self.hop_btn = ttk.Button(top, text=hop, command=self.show_other_list)
+        self.hop_btn.pack(side="left", padx=(8, 0))
+        self.menu_btn = hop_button(top, app, "menu")
+        self.menu_btn.pack(side="left", padx=(8, 0))
+        # 0.3.13: quick search. The whole list stays; the blue highlight jumps to the match.
+        srow = tk.Frame(self, bg=BG)
+        srow.pack(fill="x", pady=(10, 0))
+        tk.Label(srow, text="Search:", font=(app.family, 11), fg=CHARCOAL, bg=BG).pack(side="left")
+        self.search_var = tk.StringVar()
+        self.search_entry = ttk.Entry(srow, textvariable=self.search_var, width=32)
+        self.search_entry.pack(side="left", padx=(8, 8))
+        tk.Label(srow, text="Type a name; press Enter to open it.", font=(app.family, 10),
+                 fg=STEEL, bg=BG).pack(side="left")
+        # 0.3.13: the helper line moved down here so the header never clips it at 1024 wide
+        tk.Label(srow, text="Each dish is one record: a Cost Card and a Recipe.",
                  font=(app.family, 10), fg=STEEL, bg=BG).pack(side="right")
+        self.search_var.trace_add("write", lambda *a: self.jump_to_match())
+        self.search_entry.bind("<Return>", self.open_match)
+        self.search_entry.bind("<Down>", lambda e: (self.focus_list(), "break")[1])
         cols = [("name", self.noun.capitalize(), 240, "w"), ("station", "Station", 140, "w"),
                 ("portions", "Portions", 80, "e"), ("portion", "Portion cost", 110, "e"),
                 ("sell", "Selling price", 110, "e"), ("flag", "Allergens", 250, "w")]
-        self.tree = ttk.Treeview(self, columns=[c[0] for c in cols], show="headings",
+        self.tree = StripedTreeview(self, columns=[c[0] for c in cols], show="headings",
                                  selectmode="browse")
         for k, t, w, a in cols:
             set_heading(self.tree, k, t, w, a, stretch=(k == "name"))
         self.tree.tag_configure("allergen", foreground=ALLERGEN_FG)
-        self.tree.pack(fill="both", expand=True, pady=12)
+        self.tree.pack(fill="both", expand=True, pady=(8, 12))
         self.tree.bind("<Double-1>", lambda e: self.open())
         self.tree.bind("<Return>", lambda e: self.tree.selection() and self.open())
         row_menu(self.tree, lambda iid: (
@@ -84,6 +102,59 @@ class RecipeListScreen(tk.Frame):
         ttk.Button(bar, text="Open", command=self.open).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
         self.refresh()
+        self.after_idle(self._focus_search)
+
+    def _focus_search(self):
+        try:
+            self.search_entry.focus_set()
+        except tk.TclError:
+            pass
+
+    def find_match(self, query):
+        """The row id of the first recipe whose name starts with the typed text, else the
+        first that contains it (any case). None for a blank box or no match."""
+        q = (query or "").strip().casefold()
+        if not q:
+            return None
+        rows = [(iid, (self.tree.set(iid, "name") or "").casefold())
+                for iid in self.tree.get_children()]
+        for iid, name in rows:
+            if name.startswith(q):
+                return iid
+        for iid, name in rows:
+            if q in name:
+                return iid
+        return None
+
+    def jump_to_match(self):
+        """Move the blue highlight to the match. The list is never filtered."""
+        iid = self.find_match(self.search_var.get())
+        if iid is None:
+            self.tree.selection_remove(*self.tree.selection())
+            kids = self.tree.get_children()
+            if kids and not (self.search_var.get() or "").strip():
+                self.tree.selection_set(kids[0])          # a cleared box: back to the top row
+                self.tree.focus(kids[0])
+                self.tree.see(kids[0])
+            return None
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        self.tree.see(iid)
+        return iid
+
+    def open_match(self, _e=None):
+        if self.find_match(self.search_var.get()) is None:
+            return "break"
+        self.jump_to_match()
+        self.open()
+        return "break"
+
+    def focus_list(self):
+        sel = self.tree.selection()
+        if not sel and self.tree.get_children():
+            self.tree.selection_set(self.tree.get_children()[0])
+            self.tree.focus(self.tree.get_children()[0])
+        self.tree.focus_set()
 
     def show_inventory(self):
         """Jump to Inventory (the same screen Home > Inventory opens)."""
@@ -105,6 +176,8 @@ class RecipeListScreen(tk.Frame):
                                      money(self.app, card["portion_cost"]),
                                      money(self.app, card["selling_price"]), flag))
         focus_list(self.tree)
+        if hasattr(self, "search_var") and self.search_var.get().strip():
+            self.jump_to_match()
 
     def new(self):
         name = simpledialog.askstring(title_case(f"New {self.noun}"), f"{self.noun.capitalize()} name:",
@@ -169,16 +242,20 @@ class DishScreen(tk.Frame):
                    style="Small.TButton").pack(side="right")
         # 0.3.11: jump to Inventory to fix an ingredient price, packed left of Scale
         # so it stays next to Recipe and is never hidden by a long title.
+        # 0.3.13: Menu › sits right of Inventory ›, packed first so Inventory stays next to Recipe
+        self.menu_btn = hop_button(top, app, "menu", style="Small.TButton",
+                                   width=0)
+        self.menu_btn.pack(side="right", padx=(0, 4))
         self.inv_btn = ttk.Button(top, text="Inventory ›", command=self.show_inventory,
-                                  style="Small.TButton")
+                                  style="Small.TButton", width=0)
         self.inv_btn.pack(side="right", padx=(0, 4))
         self.name_var = tk.StringVar(value=self.recipe["name"])
         self.view_btns = {}
         # Pack the view buttons on the right, just left of Inventory / Scale / Print /
         # Save PDF, so a long name never hides them.
         for key, label in (("recipe", "Recipe"), ("cost", "Cost Card")):
-            b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k), width=-11,
-                           style="Small.TButton")
+            b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k),
+                           width=0, style="Small.TButton")
             b.pack(side="right", padx=(6, 0) if key == "cost" else (0, 4))
             self.view_btns[key] = b
         # width 26 still fits names like "Okonomiyaki Sauce"; leftover space expands,
@@ -709,7 +786,7 @@ class DishScreen(tk.Frame):
     def make_tree(self, parent, cols, height):
         frame = tk.Frame(parent, bg=BG)
         frame.pack(fill="both", expand=True)
-        tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
+        tree = StripedTreeview(frame, columns=[c[0] for c in cols], show="headings",
                             selectmode="browse", height=height)
         for k, t, w, a in cols:
             set_heading(tree, k, t, w, a, stretch=(k in ("name", "text")))

@@ -9,6 +9,7 @@ from tkinter import messagebox, ttk
 
 from . import pdf, rules, units
 from .labels import title_case
+from .ui_common import StripedTreeview  # noqa: F401
 from .ui_common import (BG, CHARCOAL, STEEL, confirm, focus_list, modal, row_menu,
                         set_heading)
 from .ui_count import _PrintMixin
@@ -44,7 +45,7 @@ class YieldsScreen(_PrintMixin, tk.Frame):
         for cat in rules.YIELD_CATEGORIES:
             page = tk.Frame(self.nb, bg=BG)
             self.nb.add(page, text=cat)
-            tree = ttk.Treeview(page, columns=[c[0] for c in COLS], show="headings",
+            tree = StripedTreeview(page, columns=[c[0] for c in COLS], show="headings",
                                 selectmode="browse")
             for k, t, w, a in COLS:
                 set_heading(tree, k, t, w, a, stretch=(k in ("item", "notes")))

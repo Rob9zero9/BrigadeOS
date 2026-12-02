@@ -56,7 +56,7 @@ class SaveAndLoad(unittest.TestCase):
 
     def test_area_order_and_units_match_spec(self):
         self.assertEqual(rules.AREAS, ["Dry", "Cold", "Freezer", "House-Made", "Bar", "Chemical"])
-        self.assertEqual(rules.UNITS, ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"])  # 0.3.8 standard list
+        self.assertEqual(rules.UNITS, ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "#10 can", "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"])  # 0.3.8 standard list
 
     def test_bad_input_is_refused(self):
         for bad in (purchased(description="  "), purchased(unit="bushel"),

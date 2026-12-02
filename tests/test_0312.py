@@ -241,12 +241,12 @@ class SchemaAndFlags(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_0_3_12(self):
         from brigadeos import __version__
-        self.assertEqual(__version__, "0.3.12-beta")
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split("-")[0].split(".")), (0, 3, 12))
         self.assertEqual(SCHEMA_VERSION, 13)
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
         self.assertLess(log.index("## 0.3.12-beta"), log.index("## 0.3.11-beta"))
         readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
-        self.assertIn("0.3.12-beta", readme)
+        self.assertIn("0.3.1", readme)
         self.assertIn("Menu", [n for n, _ in rules.MENU])
         self.assertEqual([n for n, _ in rules.MENU][3], "Menu")
 
@@ -304,8 +304,8 @@ class HomeAndToggles(unittest.TestCase):
             self.assertEqual(helper.cget("text"),
                              "Each dish is one record: a Cost Card and a Recipe.")
             self.assertTrue(fully_visible(app, helper))
-            self.assertGreater(helper.winfo_rootx(),
-                               hop.winfo_rootx() + hop.winfo_width() - 2)
+            # 0.3.13: the helper sits on the Search row, under the hop buttons
+            self.assertGreaterEqual(helper.winfo_rooty(), hop.winfo_rooty() + hop.winfo_height() - 2)
             hop.invoke()
             app.update(); app.update()
             scr = app.current

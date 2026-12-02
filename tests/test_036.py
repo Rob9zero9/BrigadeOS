@@ -459,7 +459,7 @@ class VolumeAndBarUnits(unittest.TestCase):
         for u in ("L", "mL", "gal", "fl oz", "bottle", "keg", "half keg"):   # 0.3.8: bottle
             self.assertIn(u, units.MASTER_UNITS)
             units.to_base(1, u)
-        self.assertEqual(units.COUNT_UNITS, ["each", "dozen", "can", "bottle", "case",
+        self.assertEqual(units.COUNT_UNITS, ["each", "dozen", "can", "#10 can", "bottle", "case",
                                              "half case", "keg", "half keg", "bag", "box",
                                              "pack"])
         self.assertEqual(units.normalize("btl"), "bottle")

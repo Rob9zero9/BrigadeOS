@@ -18,7 +18,7 @@ from brigadeos.db import SCHEMA_VERSION, Database  # noqa: E402
 from test_031 import dialogs, make_app, texts  # noqa: E402
 from test_032 import gui  # noqa: E402
 
-STANDARD = ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can",
+STANDARD = ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "#10 can",
             "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"]
 
 
@@ -127,7 +127,7 @@ class PackSizePresets(unittest.TestCase):
         labels = rules.PACK_SIZE_LABELS
         self.assertIn("case", labels)
         self.assertIn("can", labels)
-        self.assertFalse(any(any(ch.isdigit() for ch in l) for l in labels))
+        self.assertFalse(any(any(ch.isdigit() for ch in l) for l in labels if l != "#10 can"))
 
     def test_case_size_comes_from_the_pack_count(self):
         f = rules.pack_size_amount
@@ -619,7 +619,7 @@ class RecipePageButtons(unittest.TestCase):
             app.update()
             box = d.pack_cb                    # 0.3.9: the 20-unit standard list
             self.assertEqual(int(box.cget("height")), len(box.cget("values")))
-            self.assertLessEqual(len(box.cget("values")), 20)   # never runs off the screen
+            self.assertLessEqual(len(box.cget("values")), 21)   # never runs off the screen
             d.destroy()
             app.show(DishScreen, r, "recipe")
             app.update()

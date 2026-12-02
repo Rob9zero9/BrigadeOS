@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.3.13-beta (2026-12-02) - whole packs, Search, striped tables, quick hops, synced Menu Price
+
+**Edit Item and the Order Sheet**
+- The Vendor Only Sells Full Packs tick box is gone. A pack is always a whole pack: the
+  Order Sheet orders whole packs, the way the Bought as row says. For one thing from the
+  store, type 1 each, or 1 bottle of 500 mL.
+- Fixed: a Bought as of 1 case of 12 kg (or 1 box of 5 lb, 1 case of 6 #10 can) could
+  not be saved ("The vendor case size (case) has to convert to this item's unit (kg).
+  Pick a matching unit.") and could break the Order Sheet. All of them save and order
+  cleanly now. Items with a pack size order whole packs when they run low
+  (for example "2 cases (12 kg each)").
+- #10 can is a new unit in every unit list (Bought as, On Hand, Purchase, recipe lines).
+  It counts as one each, and works with Label Net Weight and Drained Weight.
+- Nothing changes in the file format. Older items that had a typed Vendor sells by size keep
+  it, and keep ordering by that size.
+
+**Recipe Manager**
+- A Search box sits above the list. Type a name and the blue highlight jumps to the first
+  match (a name that starts with the text comes first; any letter case). The list is not
+  filtered. Press Enter in the box, or double-click a row, to open it. Clearing the box
+  puts the highlight back on the top row.
+
+**All the tables**
+- A very light grey stripe (#F4F5F7) on every other row in Inventory, Count, Order Sheet,
+  Recipe Manager, Cost Cards, the ingredient and step tables, Yields and the Menu. Red LOW
+  rows, gold allergen text and the Menu's Star / Plowhorse / Puzzle / Dog colours still win
+  over the stripe. Baker's Percentage, Settings & Backup and How to Use are unchanged.
+
+**Quick hops**
+- Inventory, Recipe Manager, Cost Cards and the Menu each have the same hop buttons, so you
+  can go straight to Inventory, Recipes (or Cost Cards) and Menu without returning Home.
+  The Cost Card and Recipe screen gets Menu › next to Inventory ›. The "Each dish is one
+  record" line moved down beside Search so no header is clipped at 1024×768. The Menu's
+  Sales period line sits on the right of the tab row, so it is not clipped by Cost Cards ›.
+
+**Menu Price**
+- A Menu item made from a recipe, with no included sides, shares that recipe's Menu Price:
+  editing it in Edit Menu Item updates the Cost Card, and editing Menu Price ($) on the Cost
+  Card updates every such Menu item. A Menu item with included sides keeps its own Menu
+  Price, and Edit Menu Item says so under the price.
+
 ## 0.3.12-beta (2026-12-02) - Menu, Batch / Catering, sales and BCG classes
 
 **Home**
