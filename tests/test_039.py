@@ -17,8 +17,7 @@ from test_031 import dialogs, make_app, texts  # noqa: E402
 from test_032 import gui  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-STANDARD = ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "#10 can",
-            "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"]
+STANDARD = ["g", "kg", "oz", "lb", "mL", "cL", "L", "fl oz", "qt", "gal", "cs", "ea", "dz", "cn", "#10 cn", "btl", "pk", "bg", "jar", "box", "slc", "ctn", "pail", "jug", "blk", "chb", "half cs", "keg", "half keg"]   # 0.3.14 short names
 
 
 def walk(w):
@@ -63,10 +62,11 @@ def allergen_dish(db):
 # ======================================================================
 class PackSizeList(unittest.TestCase):
     def test_pack_size_is_the_one_standard_list(self):
-        self.assertEqual(rules.PACK_SIZE_LABELS, STANDARD)
-        self.assertEqual(rules.PACK_SIZE_LABELS, list(units.STANDARD_UNITS))
+        # 0.3.14: the same units, containers first
+        self.assertEqual(sorted(rules.PACK_SIZE_LABELS), sorted(STANDARD))
+        self.assertEqual(rules.PACK_SIZE_LABELS, list(units.PACK_UNITS))
         for label in rules.PACK_SIZE_LABELS:          # no sizes built in, no keg sizes
-            if label != "#10 can":                       # 0.3.13: the one unit with a number
+            if label != "#10 cn":                       # 0.3.13: the one unit with a number
                 self.assertFalse(any(ch.isdigit() for ch in label), label)
             self.assertNotIn("Case of", label)
 
@@ -78,9 +78,9 @@ class PackSizeList(unittest.TestCase):
 
     def test_a_typed_size_still_counts_for_the_math(self):
         db = Database(":memory:")
-        i = db.add_item(dict(area="Bar", description="Stout", unit="bottle", price=6,
+        i = db.add_item(dict(area="Bar", description="Stout", unit="btl", price=6,
                              pack_size="1 L bottle", net_weight=1100, net_weight_unit="g",
-                             purchase_weight=1, weight_unit="bottle"))
+                             purchase_weight=1, weight_unit="btl"))
         self.assertAlmostEqual(costing.grams_per_ml(db.get_item(i)), 1.1)
 
 
@@ -90,18 +90,18 @@ class PackSizeOnScreen(unittest.TestCase):
         app, db = make_app()
         try:
             dlg = item_dialog(app, "Bar")
-            self.assertEqual(list(dlg.pack_cb.cget("values")), STANDARD)
+            self.assertEqual(sorted(dlg.pack_cb.cget("values")), sorted(STANDARD))  # 0.3.14 order
             self.assertNotEqual(str(dlg.pack_cb.cget("state")), "readonly")   # type your own
             self.assertEqual(int(dlg.pack_cb.cget("height")), len(STANDARD))
             t = " ".join(texts(dlg))
             self.assertIn("Bought As", t)
             # picking a plain unit fills nothing; typing your own fills nothing either
-            dlg.v["pack_size"].set("can")
+            dlg.v["pack_size"].set("cn")
             dlg.pack_cb.event_generate("<<ComboboxSelected>>")
             app.update()
             self.assertEqual(dlg.v["purchase_weight"].get(), "")
             dlg.v["pack_size"].set("750 mL bottle")
-            dlg.v["unit"].set("case")
+            dlg.v["unit"].set("cs")
             dlg.v["pack_count"].set("12")
             app.update()
             self.assertEqual(dlg.v["purchase_weight"].get(), "")

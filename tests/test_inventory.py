@@ -11,7 +11,7 @@ from brigadeos.db import Database
 
 
 def purchased(**kw):
-    d = dict(area="Dry", description="Tomatoes #10", on_hand=1, unit="case", par=4)
+    d = dict(area="Dry", description="Tomatoes #10", on_hand=1, unit="cs", par=4)
     d.update(kw)
     return d
 
@@ -33,7 +33,7 @@ class SaveAndLoad(unittest.TestCase):
         self.assertEqual(item["vendor"], "Sysco")
         self.assertEqual(item["price"], 31.5)
         self.assertEqual(item["par"], 4.0)
-        self.assertEqual(item["unit"], "case")
+        self.assertEqual(item["unit"], "cs")
 
     def test_edit_and_delete(self):
         i = self.db.add_item(purchased())
@@ -56,7 +56,7 @@ class SaveAndLoad(unittest.TestCase):
 
     def test_area_order_and_units_match_spec(self):
         self.assertEqual(rules.AREAS, ["Dry", "Cold", "Freezer", "House-Made", "Bar", "Chemical"])
-        self.assertEqual(rules.UNITS, ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "#10 can", "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"])  # 0.3.8 standard list
+        self.assertEqual(rules.UNITS, ["g", "kg", "oz", "lb", "mL", "cL", "L", "fl oz", "qt", "gal", "cs", "ea", "dz", "cn", "#10 cn", "btl", "pk", "bg", "jar", "box", "slc", "ctn", "pail", "jug", "blk", "chb", "half cs", "keg", "half keg"])  # 0.3.14 standard list
 
     def test_bad_input_is_refused(self):
         for bad in (purchased(description="  "), purchased(unit="bushel"),
@@ -105,7 +105,7 @@ class LowParRule(unittest.TestCase):
     def test_below_par_is_low(self):
         it = self.item(on_hand=1, par=4)
         self.assertTrue(rules.is_low(it))
-        self.assertEqual(rules.order_quantity(it), 3)  # 4 - 1 = 3 cases
+        self.assertEqual(rules.order_quantity(it), 3)  # 4 - 1 = 3 cs
 
     def test_at_par_is_not_low(self):
         it = self.item(on_hand=4, par=4)

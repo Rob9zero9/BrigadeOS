@@ -10,7 +10,7 @@ class CostError(ValueError):
     pass
 
 
-BASE_NAME = {"weight": "g", "volume": "mL", "count": "each", "case": "case"}
+BASE_NAME = {"weight": "g", "volume": "mL", "count": "ea", "case": "cs"}
 
 
 def item_cost_per_base(db, item, _seen=None):
@@ -30,6 +30,12 @@ def item_cost_per_base(db, item, _seen=None):
         # 0.3.8: or by a count (1 case of 24, 1 bottle): the price is for that many.
         dim, grams = units.to_base(item["purchase_weight"], item["weight_unit"],
                                    item.get("pack_count"))
+        # 0.3.14: a drained weight per can turns the gross grams into what you serve
+        # (#10 cn 2,840 g gross, 1,750 g drained for $7.00 = $7.00 / 1,750 g). Yield % is
+        # applied on top of that.
+        ratio = drained_ratio(item) if dim == "weight" else None
+        if ratio:
+            grams *= ratio
         return dim, item["price"] / grams / yield_frac
     # Otherwise the price covers one of the item's own unit (1 qt, 1 each, 1 case...).
     dim, base = units.to_base(1.0, item["unit"], item.get("pack_count"))
@@ -83,6 +89,109 @@ def can_weight(item):
         if amt and u in units.GRAMS:
             return amt * units.GRAMS[u], kind, amt, u
     return None
+
+
+# ---- 0.3.14: three-tier Bought As (1 cs x 6 cn x 2890 g) and drained weight -------------
+def outer_unit(item):
+    """The Purchased Pack unit (cs, bg, blk ...) when it is a plain unit from the list, else
+    None (an older free-text label like 'Case of 12 fl oz cans' is never guessed at)."""
+    label = units.normalize(" ".join((item.get("pack_size") or "").split()))
+    return label if label in units.COUNT or label in units.CASES else None
+
+
+def containers(item):
+    """How many inner containers the price buys: Purchased Pack x Case Ct (1 cs x 6 cn = 6)."""
+    return (item.get("pack_count") or 1) * (item.get("case_count") or 1)
+
+
+def drained_ratio(item):
+    """Drained grams / gross grams for ONE container, when the Bought As total is a weight
+    and a drained weight is typed (it is typed for one can). None otherwise, or when the
+    drained weight is more than one container holds (that is refused on Save)."""
+    d, du = item.get("drained_weight"), item.get("drained_weight_unit")
+    pw, wu = item.get("purchase_weight"), units.normalize(item.get("weight_unit"))
+    if not (d and du in units.GRAMS and pw and wu in units.GRAMS):
+        return None
+    per = pw * units.GRAMS[wu] / containers(item)
+    drained = d * units.GRAMS[du]
+    if per <= 0 or drained <= 0 or drained > per + 1e-6:
+        return None
+    return min(drained / per, 1.0)
+
+
+def pack_tiers(item):
+    """What the Bought As row says ONE of each tier holds, in the item's cost base (g, mL
+    or ea). None when there is no total, or it is counted in older case units.
+      dim         'weight', 'volume' or 'count'
+      total       the total the price buys (base units, gross)
+      per         {unit: base in one} for the Purchased Pack unit and the Case Ct unit
+      outer, middle, middle_count, containers
+    1 cs x 6 cn x 2890 g -> per = {'cs': 17340, 'cn': 2890};
+    4 blk x 160 slc     -> per = {'blk': 160} (slc is the inner unit itself)."""
+    pw, wu = item.get("purchase_weight"), units.normalize(item.get("weight_unit"))
+    if not pw or not wu or wu in units.CASES:
+        return None
+    try:
+        dim, total = units.to_base(pw, wu)
+    except units.UnitError:
+        return None
+    if not total or total <= 0:
+        return None
+    pc = item.get("pack_count") or 1
+    cc = item.get("case_count") or 1
+    cu = units.normalize(item.get("case_unit")) or None
+    outer = outer_unit(item)
+    per = {}
+    if outer and outer != wu:
+        per[outer] = total / pc
+    if cu and cu != wu and cu in units.COUNT:
+        per[cu] = total / (pc * cc)
+    return {"dim": dim, "total": total, "per": per, "outer": outer, "middle": cu,
+            "middle_count": cc, "containers": pc * cc, "inner": wu}
+
+
+def unit_base(item, unit, ep=True):
+    """(dimension, base units in ONE `unit` of this item). A Bought As tier unit (the
+    Purchased Pack or Case Ct unit) is read from the row: 1 bg of 3 kg -> ('weight', 3000).
+    With ep=True, a drained weight is applied too (1 #10 cn = 1,750 g drained), matching
+    item_cost_per_base. Anything else is the plain unit (1 kg = 1,000 g, 1 dz = 12 ea)."""
+    unit = units.normalize(unit)
+    if item and not rules.is_house_made(item.get("area")):
+        tiers = pack_tiers(item)
+        if tiers and unit in tiers["per"]:
+            base = tiers["per"][unit]
+            if ep and tiers["dim"] == "weight":
+                base *= drained_ratio(item) or 1.0
+            return tiers["dim"], base
+    return units.to_base(1.0, unit, item.get("pack_count") if item else None)
+
+
+def on_hand_fit_problem(item):
+    """0.3.14: '' when On Hand can be counted in this unit (it is a Bought As tier unit, or
+    converts to one: 1 bg of 3 kg, 1 btl of 1 L, 12 pk of 12 ea), else a plain message."""
+    if rules.is_house_made(item.get("area")):
+        return ""
+    tiers = pack_tiers(item)
+    unit = units.normalize(item.get("unit"))
+    if not tiers or not unit:
+        return ""
+    try:
+        dim, _b = unit_base(item, unit, ep=False)
+    except units.UnitError:
+        return ""
+    if dim == tiers["dim"] or dim == "case" and item.get("pack_count"):
+        return ""
+    if dim != "case" and item_base_per(item, tiers["dim"], dim) is not None:
+        return ""
+    allowed = [u for u in (tiers["outer"], tiers["middle"]) if u]
+    allowed += {"weight": ["g", "kg", "oz", "lb"], "volume": ["mL", "L", "fl oz", "gal"],
+                "count": [tiers["inner"]]}[tiers["dim"]]
+    seen = []
+    for u in allowed:
+        if u not in seen:
+            seen.append(u)
+    return (f"On Hand is counted in {unit}, but the Bought As row has nothing in {unit}. "
+            f"Count On Hand in one of: {', '.join(seen)}.")
 
 
 def weight_note(item):
@@ -167,13 +276,13 @@ def _no_bridge(item, have, want, unit):
     if have == "count" and want == "weight":
         return (f"{name} is counted ({item.get('unit')}), so {unit} can't be costed yet. "
                 "Add its Label Net Weight in Inventory (what one weighs, like 400 g), "
-                "or use each, can, dozen or case here.")
+                "or use ea, cn, dz or cs here.")
     if have == "count" and want == "volume":
         return (f"{name} is counted ({item.get('unit')}), so {unit} can't be costed yet. "
-                "Type the volume of one in its Pack Size in Inventory (like 12 fl oz can), "
-                "or use each, can, dozen or case here.")
+                "Type the size of one in its Bought As row in Inventory (like 355 mL), "
+                "or use ea, cn, dz or cs here.")
     need = {"weight": "a weight (g, kg, oz, lb)", "volume": "a volume (mL, L, fl oz...)",
-            "count": "a count (each, can, dozen, case)", "case": "case"}[have]
+            "count": "a count (ea, cn, dz, cs)", "case": "cs"}[have]
     return f"{name}: amount must be in {need}."
 
 
@@ -217,15 +326,16 @@ def line_cost(db, line, factor=1.0, _seen=None):
     item = db.get_item(line["item_id"])
     dim, per_base = item_cost_per_base(db, item, _seen)
     unit = units.normalize(line["unit"])
-    ldim = units.dimension(unit, item.get("pack_count"))
+    # 0.3.14: a Bought As tier unit (1 bg, 1 cn, 1 blk) is read from the row first.
+    ldim, lbase = unit_base(item, unit)
     if ldim != dim:
         k = item_base_per(item, dim, ldim) if "case" not in (dim, ldim) else None
         if k is None:
             raise CostError(_no_bridge(item, dim, ldim, unit))
-        unit_cost = per_base * k * units.base_per_unit(unit, item.get("pack_count"))
+        unit_cost = per_base * k * lbase
         return {"item": item, "unit_cost": unit_cost,
                 "total": unit_cost * line["amount"] * factor}
-    unit_cost = per_base * units.base_per_unit(unit, item.get("pack_count"))
+    unit_cost = per_base * lbase
     return {"item": item, "unit_cost": unit_cost, "total": unit_cost * line["amount"] * factor}
 
 
@@ -280,6 +390,18 @@ def contains_text(names):
 
 
 def line_unit_choices(db, item):
+    """The units a costed line of this item can use, plus (0.3.14) the Bought As tier units
+    (cs, cn, bg ...) that the row says how much of the item they hold."""
+    out = _line_unit_choices(db, item)
+    tiers = pack_tiers(item) if not rules.is_house_made(item.get("area")) else None
+    if tiers:
+        for u in tiers["per"]:
+            if u not in out:
+                out.append(u)
+    return out
+
+
+def _line_unit_choices(db, item):
     """Units offered for a costed line of this item, all taken from the master unit list.
     Weight items: g, kg, oz, lb. Volume items: ml ... gal. Counted items: each, dozen, case
     (case only when the item has a pack count). A counted item with a can weight entered can
@@ -303,24 +425,24 @@ def line_unit_choices(db, item):
     if dim == "volume":
         return list(units.VOLUME_UNITS) + (list(units.WEIGHT_UNITS) if both else [])
     if dim == "count":
-        out = ["each", "dozen"] + (["case", "half case"] if item.get("pack_count") else [])
+        out = ["ea", "dz"] + (["cs", "half cs"] if item.get("pack_count") else [])
         if item.get("unit") in units.COUNT:
             out.append(item["unit"])                 # its own container: bottle, bag, keg ...
         if can_weight(item):
-            out += ["can"] + units.WEIGHT_UNITS
+            out += ["cn"] + units.WEIGHT_UNITS
         if one_size(item)[1]:
             out += units.VOLUME_UNITS
         return [u for u in units.MASTER_UNITS if u in out]
     if dim == "case":
-        return ["case", "half case"]
+        return ["cs", "half cs"]
     return list(units.MASTER_UNITS)
 
 
 # ---- scaling (spec section 7) ---------------------------------------------------------
 KIND_WORDS = {"weight": "a weight (g, kg, oz or lb)",
-              "volume": "a volume (ml, L, tsp, tbsp, cup, fl oz, pt, qt or gal)",
-              "count": "a count (each, can, dozen or case)",
-              "case": "case"}
+              "volume": "a volume (mL, cL, L, tsp, tbsp, cup, fl oz, pt, qt or gal)",
+              "count": "a count (ea, cn, dz or cs)",
+              "case": "cs"}
 
 
 def parse_new_amount(raw):
@@ -353,6 +475,21 @@ def convert_for_scale(amount, from_unit, to_unit, item=None, name=""):
     and a volume for one); without both, BrigadeOS does not guess:
     that gets a plain message instead."""
     pack = item.get("pack_count") if item else None
+    tiers = pack_tiers(item) if item and not rules.is_house_made(item.get("area")) else None
+    if tiers and (units.normalize(from_unit) in tiers["per"]
+                  or units.normalize(to_unit) in tiers["per"]):
+        # 0.3.14: a Bought As tier unit (2 cn of 2890 g, 1 bg of 3 kg) converts through the row
+        try:
+            d1, b1 = unit_base(item, from_unit)
+            d2, b2 = unit_base(item, to_unit)
+        except units.UnitError as e:
+            raise CostError(str(e))
+        if d1 == d2:
+            return amount * b1 / b2
+        if "case" not in (d1, d2):
+            k = item_base_per(item, d2, d1)
+            if k is not None:
+                return amount * b1 * k / b2
     try:
         d1 = units.dimension(from_unit, pack)
         d2 = units.dimension(to_unit, pack)

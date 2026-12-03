@@ -55,6 +55,16 @@ def money_text(v, cur=None):
     return f"{v:.4f}".rstrip("0")
 
 
+def parse_number(text):
+    """0.3.14: a number typed in any box, with thousands commas allowed (2,890 -> 2890.0).
+    Raises ValueError when it is not a number. '1,5' is not a thousands group: refused."""
+    import re
+    s = str(text if text is not None else "").strip().replace(" ", "")
+    if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", s):
+        s = s.replace(",", "")
+    return float(s)
+
+
 def unit_combo(parent, variable, values=None, width=8, **kw):
     """A unit drop-down from the one master list. The list opens tall enough to show every
     unit, and the dialog's grab is released while it is open so Up/Down and clicks work."""
@@ -202,6 +212,11 @@ def _bind_popdown_keys(cb):
             return "break"
         if not char or char < " " or char > "~":
             return
+        if str(cb.cget("state")) == "readonly":
+            # 0.3.14: a unit list jumps to the first unit that starts with the letters typed
+            if char != " " or getattr(cb, "_jump_buf", ""):
+                jump_to_match(cb, char)
+            return "break"
         try:
             cb.focus_set()
             cb.insert("insert", char)
@@ -540,6 +555,146 @@ def _sync_focus(event):
         pass
 
 
+def jump_to_match(cb, char):
+    """0.3.14: typing letters on a closed or open pick-only drop-down jumps to the first
+    value that starts with them ('c' -> cs, 'cn' -> cn, 'fl' -> fl oz). Pressing the same
+    letter again steps to the next value with that letter. Returns the value, or None."""
+    import time
+    values = [str(v) for v in (cb.cget("values") or ())]
+    if not values or not char:
+        return None
+    now = time.monotonic()
+    buf = getattr(cb, "_jump_buf", "")
+    if now - getattr(cb, "_jump_at", 0.0) > 1.0:
+        buf = ""
+    buf += char.lower()
+    cb._jump_at = now
+    hits = [v for v in values if v.lower().startswith(buf)]
+    if not hits and len(set(buf)) == 1:
+        # the same letter again: step through the values that start with it
+        hits = [v for v in values if v.lower().startswith(buf[0])]
+        if hits:
+            cur = cb.get()
+            i = (hits.index(cur) + 1) % len(hits) if cur in hits else 0
+            hits = hits[i:] + hits[:i]
+    if not hits:
+        buf = char.lower()
+        hits = [v for v in values if v.lower().startswith(buf)]
+    cb._jump_buf = buf
+    if not hits:
+        return None
+    pick = hits[0]
+    cb.set(pick)
+    pop, lb = _combo_popdown(cb)
+    if pop and lb:
+        try:
+            if int(cb.tk.call("winfo", "ismapped", pop)):
+                i = values.index(pick)
+                cb.tk.call(lb, "selection", "clear", 0, "end")
+                cb.tk.call(lb, "selection", "set", i)
+                cb.tk.call(lb, "activate", i)
+                cb.tk.call(lb, "see", i)
+        except Exception:
+            pass
+    try:
+        cb.event_generate("<<ComboboxSelected>>")
+    except Exception:
+        pass
+    return pick
+
+
+def _combo_jump(event):
+    w = event.widget
+    try:
+        if str(w.cget("state")) != "readonly":
+            return None
+    except Exception:
+        return None
+    ch = event.char
+    if not ch or ch < " " or ch > "~" or (ch == " " and not getattr(w, "_jump_buf", "")):
+        return None
+    jump_to_match(w, ch)
+    return "break"
+
+
+# ---- 0.3.14: right-click Cut / Copy / Paste / Select All in every typing box -----------
+EDIT_CLASSES = ("TEntry", "Entry", "TCombobox", "Text")
+
+
+def edit_menu_entries(w):
+    """[(label, callable or None)] for a typing box; None greys the entry out."""
+    try:
+        cls = w.winfo_class()
+    except Exception:
+        return []
+    state = ""
+    try:
+        state = str(w.cget("state"))
+    except Exception:
+        pass
+    editable = state not in ("readonly", "disabled")
+    if cls == "Text":
+        editable = state != "disabled"
+    has_sel = False
+    try:
+        if cls == "Text":
+            has_sel = bool(w.tag_ranges("sel"))
+        else:
+            has_sel = bool(w.selection_present())
+    except Exception:
+        pass
+    has_clip = False
+    try:
+        has_clip = bool(w.clipboard_get())
+    except Exception:
+        pass
+
+    def gen(ev):
+        return lambda: w.event_generate(ev)
+
+    def select_all():
+        try:
+            w.focus_set()
+            if cls == "Text":
+                w.tag_add("sel", "1.0", "end-1c")
+                w.mark_set("insert", "end-1c")
+            else:
+                w.select_range(0, "end")
+                w.icursor("end")
+        except Exception:
+            pass
+    return [("Cut", gen("<<Cut>>") if editable and has_sel else None),
+            ("Copy", gen("<<Copy>>") if has_sel else None),
+            ("Paste", gen("<<Paste>>") if editable and has_clip else None),
+            None,
+            ("Select All", select_all)]
+
+
+def show_edit_menu(event):
+    """Pop up Cut / Copy / Paste / Select All at the mouse."""
+    w = event.widget
+    entries = edit_menu_entries(w)
+    if not entries:
+        return None
+    try:
+        w.focus_set()
+    except Exception:
+        pass
+    menu = build_menu(w, [None if e is None else (e[0], e[1] or (lambda: None), bool(e[1]))
+                          for e in entries])
+    w._edit_menu = menu
+    popup_menu(menu, event.x_root, event.y_root)
+    return "break"
+
+
+def install_edit_menus(root):
+    """0.3.14: right-click Cut / Copy / Paste / Select All on every Entry, Combobox and Text
+    box in the program (Description, Vendor, SDS, Notes ...)."""
+    for cls in EDIT_CLASSES:
+        for seq in RIGHT_CLICK:
+            root.bind_class(cls, seq, show_edit_menu, add="+")
+
+
 def install_keys(root):
     """Arrow keys for the whole program. Up and Down move through lists, and in a form
     they move between boxes (like Tab). A closed drop-down does not change its value:
@@ -560,6 +715,9 @@ def install_keys(root):
         root.bind_class(cls, "<Right>", lambda e: edge_step(e.widget, 1))
     for seq, d in (("<Left>", -1), ("<Right>", 1)):
         root.bind_class("TCombobox", seq, lambda e, d=d: edge_step(e.widget, d))
+    # 0.3.14: letters jump to the matching unit in a pick-only list; right-click edit menu
+    root.bind_class("TCombobox", "<KeyPress>", _combo_jump, add="+")
+    install_edit_menus(root)
 
 
 def at_edge(w, delta):
@@ -694,7 +852,7 @@ def install_dialog_keys(win):
     win.bind("<Escape>", on_escape, add="+")
 
 
-def set_heading(tree, key, title, width, anchor="w", stretch=False):
+def set_heading(tree, key, title, width, anchor="w", stretch=False, pad=28):
     """0.3.6: one place that draws a column header. The header is in Title Case and the
     column is made wide enough that the whole header shows (no more cut-off "Main item")."""
     import tkinter.font as tkfont
@@ -706,7 +864,7 @@ def set_heading(tree, key, title, width, anchor="w", stretch=False):
         spec = _ttk.Style(tree).lookup(style + ".Heading", "font") or \
             _ttk.Style(tree).lookup("Treeview.Heading", "font")
         font = tkfont.Font(root=tree, font=spec) if spec else tkfont.nametofont("TkHeadingFont")
-        need = font.measure(text) + 28        # header padding + sort arrow room
+        need = font.measure(text) + pad       # header padding (+ room; 0.3.14: Inventory 14)
     except Exception:                         # no font at hand: a safe estimate
         from .labels import heading_width
         need = heading_width(text)
@@ -894,6 +1052,17 @@ class StripedTreeview(_ttk_z.Treeview):
                 self._stripe_job = self.after_idle(self.restripe)
             except Exception:
                 self._stripe_job = None
+
+    def destroy(self):
+        # 0.3.14: a stripe job still waiting when the window closes is cancelled, so Tk does
+        # not print "invalid command name ...restripe" on the way out.
+        job, self._stripe_job = getattr(self, "_stripe_job", None), None
+        if job:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+        super().destroy()
 
     def restripe(self, parent=""):
         """Put the stripe back in step with the row order (after a delete or a move)."""

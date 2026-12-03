@@ -25,10 +25,12 @@ SETUP = [
      "your page size, A4 or Letter. Do this first so prices and printouts come out right."),
     ("Inventory",
      "Add everything you buy, one item at a time, in its storage area (Dry, Cold, Freezer, "
-     "Bar, Chemical). On Add Item and Edit Item, fill the Bought as row (how many, what each "
-     "one is, the size of each, and the price) and watch the live cost line. Type your par. "
-     "The bar at the bottom shows this tab's dollar total and All Inventory. Press Recipes › "
-     "at the top to jump to Recipe Manager. House-Made items (sauces, stocks, dressings) are "
+     "Bar, Chemical). On Add Item and Edit Item, fill the Bought as row: Purchased Pack "
+     "(1 cs), Case Ct (6 cn), Unit Size (2890 g) and the Price for the whole pack, and watch "
+     "the live cost line. Type your par. "
+     "The bar at the bottom shows this tab's dollar total and All Inventory. Press Recipes ›, "
+     "Cost Cards › or Menu › at the top to jump over; Tools ▾ holds Yields and Export SDS "
+     "List. House-Made items (sauces, stocks, dressings) are "
      "made from a recipe, so you add those a little later."),
     ("Recipe Manager",
      "Start a dish. Press Inventory › next to the title to jump back to Inventory and fix a "
@@ -41,7 +43,8 @@ SETUP = [
      "lists every allergen in the dish, picked up from each item's Allergens box. Type a "
      "cross-contact note (shared fryer, shared grill) above Step 1 if you need one. "
      "Double-click a step to edit it, or right-click a step to edit, delete, insert a step "
-     "above or below, or move it."),
+     "above or below, or move it. In the list, Italics = Prep / House-Made: a recipe ticked "
+     "Prep / Sub-Recipe, or one that makes a House-Made inventory item, is shown in italics."),
     ("Cost Cards",
      "The same dish, shown as a cost card. It is one record, so changing an amount on the "
      "recipe changes the cost card too. The back button says ‹ Recipes on both the Cost Card "
@@ -53,14 +56,19 @@ SETUP = [
      "return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell on its "
      "own, or Batch / Catering (Tray / Pan) for a tray or pan you sell as a whole. The two "
      "ticks are mutually exclusive. The card works out the food cost, the cost of one portion "
-     "and a suggested menu price. Type your real menu price to see your actual food cost %."),
+     "and a suggested menu price. Type your real menu price to see your actual food cost %. "
+     "The numbers work out again a moment after you stop typing; you do not have to leave the "
+     "box. Serving Size is greyed out on a single-portion plated dish (the dish is the "
+     "portion); it opens for a Prep, a Batch, or a dish with more than one portion."),
     ("Menu",
      "Your selling list, in tabs: Mains, Appetizers, Sides, Desserts, Beverages, and "
-     "Batch / Catering. Add a menu item, pick the main Cost Card or an inventory item "
-     "(bottled beer, canned soda), and add Included Sides / Add-ons (a portion of fries, "
+     "Batch / Catering. Add a menu item: pick the Main Recipe / Item first (a Cost Card or an "
+     "inventory item such as bottled beer or canned soda) and the Menu Name fills in from it "
+     "(type your own name if you like). Then add Included Sides / Add-ons (a portion of fries, "
      "a dinner roll). Allergens roll up automatically; you can type extras. The live line "
      "shows plate cost, menu price, food cost % and margin, or batch cost, selling price, "
-     "cost % and profit on a tray. Press Enter Sales… and type a period name (Dec 2026) "
+     "cost % and profit on a tray. Press Enter Sales… (or right-click the list) and type a "
+     "period name (Dec 2026) "
      "to enter units sold. BrigadeOS then classes each a-la-carte item in that period: "
      "Star, Plowhorse, Puzzle or Dog (the 70% rule, worked out separately in each tab)."),
     ("Inventory Count",
@@ -77,7 +85,7 @@ SETUP = [
 
 RULES = [
     ("Par is in the item's unit.",
-     "If the item's unit is case, a par of 3 means 3 cases. If the unit is lb, a par of 20 "
+     "If the item's unit is cs (case), a par of 3 means 3 cs. If the unit is lb, a par of 20 "
      "means 20 lb. The unit is shown right next to the Par box."),
     ("The Order Sheet shows only items below par.",
      "An item needs a par, and what is on hand must be LESS than the par. Par 1 with 1 on "
@@ -94,7 +102,7 @@ RULES = [
      "Recipe Manager too, or restore a backup from Settings & Backup."),
 ]
 
-# 0.3.6 to 0.3.13: bar, chemicals, yields, baking, won, units, allergens, Bought as, Cost Card and Menu.
+# 0.3.6 to 0.3.14: bar, chemicals, yields, baking, won, units, allergens, Bought as, Cost Card and Menu.
 NEW_036 = [
     "Buy by volume: type what the price buys in Purchase Weight or Volume, for example "
     "750 mL for a bottle, 1 gal for a jug of sanitizer, or 15.5 gal for a half keg. "
@@ -102,19 +110,23 @@ NEW_036 = [
     "Bar cost per pour: on a Bar item, type the pour size (1.5 fl oz, or 16 fl oz for a "
     "beer). Example: a $30.00 bottle of 750 mL is $0.04 a mL; 1.5 fl oz is 44.36 mL; "
     "0.04 × 44.36 = $1.77 a pour, about 16.9 pours.",
-    "Bought as: one row on Add Item and Edit Item. Type how many you buy, what each one "
-    "is, the size of each and the price: 12 bottle of 250 mL for $36.00, or 1 bag of 25 kg "
-    "for $21.50. The live line under the row works out the total and the cost per bottle, "
-    "per litre and per mL as you type, and never shows a tiny price as $0.00/g. The "
-    "Order Sheet orders whole packs, the way the Bought as row says: 1 case of 12 kg, 1 box "
-    "of 5 lb, 1 case of 6 #10 can. For one thing from the store, type 1 each or 1 bottle of "
-    "500 mL. Yield %, "
+    "Bought As (0.3.14): three tiers on Add Item and Edit Item. Purchased Pack is what the "
+    "vendor ships (1 cs), Case Ct is what is inside it (6 cn; 1 when it holds just one), "
+    "Unit Size is one of those (2890 g), and the Price is for the whole Purchased Pack: "
+    "1 cs × 6 cn × 2890 g for $29.50; 1 cs × 24 btl × 355 mL; 1 cs × 12 pk × 12 ea; "
+    "4 blk × 160 slc (no Unit Size); 1 cs × 15 dz (eggs: 1 dz = 12 ea); 1 bg × 1 × 3 kg. "
+    "The live line under the row works out the total and every useful cost as you type: "
+    "per cs, per cn or btl, per kg and g, per lb and oz (or per L and mL, per gal and fl oz), "
+    "per dz and ea, and an EP line when Yield % is under 100 or a drained weight is typed. "
+    "It never shows a tiny price as $0.00/g. The Order Sheet orders whole packs, always "
+    "whole Purchased Packs. On Hand can be counted in the pack (1 bg), the Case Ct unit (btl) or the inner "
+    "unit (kg). Yield %, "
     "Label Net Weight and Drained Weight sit in a drawer under that, closed unless the item "
     "already has one of them set. A linked House-Made item shows the live recipe cost in "
     "the locked Cost Per box.",
     "Inventory totals: the bar at the bottom of Inventory shows this tab's on-hand value "
-    "and All Inventory, and updates as you go. Press Recipes › (next to Export SDS List) to "
-    "jump to Recipe Manager. On Recipe Manager, and on a Cost Card or Recipe, press "
+    "and All Inventory, and updates as you go. Press Recipes › (next to the Inventory title) "
+    "to jump to Recipe Manager. On Recipe Manager, and on a Cost Card or Recipe, press "
     "Inventory › to jump back. On the Recipe Manager list, Cost Cards › (next to "
     "Inventory ›) opens the Cost Cards list; on Cost Cards the same button says Recipes ›.",
     "Cost Card: the back button says ‹ Recipes on both views. Portions can be worked out "
@@ -143,8 +155,13 @@ NEW_036 = [
     "yields) for Edit, Delete, and Insert or Move where the order matters. Click anywhere "
     "else, or press Esc, to close it.",
     "SDS: on a Chemical item, paste the web link to its safety data sheet. Inventory > "
-    "Export SDS List makes one PDF of every chemical and its link, for the SDS binder.",
-    "Yields: Inventory > Yields. Change any number, add your own items, Print or Save PDF.",
+    "Tools ▾ > Export SDS List makes one PDF of every chemical and its link, for the SDS "
+    "binder.",
+    "Yields: Inventory > Tools ▾ > Yields. Change any number, add your own items, Print or "
+    "Save PDF.",
+    "Right-click any typing box (Description, Vendor, SDS, Notes ...) for Cut, Copy, Paste "
+    "and Select All. In a unit list, type a letter to jump to it (c for cs, fl for fl oz). "
+    "Numbers can have thousands commas: 2,890 is read as 2890.",
     "Baker's Percentage (home menu): type the weights and the % works out as you type. "
     "Flour is 100%; every other ingredient is its weight ÷ the flour weight × 100.",
     "Korean won: pick ₩ in Settings. Prices show in whole won, like ₩1,395, always "
@@ -154,10 +171,13 @@ NEW_036 = [
 UNITS_HELP = [
     ("One list of units, everywhere.",
      "On Hand, the Bought as pack unit and the size of each use the same list in every "
-     "storage area. Weight: g, kg, oz, lb. Volume: mL, L, fl oz, qt, gal. Counts: each, "
-     "dozen, can, bottle, case, half case, keg, half keg, bag, box, pack. A case is your pack "
-     "count; a half case is half of it. Recipe lines also have tsp, tbsp, cup and pt. "
-     "If you pick a unit that cannot be costed (cups of flour, or each without a pack or "
+     "storage area, in short kitchen names. Weight: g, kg, oz, lb. Volume: mL, L, fl oz, qt, "
+     "gal, and cL (10 mL). Counts: cs (case), ea (each), dz (dozen, 12 ea), cn (can), btl "
+     "(bottle), pk (pack), bg (bag), jar, box, slc (slice), ctn (carton), pail, jug, blk "
+     "(block), chb (chub), #10 cn, plus half cs, keg and half keg. Older files with the long "
+     "names (case, each, bottle ...) are switched over by themselves when they open. Recipe "
+     "lines also have tsp, tbsp, cup and pt. "
+     "If you pick a unit that cannot be costed (cups of flour, or ea without a pack or "
      "label weight), you can still choose it; a plain message explains what is needed."),
     ("Weight and volume do not mix.",
      "BrigadeOS never guesses how heavy a cup of something is. An item you count in kg can go "
@@ -195,7 +215,7 @@ SCALE_STEPS = [
     "Example: fried chicken has 2 lb of chicken thigh. You want to cook 5 kg. "
     "5 kg = 11.02 lb, so the scale factor is 11.02 ÷ 2 = 5.51.",
     "Every ingredient is multiplied by that factor and stays in its own unit: 2 cup of oil "
-    "becomes 11.02 cup, 3 each of eggs becomes 16.5 each (counted items scale by the factor "
+    "becomes 11.02 cup, 3 ea of eggs becomes 16.5 ea (counted items scale by the factor "
     "too). Amounts are rounded the way a cook reads them.",
     "An uncosted line that has an amount (like 750 mL water) scales too. A line with no amount, "
     "like salt and pepper to taste, stays as written.",
@@ -231,15 +251,20 @@ EDIT_ITEM_INTRO = ("Open Inventory, pick a storage tab, and press Add Item or do
                    "unit as On Hand.")
 
 EDIT_ITEM_STEPS = [
-    "Bought as is one sentence: [count] [pack] of [size] [unit] for $[price]. Type 12 bottle "
-    "of 250 mL for $36.00, or 1 bag of 25 kg for $21.50. Pack count starts at 1, so a single "
-    "bag or bottle works the same way.",
-    "The live line under that row updates as you type, for example Total: 3,000 mL · "
-    "$3.00/bottle · $12.00/L ($0.0120/mL). A tiny per-gram or per-mL cost never shows as "
-    "$0.00/g; you will also see the cost per kg or per L.",
-    "The Order Sheet orders whole packs. There is no tick box for it: a case is always a "
-    "whole case. Type 1 case of 12 kg for $72.00, 1 case of 6 #10 can, or 1 bottle of 500 mL "
-    "for a single one. #10 can is in every unit list.",
+    "Bought As has three tiers: Purchased Pack × Case Ct × Unit Size for $Price. Type "
+    "1 cs × 6 cn × 2890 g for $29.50, 12 btl × 1 × 250 mL for $36.00, or 1 bg × 1 × 3 kg "
+    "for a single bag. The Price is for "
+    "the whole Purchased Pack. Case Ct starts at 1. Leave Unit Size blank when the Case Ct "
+    "is already the smallest thing you use: 4 blk × 160 slc, 1 cs × 15 dz.",
+    "The live line under that row updates as you type, for example Total: 8,520 mL · "
+    "$35.00/cs · $1.46/btl · $4.11/L ($0.0041/mL) · $15.55/gal ($0.1215/fl oz). With a "
+    "drained weight (typed for ONE can) or a Yield % under 100 an EP line follows: a #10 cn "
+    "of 2,840 g that drains to 1,750 g for $7.00 is $7.00 ÷ 1,750 g = $4.00/kg.",
+    "The Order Sheet orders whole packs (whole Purchased Packs). There is no tick box for "
+    "it: a case is "
+    "always a whole case. On Hand can be counted in the pack, the Case Ct unit or the inner "
+    "unit (1 bg of 3 kg, 1 btl of 1 L, 12 pk of 12 ea); Cost Cards still cost by the inner "
+    "unit. #10 cn is in every unit list.",
     "Yield %, Label Net Weight and Drained Weight sit in a drawer under the live line. Press "
     "+ Yield %, Label Net Weight & Drained Weight to open it. It starts closed, and opens on "
     "its own when an item already has a yield other than 100%, a label net weight, or a "
@@ -248,8 +273,8 @@ EDIT_ITEM_STEPS = [
     "for example $6.80 / kg (from recipe), instead of an empty box.",
     "The bar at the bottom of Inventory shows this tab's on-hand dollar total and All "
     "Inventory, and updates when you add, edit or delete items or switch tabs.",
-    "Press Recipes › (next to Export SDS List) to jump to Recipe Manager, or Menu › to jump "
-    "to the Menu. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
+    "On Inventory, press Recipes ›, Cost Cards › or Menu › to jump over; Tools ▾ (after "
+    "Menu ›) holds Yields and Export SDS List. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
     "Menu › to jump over. The Menu has Inventory ›, Recipes › and Cost Cards ›. The back "
     "button on a dish says ‹ Recipes on both views.",
     "Menu Price stays in step with the Cost Card: a Menu item made from a recipe, with no "
@@ -271,24 +296,24 @@ FIELD_NOTES = [
     ("Storage area", "Dry", "Where it lives. Canned goods are Dry."),
     ("Allergens", "(blank)", "None of the Big 9 here. A sauce might be Milk, Wheat."),
     ("Vendor", "Custom Foods", "Who you buy it from. The Order Sheet groups by vendor."),
-    ("On hand", "1  case", "What is on the shelf right now. Par uses this same unit."),
+    ("On hand", "1  cs", "What is on the shelf right now. Par uses this same unit."),
     ("Par", "3", "How many cases you want on the shelf."),
-    ("Bought as", "6  can  of  (blank)  for  45.00",
-     "How many you buy, what each one is, the size of each (if you know it) and the price. "
-     "A case of 6 cans at $45.00 is 6 can for $45.00. A bottle is 1 bottle of 250 mL for $3.00."),
+    ("Bought as", "1 cs  ×  6 cn  ×  (blank)  for  45.00",
+     "Purchased Pack, Case Ct, Unit Size (if you know it) and the price of the whole pack. "
+     "A case of 6 cans at $45.00 is 1 cs × 6 cn for $45.00. A bottle is 1 btl × 1 × 250 mL."),
     ("Yield %", "100", "Inside the drawer. Type 80 for 80%. 100 means nothing is thrown away."),
     ("Label net weight", "3  lb", "Inside the drawer. The weight on the label of one can."),
-    ("Drained weight", "2  lb", "Inside the drawer. What is left of one can after draining. "
-                                "Costing by weight uses this one."),
+    ("Drained weight", "2  lb", "Inside the drawer. What is left of ONE can after draining. "
+                                "Costing by weight uses this one (that is your EP)."),
 ]
 
 EXAMPLE_MATH = [
     "Cost of one can: $45.00 ÷ 6 cans = $7.50 a can.",
     "Cost by the pound: the drained weight is 2 lb a can, so $7.50 ÷ 2 lb = $3.75 per lb. "
     "(If you leave the drained weight blank, the net weight is used instead.)",
-    "In a recipe, Add Ingredient > Green beans offers g, kg, oz, lb, each, dozen, case and can.",
-    "Order: par 3 cases − 1 on hand = 2. The Order Sheet shows Green beans, Custom Foods, "
-    "2 cases.",
+    "In a recipe, Add Ingredient > Green beans offers g, kg, oz, lb, ea, dz, cs and cn.",
+    "Order: par 3 cs − 1 on hand = 2. The Order Sheet shows Green beans, Custom Foods, "
+    "2 cs.",
 ]
 
 

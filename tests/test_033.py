@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from brigadeos import units as _u0
 from brigadeos import costing, pdf, units  # noqa: E402
 from brigadeos.db import Database, friendly_number  # noqa: E402
 from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, texts  # noqa: E402
@@ -129,13 +130,13 @@ class UnitChoicesAndMessages(unittest.TestCase):
 
     def test_every_dropdown_source_is_the_full_master_list(self):
         self.assertEqual(list(units.MASTER_UNITS), MASTER)
-        self.assertIn("each", units.MASTER_UNITS)
-        self.assertIn("can", units.MASTER_UNITS)
+        self.assertIn("ea", units.MASTER_UNITS)
+        self.assertIn("cn", units.MASTER_UNITS)
 
     def test_weight_versus_volume_and_each_without_a_weight_get_a_plain_message(self):
         flour = self.db.add_item(dict(area="Dry", description="Flour All purpose",
                                       unit="kg", price=1.5))
-        egg = self.db.add_item(dict(area="Cold", description="Eggs", unit="each", price=0.25))
+        egg = self.db.add_item(dict(area="Cold", description="Eggs", unit="ea", price=0.25))
         why = costing.why_unit_does_not_fit(self.db, self.db.get_item(flour), "cup", "ingredient")
         self.assertTrue(why)
         self.assertIn("weight", why.lower())
@@ -154,7 +155,7 @@ class UnitChoicesAndMessages(unittest.TestCase):
             self.db.add_item(dict(area="Dry", description="Flour", unit="kg",
                                   vendor_case_amount=10, vendor_case_unit="cup"))
         self.assertIn("convert", str(e.exception).lower())
-        # 0.3.8: a count is fine to buy by (1 case, 1 bag); a made-up unit is not
+        # 0.3.8: a count is fine to buy by (1 cs, 1 bag); a made-up unit is not
         with self.assertRaises(ValueError) as e:
             self.db.add_item(dict(area="Dry", description="Flour 2", unit="kg",
                                   purchase_weight=1, weight_unit="splash"))
@@ -403,14 +404,15 @@ class UnitDropdowns(unittest.TestCase):
         # On hand and Vendor sells by (and the other unit boxes) are the full master list
         # 0.3.8: On hand, Purchase and Vendor sells by are the one standard list
         master_boxes = [v for v in values_sets if v == STANDARD]
-        self.assertEqual(len(master_boxes), 3, values_sets)     # 0.3.11: no Vendor Sells By box
+        self.assertEqual(len(master_boxes), 2, values_sets)     # 0.3.14: On Hand, Unit Size
+        self.assertIn(list(_u0.PACK_UNITS), values_sets)          # Purchased Pack
         from brigadeos import units as _u
         for v in values_sets:
             if v:  # skip empty / non-unit boxes such as area
                 if v == list(_u.WEIGHT_UNITS):
                     continue           # label net weight and drained weight: weights only
-                if "each" in v:
-                    self.assertEqual(v, STANDARD)
+                if "ea" in v and v != list(_u.PACK_UNITS) and v[0] != "":
+                    self.assertEqual(v, STANDARD)    # 0.3.14: not Purchased Pack / Case Ct
         dlg.destroy()
         # Add ingredient
         app.show(DishScreen, rid, "recipe"); app.update()
@@ -418,7 +420,7 @@ class UnitDropdowns(unittest.TestCase):
         IngredientDialog(app.current, flour_line); app.update()
         idlg = [d for d in dialogs(app) if d.winfo_exists() and hasattr(d, "unit_cb")][0]
         self.assertEqual(list(idlg.unit_cb.cget("values")), MASTER)
-        self.assertIn("each", idlg.unit_cb.cget("values"))
+        self.assertIn("ea", idlg.unit_cb.cget("values"))
         # picking a mismatch is allowed in the list, but Save explains it
         idlg.unit.set("cup")
         shown = []

@@ -14,7 +14,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from . import costing, pdf, purchase, rules, units
 from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
-from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, StripedTreeview,
+from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, StripedTreeview,
                         confirm, hop_button,
                         focus_list, modal, money_text, release_grab, restore_grab,
                         searchable_combo, unit_combo)
@@ -89,6 +89,9 @@ class RecipeListScreen(tk.Frame):
         for k, t, w, a in cols:
             set_heading(self.tree, k, t, w, a, stretch=(k == "name"))
         self.tree.tag_configure("allergen", foreground=ALLERGEN_FG)
+        # 0.3.14: Prep / Sub-Recipe and House-Made (linked to an inventory item) rows are in
+        # italics; with an allergen they are amber italics.
+        self.tree.tag_configure("prep", font=(app.family, 10, "italic"))
         self.tree.pack(fill="both", expand=True, pady=(8, 12))
         self.tree.bind("<Double-1>", lambda e: self.open())
         self.tree.bind("<Return>", lambda e: self.tree.selection() and self.open())
@@ -101,6 +104,9 @@ class RecipeListScreen(tk.Frame):
         ttk.Button(bar, text=title_case(f"New {self.noun}"), command=self.new).pack(side="left")
         ttk.Button(bar, text="Open", command=self.open).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
+        self.legend = tk.Label(bar, text="Italics = Prep / House-Made",
+                               font=(app.family, 10, "italic"), fg=STEEL, bg=BG)
+        self.legend.pack(side="right")
         self.refresh()
         self.after_idle(self._focus_search)
 
@@ -168,10 +174,13 @@ class RecipeListScreen(tk.Frame):
 
     def refresh(self):
         self.tree.delete(*self.tree.get_children())
+        house = {i["recipe_id"] for i in self.app.db.list_items() if i.get("recipe_id")}
         for r in self.app.db.list_recipes():
             card = costing.cost_card(self.app.db, r["id"])
             flag = ", ".join(card["contains"])          # 0.3.9: "Milk, Wheat"
-            self.tree.insert("", "end", iid=str(r["id"]), tags=("allergen",) if flag else (),
+            tags = (("allergen",) if flag else ()) + \
+                (("prep",) if r.get("is_prep") or r["id"] in house else ())
+            self.tree.insert("", "end", iid=str(r["id"]), tags=tags,
                              values=(r["name"], r["station"] or "", units.fmt(r["portions"]),
                                      money(self.app, card["portion_cost"]),
                                      money(self.app, card["selling_price"]), flag))
@@ -287,8 +296,18 @@ class DishScreen(tk.Frame):
 
     # -- field auto-save --------------------------------------------------
     def bind_save(self, widget, field, var, numeric=False):
-        def save(_e=None):
+        def save(_e=None, live=False):
             val = var.get()
+            if live:
+                # 0.3.14: while typing, only a whole number is saved; a half-typed box
+                # waits quietly (Enter or leaving the box still says what is wrong).
+                from .db import friendly_number
+                if not val.strip():
+                    return
+                try:
+                    friendly_number(field, val)
+                except ValueError:
+                    return
             cur = self.recipe[field]
             if str(cur if cur is not None else "") == val or \
                (numeric and cur is not None and val and _same(cur, val)):
@@ -315,6 +334,33 @@ class DishScreen(tk.Frame):
         widget.bind("<Return>", save)
         if isinstance(widget, ttk.Combobox):
             widget.bind("<<ComboboxSelected>>", save)
+        elif numeric:
+            self.live_recalc(widget, lambda: save(live=True))
+
+    LIVE_DELAY_MS = 200
+
+    def live_recalc(self, widget, fn):
+        """0.3.14: the Cost Card and Recipe work the numbers out again ~200 ms after the
+        last key (Portions, Serving Size, Q-factor %, COGS %, Menu Price, Batch Yield)."""
+        def on_key(e=None):
+            if e is not None and getattr(e, "keysym", "") in ("Tab", "ISO_Left_Tab", "Return",
+                                                              "KP_Enter", "Escape", "Up", "Down"):
+                return
+            job = getattr(widget, "_live_job", None)
+            if job:
+                try:
+                    widget.after_cancel(job)
+                except tk.TclError:
+                    pass
+            def run():
+                widget._live_job = None
+                try:
+                    if widget.winfo_exists():
+                        fn()
+                except tk.TclError:
+                    pass
+            widget._live_job = widget.after(self.LIVE_DELAY_MS, run)
+        widget.bind("<KeyRelease>", on_key, add="+")
 
     def entry(self, parent, label, field, width=8, numeric=True, row=0, col=0, money=False):
         if money:       # a price box: the Settings currency symbol, and 2 decimals (9 -> 9.00)
@@ -349,7 +395,8 @@ class DishScreen(tk.Frame):
                  font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
                                                   padx=(0, 4), pady=2)
         fr = tk.Frame(parent, bg=BG)
-        fr.grid(row=row, column=col + 1, columnspan=2, sticky="w", pady=2)
+        # 0.3.14: more room after "automatic" before Hold At on the Recipe view
+        fr.grid(row=row, column=col + 1, columnspan=2, sticky="w", pady=2, padx=(0, 26))
         amt, unit, src = costing.effective_yield(self.app.db, self.rid)
         self.yield_var = tk.StringVar(value=units.fmt_input(amt) if amt else "")
         self.yield_unit_var = tk.StringVar(value=unit or "g")
@@ -367,6 +414,7 @@ class DishScreen(tk.Frame):
         # the ↺ Auto button itself is the only indicator, and only when overridden.
         e.bind("<FocusOut>", self.save_yield)
         e.bind("<Return>", self.save_yield)
+        self.live_recalc(e, lambda: self.save_yield(live=True))
         cb.bind("<<ComboboxSelected>>", self.on_yield_unit)
         self.show_yield_mode(src)
         self._yield_entry = e
@@ -411,10 +459,16 @@ class DishScreen(tk.Frame):
             self.yield_unit_var.set(unit)
         self.show_yield_mode(src)
 
-    def save_yield(self, _e=None):
+    def save_yield(self, _e=None, live=False):
         from .db import friendly_number
         typed = self.yield_var.get().strip()
         unit = self.yield_unit_var.get() or "g"
+        if live:
+            try:
+                if not typed or friendly_number("yield_amount", typed) <= 0:
+                    return "break"
+            except ValueError:
+                return "break"
         if not typed:
             self.app.db.update_recipe(self.rid, yield_amount="", yield_unit=unit,
                                       yield_is_manual=0)
@@ -553,8 +607,9 @@ class DishScreen(tk.Frame):
         fields = tk.Frame(self.body, bg=BG)
         fields.pack(fill="x")
         self.portions_row(fields, row=0, col=0)
-        self.entry(fields, "Serving size", "serving_size", row=0, col=2)
-        self.combo(fields, "serving_unit", units.MASTER_UNITS, 0, 4, "g")
+        self.serving_entry = self.entry(fields, "Serving size", "serving_size", row=0, col=2)
+        self.serving_combo = self.combo(fields, "serving_unit", units.MASTER_UNITS, 0, 4, "g")
+        self.serving_label = [w for w in fields.grid_slaves(row=0, column=2)][0]
         self.entry(fields, "Prepared by", "prepared_by", width=18, numeric=False, row=0, col=5)
         self.entry(fields, "Q-factor %", "q_factor_pct", row=1, col=0)
         self.cogs_entry = self.entry(fields, "COGS %", "cogs_pct", row=1, col=2)
@@ -587,7 +642,10 @@ class DishScreen(tk.Frame):
         for text, cmd in (("Add Ingredient", self.add_costed), ("Edit", self.edit_line),
                           ("Remove", self.remove_line), ("Up", lambda: self.move_line(-1)),
                           ("Down", lambda: self.move_line(1)), ("Set Main Item", self.set_main)):
-            ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=button_width(text)).pack(side="left", padx=(0, 6))
+            # 0.3.14: a gap between the line buttons and Set Main Item
+            ttk.Button(bar, text=text, command=cmd, style="Small.TButton",
+                       width=button_width(text)).pack(
+                side="left", padx=((18, 6) if text == "Set Main Item" else (0, 6)))
 
         # 0.3.11: keep this panel narrow enough that Amount / Total Cost still
         # show on a 1024-wide window; long labels wrap instead of stretching the pane.
@@ -890,6 +948,26 @@ class DishScreen(tk.Frame):
         self.reselect(self.lines, sel)
         self.refresh_yield()
         self.refresh_portions()
+        self.apply_serving_lock()
+
+    def serving_locked(self):
+        """0.3.14: a single-portion plated dish has no Serving Size to type (it IS the
+        portion). Prep / Sub-Recipe, Batch / Catering, or more than one portion unlocks it."""
+        r = self.recipe or {}
+        if r.get("is_prep") or r.get("is_batch"):
+            return False
+        return (r.get("portions") or 1) <= 1
+
+    def apply_serving_lock(self):
+        if self.view != "cost" or not hasattr(self, "serving_entry"):
+            return
+        try:
+            locked = self.serving_locked()
+            self.serving_entry.configure(state="disabled" if locked else "normal")
+            self.serving_combo.configure(state="disabled" if locked else "readonly")
+            self.serving_label.configure(fg=STEEL if locked else CHARCOAL)
+        except tk.TclError:
+            pass
 
     @staticmethod
     def reselect(tree, sel):
@@ -1312,7 +1390,7 @@ class IngredientDialog(tk.Toplevel):
         if not item:
             return
         try:
-            amt = float(self.amount.get())
+            amt = parse_number(self.amount.get())
             c = costing.line_cost(self.db, dict(item_id=item["id"], amount=amt,
                                                 unit=self.unit.get()), 1.0, {self.screen.rid})
             self.preview.config(text=f"{units.fmt(amt)} {self.unit.get()} × "
@@ -1405,7 +1483,7 @@ class StepDialog(tk.Toplevel):
 
     def show_both(self):
         try:
-            self.both.config(text=units.both_temps(float(self.temp.get()), self.temp_u.get()))
+            self.both.config(text=units.both_temps(parse_number(self.temp.get()), self.temp_u.get()))
         except ValueError:
             self.both.config(text="")
 

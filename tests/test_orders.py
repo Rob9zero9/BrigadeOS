@@ -12,7 +12,7 @@ from brigadeos.db import Database
 
 
 def add(db, **kw):
-    d = dict(area="Dry", description="Item", on_hand=0, unit="case")
+    d = dict(area="Dry", description="Item", on_hand=0, unit="cs")
     d.update(kw)
     return db.add_item(d)
 
@@ -30,7 +30,7 @@ class OrderQuantity(unittest.TestCase):
         self.assertEqual(rules.order_quantity_whole(self.item(4, 9)), 0)
 
     def test_rounds_up_to_whole_units(self):
-        # 4 - 1.5 = 2.5 -> 3 cases;  2.5 - 2.2 = 0.3 -> 1;  3 - 0.4 = 2.6 -> 3
+        # 4 - 1.5 = 2.5 -> 3 cs;  2.5 - 2.2 = 0.3 -> 1;  3 - 0.4 = 2.6 -> 3
         self.assertEqual(rules.order_quantity_whole(self.item(4, 1.5)), 3)
         self.assertEqual(rules.order_quantity_whole(self.item(2.5, 2.2)), 1)
         self.assertEqual(rules.order_quantity_whole(self.item(3, 0.4, unit="gal")), 3)
@@ -74,7 +74,7 @@ class Grouping(unittest.TestCase):
     def test_line_carries_par_unit_and_rounded_quantity(self):
         groups = dict(orders.order_lines(self.db))
         butter = groups["Anchor Foods"][0]
-        self.assertEqual((butter["par"], butter["unit"], butter["qty"]), (3.0, "case", 2))  # 1.5 -> 2
+        self.assertEqual((butter["par"], butter["unit"], butter["qty"]), (3.0, "cs", 2))  # 1.5 -> 2
         cream = groups["Valley Dairy"][0]
         self.assertEqual((cream["par"], cream["unit"], cream["qty"]), (6.0, "qt", 4))
 

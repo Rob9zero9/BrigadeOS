@@ -18,8 +18,7 @@ from brigadeos.db import SCHEMA_VERSION, Database  # noqa: E402
 from test_031 import dialogs, make_app, texts  # noqa: E402
 from test_032 import gui  # noqa: E402
 
-STANDARD = ["g", "kg", "oz", "lb", "mL", "L", "fl oz", "qt", "gal", "each", "dozen", "can", "#10 can",
-            "bottle", "case", "half case", "keg", "half keg", "bag", "box", "pack"]
+STANDARD = ["g", "kg", "oz", "lb", "mL", "cL", "L", "fl oz", "qt", "gal", "cs", "ea", "dz", "cn", "#10 cn", "btl", "pk", "bg", "jar", "box", "slc", "ctn", "pail", "jug", "blk", "chb", "half cs", "keg", "half keg"]   # 0.3.14 short names
 
 
 def walk(w):
@@ -40,7 +39,7 @@ def item_dialog(app, area="Dry", item=None):
 
 
 def beer(db, **kw):
-    d = dict(area="Bar", description="Lager", unit="bottle", price=5.0, purchase_weight=1,
+    d = dict(area="Bar", description="Lager", unit="btl", price=5.0, purchase_weight=1,
              weight_unit="L", net_weight=1150, net_weight_unit="g")
     d.update(kw)
     return db.add_item(d)
@@ -63,31 +62,31 @@ class StandardUnitList(unittest.TestCase):
             units.to_base(1, u, 12)
 
     def test_case_is_the_pack_count_and_half_case_is_half(self):
-        self.assertEqual(units.convert(1, "case", "each", 24), 24)
-        self.assertEqual(units.convert(1, "case", "each", 12), 12)     # never a fixed 24
-        self.assertEqual(units.convert(1, "half case", "each", 24), 12)
-        self.assertEqual(units.convert(2, "half case", "case"), 1)
-        for u in ("bottle", "can", "bag", "box", "pack", "keg", "half keg"):
-            self.assertEqual(units.convert(1, u, "each"), 1)
-        self.assertEqual(units.convert(1, "dozen", "each"), 12)
+        self.assertEqual(units.convert(1, "cs", "ea", 24), 24)
+        self.assertEqual(units.convert(1, "cs", "ea", 12), 12)     # never a fixed 24
+        self.assertEqual(units.convert(1, "half cs", "ea", 24), 12)
+        self.assertEqual(units.convert(2, "half cs", "cs"), 1)
+        for u in ("btl", "cn", "bg", "box", "pk", "keg", "half keg"):
+            self.assertEqual(units.convert(1, u, "ea"), 1)
+        self.assertEqual(units.convert(1, "dz", "ea"), 12)
 
     def test_old_names_read_as_the_new_ones(self):
-        self.assertEqual(units.normalize("btl"), "bottle")
+        self.assertEqual(units.normalize("btl"), "btl")
         self.assertEqual(units.normalize("ml"), "mL")
         db = Database(":memory:")
         i = db.add_item(dict(area="Bar", description="Wine", unit="btl", price=9,
                              vendor_case_amount=1, vendor_case_unit="cs", pack_count=12))
         it = db.get_item(i)
-        self.assertEqual((it["unit"], it["vendor_case_unit"]), ("bottle", "case"))
+        self.assertEqual((it["unit"], it["vendor_case_unit"]), ("btl", "cs"))
 
     def test_buy_by_the_case(self):
         db = Database(":memory:")
-        i = db.add_item(dict(area="Bar", description="Cola", unit="can", pack_count=24,
-                             price=12, purchase_weight=1, weight_unit="case"))
-        self.assertAlmostEqual(cost(db, i, 3, "can")["total"], 1.5)
-        j = db.add_item(dict(area="Dry", description="Tomatoes", unit="can", pack_count=6,
-                             price=30, purchase_weight=1, weight_unit="half case"))
-        self.assertAlmostEqual(cost(db, j, 1, "can")["total"], 10.0)    # 30 / 3 cans
+        i = db.add_item(dict(area="Bar", description="Cola", unit="cn", pack_count=24,
+                             price=12, purchase_weight=1, weight_unit="cs"))
+        self.assertAlmostEqual(cost(db, i, 3, "cn")["total"], 1.5)
+        j = db.add_item(dict(area="Dry", description="Tomatoes", unit="cn", pack_count=6,
+                             price=30, purchase_weight=1, weight_unit="half cs"))
+        self.assertAlmostEqual(cost(db, j, 1, "cn")["total"], 10.0)    # 30 / 3 cans
 
 
 @gui
@@ -98,11 +97,11 @@ class StandardUnitBoxes(unittest.TestCase):
             for area in ("Dry", "Cold", "Freezer", "Bar", "Chemical"):
                 dlg = item_dialog(app, area)
                 std = [c for c in combos(dlg) if list(c.cget("values")) == STANDARD]
-                # On Hand, Pack Size (0.3.9), Purchase, Vendor Sells By
-                self.assertEqual(len(std), 3, area)
+                # 0.3.14: On Hand; Unit Size adds a blank, Purchased Pack lists packs first
+                self.assertEqual(len(std), 2, area)
                 dlg.v["unit"].set("lb")
                 app.update()
-                self.assertEqual(list(dlg.pack_cb.cget("values")), STANDARD, area)
+                self.assertEqual(list(dlg.pack_cb.cget("values")), list(units.PACK_UNITS), area)
                 dlg.destroy()
                 app.update()
         finally:
@@ -125,18 +124,18 @@ class PackSizePresets(unittest.TestCase):
     def test_case_and_can_presets(self):
         # 0.3.9: the 0.3.8 sized presets became the plain standard list (case and can in it)
         labels = rules.PACK_SIZE_LABELS
-        self.assertIn("case", labels)
-        self.assertIn("can", labels)
-        self.assertFalse(any(any(ch.isdigit() for ch in l) for l in labels if l != "#10 can"))
+        self.assertIn("cs", labels)
+        self.assertIn("cn", labels)
+        self.assertFalse(any(any(ch.isdigit() for ch in l) for l in labels if l != "#10 cn"))
 
     def test_case_size_comes_from_the_pack_count(self):
         f = rules.pack_size_amount
-        self.assertEqual(f("Case of 750 mL bottles", "case", 12), (9000.0, "mL"))
-        self.assertEqual(f("Case of 750 mL bottles", "case", 6), (4500.0, "mL"))
-        self.assertEqual(f("Case of 12 fl oz cans", "case", 24), (288.0, "fl oz"))
-        self.assertIsNone(f("Case of 12 fl oz cans", "case", None))   # no guessed 24
-        self.assertEqual(f("750 mL bottle", "half case", 12), (4500.0, "mL"))
-        self.assertEqual(f("1 L bottle", "bottle", None), (1.0, "L"))
+        self.assertEqual(f("Case of 750 mL bottles", "cs", 12), (9000.0, "mL"))
+        self.assertEqual(f("Case of 750 mL bottles", "cs", 6), (4500.0, "mL"))
+        self.assertEqual(f("Case of 12 fl oz cans", "cs", 24), (288.0, "fl oz"))
+        self.assertIsNone(f("Case of 12 fl oz cans", "cs", None))   # no guessed 24
+        self.assertEqual(f("750 mL bottle", "half cs", 12), (4500.0, "mL"))
+        self.assertEqual(f("1 L bottle", "btl", None), (1.0, "L"))
         # 0.3.9: a typed size is read (for the math); the screen never fills from typing
         self.assertEqual(f("My own 3 L tub"), (3.0, "L"))
 
@@ -149,14 +148,14 @@ class PackSizeOnlySuggests(unittest.TestCase):
             dlg = item_dialog(app, "Bar")
             size_u = [c for c in combos(dlg) if c.cget("textvariable") ==
                       str(dlg.v["each_unit"])][0]
-            dlg.v["pack_size"].set("bottle")
+            dlg.v["pack_size"].set("btl")
             dlg.v["each_size"].set("1")
             dlg.v["each_unit"].set("L")
             self.assertEqual((dlg.v["each_size"].get(), dlg.v["each_unit"].get()),
                              ("1", "L"))
             self.assertEqual(list(size_u.cget("values")), STANDARD)
             self.assertEqual(str(size_u.cget("state")), "readonly")
-            for u in ("lb", "kg", "case", "mL", "gal", "bottle"):
+            for u in ("lb", "kg", "cs", "mL", "gal", "btl"):
                 size_u.set(u)
                 size_u.event_generate("<<ComboboxSelected>>")
                 app.update()
@@ -171,7 +170,7 @@ class PackSizeOnlySuggests(unittest.TestCase):
         app, db = make_app()
         try:
             dlg = item_dialog(app, "Bar")
-            dlg.v["pack_size"].set("bottle")
+            dlg.v["pack_size"].set("btl")
             dlg.v["each_size"].set("750")
             dlg.v["each_unit"].set("mL")
             dlg.v["pack_count"].set("12")
@@ -213,12 +212,12 @@ class LabelNetWeight(unittest.TestCase):
         self.assertAlmostEqual(cost(self.db, b, 500, "mL")["total"], 2.5)   # volume still ok
 
     def test_sauce_bought_by_weight_with_a_volume_pack_size(self):
-        k = self.db.add_item(dict(area="Dry", description="Ketchup", unit="bottle", price=8,
+        k = self.db.add_item(dict(area="Dry", description="Ketchup", unit="btl", price=8,
                                   purchase_weight=1.13, weight_unit="kg",
                                   pack_size="1 L bottle"))
         self.assertAlmostEqual(cost(self.db, k, 100, "mL")["total"], 0.8)
         self.assertAlmostEqual(cost(self.db, k, 113, "g")["total"], 0.8)
-        o = self.db.add_item(dict(area="Dry", description="Oyster sauce", unit="bottle",
+        o = self.db.add_item(dict(area="Dry", description="Oyster sauce", unit="btl",
                                   price=6, purchase_weight=0.51, weight_unit="kg"))
         with self.assertRaises(costing.CostError) as e:                # no volume typed
             cost(self.db, o, 15, "mL")
@@ -227,7 +226,7 @@ class LabelNetWeight(unittest.TestCase):
         self.assertAlmostEqual(cost(self.db, o, 40, "mL")["total"], 0.6)  # 510 g in 400 mL
 
     def test_bbq_sauce_case_of_bottles(self):
-        i = self.db.add_item(dict(area="Dry", description="BBQ sauce", unit="case",
+        i = self.db.add_item(dict(area="Dry", description="BBQ sauce", unit="cs",
                                   pack_count=6, price=36, pack_size="Case of 1 L bottles",
                                   purchase_weight=6, weight_unit="L",
                                   net_weight=1.25, net_weight_unit="kg"))
@@ -236,13 +235,13 @@ class LabelNetWeight(unittest.TestCase):
         self.assertAlmostEqual(cost(self.db, i, 500, "mL")["total"], 3.0)
 
     def test_canned_drink_by_the_case_used_in_mL(self):
-        i = self.db.add_item(dict(area="Bar", description="Tonic", unit="case",
+        i = self.db.add_item(dict(area="Bar", description="Tonic", unit="cs",
                                   pack_count=24, price=12, pack_size="12 fl oz can"))
         self.assertAlmostEqual(cost(self.db, i, units.convert(12, "fl oz", "mL"), "mL")["total"],
                                0.5)
 
     def test_cans_still_cost_by_drained_weight(self):
-        i = self.db.add_item(dict(area="Dry", description="Beans", unit="case", pack_count=6,
+        i = self.db.add_item(dict(area="Dry", description="Beans", unit="cs", pack_count=6,
                                   price=45, net_weight=3, net_weight_unit="lb",
                                   drained_weight=2, drained_weight_unit="lb"))
         self.assertAlmostEqual(cost(self.db, i, 1, "lb")["total"], 3.75)
@@ -301,34 +300,35 @@ class LabelWeightOnScreen(unittest.TestCase):
 # ======================================================================
 class UnitNameUpgrade(unittest.TestCase):
     def test_btl_becomes_bottle_after_a_safety_copy(self):
+        # 0.3.14: the other way round now: an older file's "bottle" becomes "btl"
         d = tempfile.mkdtemp()
         path = os.path.join(d, "brigadeos.db")
         db = Database(path)
-        i = db.add_item(dict(area="Bar", description="Wine", unit="bottle", price=9))
+        i = db.add_item(dict(area="Bar", description="Wine", unit="btl", price=9))
         r = db.add_recipe("Sangria", portions=4)
-        db.add_costed_line(r, i, 1, "bottle")
+        db.add_costed_line(r, i, 1, "btl")
         db.conn.close()
-        con = sqlite3.connect(path)                      # make it look like a 0.3.7 file
-        con.execute("UPDATE items SET unit='btl', vendor_case_unit='btl'")
-        con.execute("UPDATE recipe_lines SET unit='btl'")
+        con = sqlite3.connect(path)                      # make it look like a 0.3.13 file
+        con.execute("UPDATE items SET unit='bottle', vendor_case_unit='bottle'")
+        con.execute("UPDATE recipe_lines SET unit='bottle'")
         con.execute("PRAGMA user_version = 9")
         con.commit()
         con.close()
         db = Database(path)
-        self.assertEqual(db.get_item(i)["unit"], "bottle")
-        self.assertEqual(db.list_lines(r)[0]["unit"], "bottle")
+        self.assertEqual(db.get_item(i)["unit"], "btl")
+        self.assertEqual(db.list_lines(r)[0]["unit"], "btl")
         self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],
                          SCHEMA_VERSION)
         snaps = os.listdir(os.path.join(d, "snapshots"))
         self.assertTrue(any(s.startswith("before-upgrade-") for s in snaps), snaps)
         old = sqlite3.connect(os.path.join(d, "snapshots", snaps[0]))
-        self.assertEqual(old.execute("SELECT unit FROM items").fetchone()[0], "btl")
+        self.assertEqual(old.execute("SELECT unit FROM items").fetchone()[0], "bottle")
         old.close()
 
     def test_a_file_with_nothing_old_is_left_alone(self):
         d = tempfile.mkdtemp()
         db = Database(os.path.join(d, "brigadeos.db"))
-        db.add_item(dict(area="Bar", description="Wine", unit="bottle", price=9))
+        db.add_item(dict(area="Bar", description="Wine", unit="btl", price=9))
         db.conn.close()
         Database(os.path.join(d, "brigadeos.db"))
         self.assertFalse(os.path.isdir(os.path.join(d, "snapshots")) and
@@ -619,7 +619,7 @@ class RecipePageButtons(unittest.TestCase):
             app.update()
             box = d.pack_cb                    # 0.3.9: the 20-unit standard list
             self.assertEqual(int(box.cget("height")), len(box.cget("values")))
-            self.assertLessEqual(len(box.cget("values")), 21)   # never runs off the screen
+            self.assertLessEqual(len(box.cget("values")), 30)   # 0.3.14: 29 rows still fit 768
             d.destroy()
             app.show(DishScreen, r, "recipe")
             app.update()
@@ -661,11 +661,11 @@ class Carryovers(unittest.TestCase):
         from brigadeos.ui import InventoryScreen
         app, db = make_app()
         try:
-            a = db.add_item(dict(area="Chemical", description="Bleach", unit="bottle",
+            a = db.add_item(dict(area="Chemical", description="Bleach", unit="btl",
                                  sds="https://example.com/bleach.pdf"))
-            b = db.add_item(dict(area="Chemical", description="Quat", unit="each",
+            b = db.add_item(dict(area="Chemical", description="Quat", unit="ea",
                                  sds="sds/quat.pdf"))
-            c = db.add_item(dict(area="Chemical", description="Degreaser", unit="each"))
+            c = db.add_item(dict(area="Chemical", description="Degreaser", unit="ea"))
             app.show(InventoryScreen)
             app.update()
             t = app.current.trees["Chemical"]
@@ -681,11 +681,11 @@ class Carryovers(unittest.TestCase):
 class ClickableSDSLinks(unittest.TestCase):
     def test_pdf_link_is_clickable(self):
         db = Database(":memory:")
-        db.add_item(dict(area="Chemical", description="Bleach", unit="bottle",
+        db.add_item(dict(area="Chemical", description="Bleach", unit="btl",
                          sds="https://example.com/bleach.pdf"))
-        db.add_item(dict(area="Chemical", description="Quat", unit="each",
+        db.add_item(dict(area="Chemical", description="Quat", unit="ea",
                          sds="www.example.com/quat.pdf"))
-        db.add_item(dict(area="Chemical", description="Oven cleaner", unit="each"))
+        db.add_item(dict(area="Chemical", description="Oven cleaner", unit="ea"))
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "s.pdf")
             pdf.sds_list_pdf(db, path)

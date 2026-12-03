@@ -121,7 +121,8 @@ MENU = [
 
 
 def unit_label(qty, unit):
-    """'case' becomes 'cases' for anything but exactly 1. Other units are written as they are."""
+    """'case' becomes 'cases' for anything but exactly 1. Other units are written as they
+    are (0.3.14: the short kitchen units read the same for one or many: 1 cs, 3 cs)."""
     if unit == "case" and qty != 1:
         return "cases"
     return unit
@@ -215,7 +216,11 @@ def pack_order_info(item):
     if amt and cu:                                     # an older typed case size wins
         size = _try_convert(amt, cu, unit, pc)
         if size:
-            return {"size": size, "word": "case", "text": f"{units.fmt(amt)} {cu}"}
+            return {"size": size, "word": "cs", "text": f"{units.fmt(amt)} {cu}"}
+    if item.get("case_count") is not None:
+        tiered = _tiered_pack_info(item)
+        if tiered is not False:
+            return tiered
     from . import purchase
     count = pc or 1
     pu = purchase.pack_unit_of(item)
@@ -237,11 +242,49 @@ def pack_order_info(item):
     if size is None or abs(size - 1) < 1e-9:
         return None                                    # one of the unit: order whole units
     if count > 1:
-        text, word = f"{units.fmt(count)} {pu}", "case"
+        text, word = f"{units.fmt(count)} {pu}", "cs"
     elif pw and wu:
-        text, word = f"{units.fmt(pw)} {wu}", (pu if pu != "each" else "case")
+        text, word = f"{units.fmt(pw)} {wu}", (pu if pu != "ea" else "cs")
     else:
-        text, word = f"{units.fmt(count)} {pu}", (pu if pu != "each" else "case")
+        text, word = f"{units.fmt(count)} {pu}", (pu if pu != "ea" else "cs")
+    return {"size": size, "word": word, "text": text}
+
+
+def _tiered_pack_info(item):
+    """0.3.14 three-tier row: ONE outer pack (1 cs of 6 cn x 2890 g) in the item's unit.
+    The Order Sheet orders whole outer packs. Returns the pack dict, None (the item is
+    counted in the outer pack itself, or nothing converts: order whole units), or False
+    when there is no Bought As total to read (fall back to the older reading)."""
+    from . import costing, units
+    tiers = costing.pack_tiers(item)
+    if not tiers:
+        return False
+    unit = units.normalize(item["unit"])
+    count = item.get("pack_count") or 1
+    one_outer = tiers["total"] / count
+    try:
+        idim, ibase = costing.unit_base(item, unit, ep=False)
+    except units.UnitError:
+        return None
+    if idim == tiers["dim"]:
+        size = one_outer / ibase if ibase else None
+    elif "case" in (idim, tiers["dim"]):
+        size = None
+    else:
+        k = costing.item_base_per(item, tiers["dim"], idim)
+        size = one_outer / (ibase * k) if k and ibase else None
+    if not size or abs(size - 1) < 1e-9:
+        return None
+    word = tiers["outer"] or "cs"
+    cc, cu, wu = item.get("case_count") or 1, tiers["middle"], tiers["inner"]
+    each = tiers["total"] / tiers["containers"]
+    each_txt = f"{units.fmt(units.convert(each, units.BASE_OF[tiers['dim']], wu))} {wu}"
+    if cu and cu == wu:
+        text = f"{units.fmt(cc)} {cu}"
+    elif cu or cc != 1:
+        text = f"{units.fmt(cc)} {cu or ''} × {each_txt}".replace("  ", " ")
+    else:
+        text = each_txt
     return {"size": size, "word": word, "text": text}
 
 
@@ -252,7 +295,12 @@ def case_size_in_item_unit(item):
     return info["size"] if info else None
 
 
-_PACK_PLURALS = {"case": "cases", "box": "boxes", "bag": "bags", "pack": "packs",
+# 0.3.14: short kitchen units read the same for one or many (1 cs, 3 cs); the older long
+# names keep their plurals for anything still written that way.
+# 0.3.14: the Order Sheet writes the whole-word packs as plurals (3 boxes, 2 jars, 2 kegs);
+# the short kitchen units stay the same for one or many (3 cs, 4 bg, 2 btl).
+_PACK_PLURALS = {"case": "cases", "box": "boxes", "jar": "jars", "pail": "pails",
+                 "jug": "jugs", "bag": "bags", "pack": "packs",
                  "bottle": "bottles", "can": "cans", "#10 can": "#10 cans", "keg": "kegs",
                  "half case": "half cases", "half keg": "half kegs", "dozen": "dozen"}
 
@@ -300,6 +348,9 @@ def order_plan(item):
 # own (750 mL bottle, 1 L bottle); a size typed like that is read for the weight/volume
 # math and can suggest Purchase Weight or Volume, but it never locks anything.
 PACK_SIZE_LABELS = list(STANDARD_UNITS)
+# 0.3.14: the Purchased Pack box lists the containers first (cs, ea, dz, cn, btl ...)
+from .units import PACK_UNITS as _PACK_UNITS  # noqa: E402
+PACK_SIZE_LABELS = list(_PACK_UNITS)
 PACK_SIZE_HELP = ("Pack Count = how many units come in what you buy. "
                   "Pack Size = what each unit is (can, bottle, bag). "
                   "The size or amount goes in Purchase Weight or Volume.")
@@ -333,10 +384,12 @@ def pack_size_amount(label, unit=None, pack_count=None):
     if not each:
         return None
     amt, u = each
-    if is_case_pack(label) or unit in ("case", "half case"):
+    from . import units as _u
+    unit = _u.normalize(unit)
+    if is_case_pack(label) or unit in ("cs", "half cs"):
         if not pack_count:
             return None if is_case_pack(label) else (amt, u)
-        return amt * pack_count * (0.5 if unit == "half case" else 1.0), u
+        return amt * pack_count * (0.5 if unit == "half cs" else 1.0), u
     return amt, u
 
 

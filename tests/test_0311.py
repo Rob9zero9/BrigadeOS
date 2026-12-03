@@ -20,8 +20,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
 def oyster(db, **extra):
-    data = dict(area="Dry", description="Oyster Sauce", unit="bottle", on_hand=4,
-                pack_count=12, pack_size="bottle", purchase_weight=3000, weight_unit="mL",
+    data = dict(area="Dry", description="Oyster Sauce", unit="btl", on_hand=4,
+                pack_count=12, pack_size="btl", purchase_weight=3000, weight_unit="mL",
                 price=36, par=6, vendor="Lee Kum Kee", allergens="Wheat, Soy")
     data.update(extra)
     return db.add_item(data)
@@ -32,10 +32,10 @@ class BoughtAsMapping(unittest.TestCase):
         db = Database(":memory:"); db.set_currency("$")
         item = db.get_item(oyster(db))
         b = purchase.bought_as_from_item(item)
-        self.assertEqual((b["count"], b["pack_unit"], b["each_unit"]), (12, "bottle", "mL"))
+        self.assertEqual((b["count"], b["pack_unit"], b["each_unit"]), (12, "btl", "mL"))
         self.assertAlmostEqual(b["each_size"], 250)
         before = costing.item_cost_per_base(db, item)
-        stored = purchase.store_bought_as(12, "bottle", 250, "mL", 36, original=item)
+        stored = purchase.store_bought_as(12, "btl", 250, "mL", 36, original=item)
         self.assertEqual(stored["purchase_weight"], 3000)
         self.assertEqual(stored["weight_unit"], "mL")
         item.update(stored)
@@ -44,15 +44,15 @@ class BoughtAsMapping(unittest.TestCase):
 
     def test_single_bag_defaults_count_to_one(self):
         b = purchase.bought_as_from_item(dict(
-            pack_count=None, pack_size="bag", purchase_weight=25, weight_unit="kg", price=21.5,
+            pack_count=None, pack_size="bg", purchase_weight=25, weight_unit="kg", price=21.5,
             unit="kg"))
         self.assertEqual((b["count"], b["pack_unit"], b["each_size"], b["each_unit"]),
-                         (1, "bag", 25, "kg"))
+                         (1, "bg", 25, "kg"))
 
     def test_case_priced_item_keeps_one_case_on_an_unchanged_save(self):
         db = Database(":memory:"); db.set_currency("$")
-        i = db.add_item(dict(area="Dry", description="Beans", unit="case", pack_count=6,
-                             pack_size="can", purchase_weight=1, weight_unit="case",
+        i = db.add_item(dict(area="Dry", description="Beans", unit="cs", pack_count=6,
+                             pack_size="cn", purchase_weight=1, weight_unit="cs",
                              price=45, net_weight=3, net_weight_unit="lb",
                              drained_weight=2, drained_weight_unit="lb"))
         item = db.get_item(i)
@@ -61,23 +61,23 @@ class BoughtAsMapping(unittest.TestCase):
         self.assertIsNone(b["each_size"])  # must not invent a weight from the can
         stored = purchase.store_bought_as(b["count"], b["pack_unit"], b["each_size"],
                                           b["each_unit"], 45, original=item)
-        self.assertEqual((stored["purchase_weight"], stored["weight_unit"]), (1, "case"))
+        self.assertEqual((stored["purchase_weight"], stored["weight_unit"]), (1, "cs"))
         item.update(stored)
         db.update_item(i, item)
         self.assertEqual(costing.item_cost_per_base(db, db.get_item(i)), before)
         self.assertEqual(before, ("count", 7.5))
 
     def test_editing_the_size_rewrites_the_total_only(self):
-        stored = purchase.store_bought_as(12, "bottle", 200, "mL", 36, original=dict(
-            pack_count=12, pack_size="bottle", purchase_weight=3000, weight_unit="mL", price=36))
+        stored = purchase.store_bought_as(12, "btl", 200, "mL", 36, original=dict(
+            pack_count=12, pack_size="btl", purchase_weight=3000, weight_unit="mL", price=36))
         self.assertEqual((stored["purchase_weight"], stored["weight_unit"]), (2400, "mL"))
 
     def test_live_preview_names_litre_and_four_decimal_ml(self):
         text = purchase.live_cost_text(dict(
-            pack_count=12, pack_size="bottle", purchase_weight=3000, weight_unit="mL",
-            price=36, unit="bottle"), "$")
+            pack_count=12, pack_size="btl", purchase_weight=3000, weight_unit="mL",
+            price=36, unit="btl"), "$")
         self.assertIn("Total: 3,000 mL", text)
-        self.assertIn("$3.00/bottle", text)
+        self.assertIn("$3.00/btl", text)
         self.assertIn("$12.00/L", text)
         self.assertIn("$0.0120/mL", text)
         self.assertNotIn("$0.00/g", text)
@@ -87,11 +87,11 @@ class BoughtAsMapping(unittest.TestCase):
 class InventoryDisplay(unittest.TestCase):
     def test_vendor_sells_by_never_says_case_case(self):
         self.assertEqual(purchase.vendor_sells_text(
-            {"vendor_case_amount": 1, "vendor_case_unit": "case"}), "1 case")
+            {"vendor_case_amount": 1, "vendor_case_unit": "cs"}), "1 cs")
         self.assertEqual(purchase.vendor_sells_text(
-            {"vendor_case_amount": 2, "vendor_case_unit": "case"}), "2 cases")
+            {"vendor_case_amount": 2, "vendor_case_unit": "cs"}), "2 cs")
         self.assertEqual(purchase.vendor_sells_text(
-            {"vendor_case_amount": 12, "vendor_case_unit": "bottle"}), "12 bottle")
+            {"vendor_case_amount": 12, "vendor_case_unit": "btl"}), "12 btl")
         self.assertEqual(purchase.vendor_sells_text({}), "")
 
     def test_price_per_unit_uses_kg_when_two_decimals_would_be_zero(self):
@@ -182,7 +182,7 @@ class SchemaUpgrade(unittest.TestCase):
         """)
         c.execute("INSERT INTO items(area,description,on_hand,unit,pack_count,pack_size,"
                   "purchase_weight,weight_unit,price,allergens) "
-                  "VALUES('Dry','Oyster Sauce',4,'bottle',12,'bottle',3000,'mL',36,'Wheat, Soy')")
+                  "VALUES('Dry','Oyster Sauce',4,'btl',12,'btl',3000,'mL',36,'Wheat, Soy')")
         c.execute("INSERT INTO recipes(name,portions,serving_size,serving_unit,"
                   "yield_amount,yield_unit,yield_is_manual) "
                   "VALUES('Okonomiyaki Sauce',8,10,'g',440,'g',1)")
@@ -230,7 +230,7 @@ class BoughtAsOnScreen(unittest.TestCase):
             app.update()
             dlg = dialogs(app)[-1]
             self.assertEqual(dlg.v["pack_count"].get(), "12")
-            self.assertEqual(dlg.v["pack_size"].get(), "bottle")
+            self.assertEqual(dlg.v["pack_size"].get(), "btl")
             self.assertEqual(dlg.v["each_size"].get(), "250")
             self.assertEqual(dlg.v["each_unit"].get(), "mL")
             self.assertIn("Allergens", texts(dlg))
@@ -239,7 +239,7 @@ class BoughtAsOnScreen(unittest.TestCase):
             self.assertFalse(dlg.drawer.winfo_ismapped())
             preview = dlg.preview.cget("text")
             self.assertIn("3,000 mL", preview)
-            self.assertIn("$3.00/bottle", preview)
+            self.assertIn("$3.00/btl", preview)
             self.assertIn("$12.00/L", preview)
             self.assertLessEqual(dlg.winfo_width(), 1024)
             self.assertLessEqual(dlg.winfo_height(), 700)
@@ -307,7 +307,7 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
         from brigadeos.ui import InventoryScreen, HomeScreen
         app, db = make_app()
         try:
-            oyster(db, on_hand=4, vendor_case_amount=1, vendor_case_unit="case")
+            oyster(db, on_hand=4, vendor_case_amount=1, vendor_case_unit="cs")
             db.add_item(dict(area="Dry", description="Salt", unit="g", on_hand=1000,
                              purchase_weight=18000, weight_unit="g", price=4.50))
             app.show(InventoryScreen)
@@ -319,7 +319,7 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             self.assertIn("$", bar)
             tree = scr.trees["Dry"]
             rows = {tree.set(i, "description"): i for i in tree.get_children()}
-            self.assertEqual(tree.set(rows["Oyster Sauce"], "case"), "1 case")
+            self.assertEqual(tree.set(rows["Oyster Sauce"], "case"), "1 cs")
             self.assertNotIn("case case", tree.set(rows["Oyster Sauce"], "case"))
             self.assertIn("/kg", tree.set(rows["Salt"], "per_unit"))
             self.assertNotIn("$0.00/g", tree.set(rows["Salt"], "per_unit"))
@@ -404,12 +404,18 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
                 self.fail("missing button %r" % text)
 
             recipes = button(scr, "Recipes ›")
-            sds = button(scr, "Export SDS List")
-            self.assertTrue(fully_visible(app, recipes))
-            self.assertTrue(fully_visible(app, sds))
-            # Recipes › sits immediately to the right of Export SDS List
-            self.assertGreaterEqual(recipes.winfo_rootx(),
-                                    sds.winfo_rootx() + sds.winfo_width() - 2)
+            cost = button(scr, "Cost Cards ›")
+            menu_b = button(scr, "Menu ›")
+            # 0.3.14: Yields and Export SDS List sit in Tools ▾, after Menu ›
+            sds = scr.tools_btn
+            self.assertEqual(sds.cget("text"), "Tools ▾")
+            labels = [scr.tools_menu.entrycget(i, "label")
+                      for i in range(scr.tools_menu.index("end") + 1)]
+            self.assertEqual(labels, ["Yields", "Export SDS List"])
+            for w in (recipes, cost, menu_b, sds):
+                self.assertTrue(fully_visible(app, w), w.cget("text"))
+            xs = [w.winfo_rootx() for w in (recipes, cost, menu_b, sds)]
+            self.assertEqual(xs, sorted(xs))
 
             note = scr.allergen_note
             self.assertEqual(note.cget("text"), "Check the vendor label for allergens.")
@@ -489,7 +495,7 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             self.assertTrue(dumped)
             t = " ".join(texts(scr))
             self.assertIn("Inventory and the Edit Item box", t)
-            self.assertIn("12 bottle", t)
+            self.assertIn("12 btl", t)
             self.assertIn("Order Sheet orders whole packs", t)
             self.assertIn("Recipes ›", t)
             self.assertIn("Inventory ›", t)

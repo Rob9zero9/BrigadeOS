@@ -17,9 +17,9 @@ from brigadeos.db import Database  # noqa: E402
 from test_031 import HAVE_DISPLAY, beans, dialogs, fully_visible, make_app, texts  # noqa: E402
 
 # 0.3.8: the one standard list (20 units) plus tsp, tbsp, cup and pt for recipe lines
-MASTER = ["g", "kg", "oz", "lb", "mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
-          "each", "dozen", "can", "#10 can", "bottle", "case", "half case", "keg", "half keg", "bag",
-          "box", "pack"]
+# 0.3.14: short kitchen names, cL, and the counts in the order a chef writes them
+MASTER = ["g", "kg", "oz", "lb", "mL", "cL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal",
+          "cs", "ea", "dz", "cn", "#10 cn", "btl", "pk", "bg", "jar", "box", "slc", "ctn", "pail", "jug", "blk", "chb", "half cs", "keg", "half keg"]
 STANDARD = [u for u in MASTER if u not in ("tsp", "tbsp", "cup", "pt")]
 
 
@@ -45,11 +45,11 @@ def chicken_dish(db, amount=2, unit="lb"):
     """A dish whose main item is chicken (priced per kg) plus a pinch of uncosted water."""
     ch = db.add_item(dict(area="Cold", description="Chicken thigh", unit="kg", price=8))
     oil = db.add_item(dict(area="Dry", description="Oil", unit="L", price=6))
-    eggs = db.add_item(dict(area="Cold", description="Eggs", unit="each", price=0.25))
+    eggs = db.add_item(dict(area="Cold", description="Eggs", unit="ea", price=0.25))
     r = db.add_recipe("Fried chicken", portions=4)
     main = db.add_costed_line(r, ch, amount, unit)
     db.add_costed_line(r, oil, 2, "cup")
-    db.add_costed_line(r, eggs, 3, "each")
+    db.add_costed_line(r, eggs, 3, "ea")
     db.add_text_line(r, "Water", 750, "mL")
     db.add_text_line(r, "salt and pepper to taste")
     return r, main
@@ -87,8 +87,8 @@ class MasterUnitList(unittest.TestCase):
     def test_family_lists_come_from_the_master_list(self):
         self.assertEqual(units.family_units("kg"), ["g", "kg", "oz", "lb"])
         self.assertEqual(units.family_units("cup"), units.VOLUME_UNITS)
-        self.assertEqual(units.family_units("case", 6), units.COUNT_UNITS)
-        self.assertEqual(units.family_units("each"), units.COUNT_UNITS)
+        self.assertEqual(units.family_units("cs", 6), units.COUNT_UNITS)
+        self.assertEqual(units.family_units("ea"), units.COUNT_UNITS)
 
     def test_new_volume_units_cost_correctly(self):
         db = Database(":memory:")
@@ -119,22 +119,22 @@ class MasterUnitList(unittest.TestCase):
         db = Database(":memory:")
         kg = db.add_item(dict(area="Dry", description="Flour", unit="kg", price=2))
         gal = db.add_item(dict(area="Cold", description="Milk", unit="gal", price=4))
-        each = db.add_item(dict(area="Dry", description="Egg", unit="each", price=0.2))
-        case = db.add_item(dict(area="Dry", description="Soda", unit="case", pack_count=24,
+        each = db.add_item(dict(area="Dry", description="Egg", unit="ea", price=0.2))
+        case = db.add_item(dict(area="Dry", description="Soda", unit="cs", pack_count=24,
                                 price=12))
         b = beans(db)
         self.assertEqual(costing.line_unit_choices(db, db.get_item(kg)), units.WEIGHT_UNITS)
         self.assertEqual(costing.line_unit_choices(db, db.get_item(gal)), units.VOLUME_UNITS)
-        self.assertEqual(costing.line_unit_choices(db, db.get_item(each)), ["each", "dozen"])
+        self.assertEqual(costing.line_unit_choices(db, db.get_item(each)), ["ea", "dz"])
         self.assertEqual(costing.line_unit_choices(db, db.get_item(case)),
-                         ["each", "dozen", "case", "half case"])
+                         ["cs", "ea", "dz", "half cs"])
         self.assertEqual(costing.line_unit_choices(db, db.get_item(b)),   # can weight entered
-                         ["g", "kg", "oz", "lb", "each", "dozen", "can", "case", "half case"])
+                         ["g", "kg", "oz", "lb", "cs", "ea", "dz", "cn", "half cs"])
 
     def test_can_is_allowed_as_an_item_unit(self):
         db = Database(":memory:")
-        i = db.add_item(dict(area="Dry", description="x", unit="can", price=1))
-        self.assertEqual(db.get_item(i)["unit"], "can")
+        i = db.add_item(dict(area="Dry", description="x", unit="cn", price=1))
+        self.assertEqual(db.get_item(i)["unit"], "cn")
 
 
 # ======================================================================
@@ -180,7 +180,7 @@ class OlderFilesCarryOver(unittest.TestCase):
         area TEXT NOT NULL CHECK (area IN ('Dry','Cold','Freezer','House-Made','Bar','Chemical')),
         description TEXT NOT NULL, vendor TEXT,
         on_hand REAL NOT NULL DEFAULT 0 CHECK (on_hand >= 0),
-        unit TEXT NOT NULL CHECK (unit IN ('kg','g','lb','oz','L','mL','gal','qt','fl oz','each','case','dozen')),
+        unit TEXT NOT NULL CHECK (unit IN ('kg','g','lb','oz','L','mL','gal','qt','fl oz','ea','cs','dz')),
         pack_count REAL, pack_size TEXT, purchase_weight REAL, weight_unit TEXT, price REAL,
         net_weight REAL, drained_weight REAL, net_weight_unit TEXT, drained_weight_unit TEXT,
         par REAL, yield_pct REAL, cost_per REAL, cost_basis TEXT,
@@ -361,7 +361,7 @@ class Scaling(unittest.TestCase):
         r, main = chicken_dish(db, 2, "lb")
         k = costing.scale_factor_by_main(db, r, 5, "lb", main)           # 2.5x
         rows = {x["name"]: x for x in costing.scaled_lines(db, r, k)}
-        self.assertEqual((rows["Eggs"]["scaled"], rows["Eggs"]["unit"]), (7.5, "each"))
+        self.assertEqual((rows["Eggs"]["scaled"], rows["Eggs"]["unit"]), (7.5, "ea"))
         self.assertAlmostEqual(rows["Oil"]["scaled"], 5.0)               # stays in cups
         self.assertEqual(rows["Oil"]["unit"], "cup")
         self.assertAlmostEqual(rows["Chicken thigh"]["scaled"], 5.0)
@@ -402,25 +402,25 @@ class Scaling(unittest.TestCase):
         db = Database(":memory:")
         b = beans(db)                          # $45 / 6 cans, drained 2 lb a can
         r = db.add_recipe("Soup")
-        main = db.add_costed_line(r, b, 4, "can")
+        main = db.add_costed_line(r, b, 4, "cn")
         f = lambda a, u: costing.scale_factor_by_main(db, r, a, u, main)   # noqa: E731
-        self.assertAlmostEqual(f(8, "can"), 2.0)
-        self.assertAlmostEqual(f(1, "dozen"), 3.0)
+        self.assertAlmostEqual(f(8, "cn"), 2.0)
+        self.assertAlmostEqual(f(1, "dz"), 3.0)
         self.assertAlmostEqual(f(16, "lb"), 2.0)           # 4 cans x 2 lb = 8 lb; 16 lb = 2x
         self.assertAlmostEqual(f(16 * 453.59237, "g"), 2.0, 6)
-        self.assertIn("can", costing.scale_choices(db, costing.scalable_lines(db, r)[0]))
+        self.assertIn("cn", costing.scale_choices(db, costing.scalable_lines(db, r)[0]))
         self.assertIn("lb", costing.scale_choices(db, costing.scalable_lines(db, r)[0]))
 
     def test_a_counted_item_without_a_can_weight_has_no_weight_option(self):
         db = Database(":memory:")
-        eggs = db.add_item(dict(area="Cold", description="Eggs", unit="each", price=0.25))
+        eggs = db.add_item(dict(area="Cold", description="Eggs", unit="ea", price=0.25))
         r = db.add_recipe("Cake")
-        main = db.add_costed_line(r, eggs, 6, "each")
+        main = db.add_costed_line(r, eggs, 6, "ea")
         self.assertEqual(costing.scale_choices(db, costing.scalable_lines(db, r)[0]),
-                         ["each", "dozen", "can"][:2])
+                         ["ea", "dz", "cn"][:2])
         with self.assertRaises(costing.CostError):
             costing.scale_factor_by_main(db, r, 1, "kg", main)
-        self.assertAlmostEqual(costing.scale_factor_by_main(db, r, 1, "dozen", main), 2.0)
+        self.assertAlmostEqual(costing.scale_factor_by_main(db, r, 1, "dz", main), 2.0)
 
     def test_scaled_costs_follow_the_factor(self):
         db = Database(":memory:")
@@ -453,7 +453,7 @@ class Scaling(unittest.TestCase):
         pdf.recipe_pdf(db, r, path, "U.S.", k)
         data = open(path, "rb").read()
         self.assertTrue(data.startswith(b"%PDF"))
-        for want in (b"(5 lb)", b"(7.5 each)", b"(1.98 qt)"):   # 2.5 x 2 lb / 3 each / 750 ml
+        for want in (b"(5 lb)", b"(7.5 ea)", b"(1.98 qt)"):   # 2.5 x 2 lb / 3 each / 750 ml
             self.assertIn(want, data)
         pdf.cost_card_pdf(db, r, path, "U.S.", k)
         self.assertTrue(open(path, "rb").read().startswith(b"%PDF"))
@@ -592,7 +592,7 @@ class UnitBoxesEverywhere(unittest.TestCase):
         dlg = self.item_dialog(app, db)
         boxes = [tuple(c.cget("values")) for c in self.combos(dlg)]
         self.assertIn(tuple(units.STANDARD_UNITS), boxes)          # 0.3.8 standard list
-        for u in ("kg", "g", "tsp", "tbsp", "cup", "pt", "each", "can"):
+        for u in ("kg", "g", "tsp", "tbsp", "cup", "pt", "ea", "cn"):
             self.assertIn(u, units.MASTER_UNITS)
         app.destroy()
 
@@ -601,10 +601,12 @@ class UnitBoxesEverywhere(unittest.TestCase):
         dlg = self.item_dialog(app, db)
         # 0.3.8: on hand, purchase weight or volume, vendor sells by = the standard list
         full = [c for c in self.combos(dlg) if tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
-        self.assertEqual(len(full), 3)      # 0.3.11: On Hand, pack unit, size of each
-        for unit in ("lb", "cup", "each", "can"):
+        self.assertEqual(len(full), 2)      # 0.3.14: On Hand, Unit Size
+        self.assertEqual(list(dlg.each_cb.cget("values")), list(units.STANDARD_UNITS))
+        for unit in ("lb", "cup", "ea", "cn"):
             dlg.v["unit"].set(unit); app.update()
-            self.assertEqual(list(dlg.pack_cb.cget("values")), list(units.STANDARD_UNITS), unit)
+            # 0.3.14: the Purchased Pack box lists the containers first, then weights, volumes
+            self.assertEqual(sorted(dlg.pack_cb.cget("values")), sorted(units.STANDARD_UNITS), unit)
         app.destroy()
 
     def test_every_unit_box_is_tall_enough_to_show_the_whole_list(self):
@@ -630,7 +632,7 @@ class UnitBoxesEverywhere(unittest.TestCase):
         item = [l for l in dlg.labels if l.startswith("Oil")][0]
         dlg.item_var.set(item); dlg.on_item()
         self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
-        self.assertIn("each", list(dlg.unit_cb.cget("values")))
+        self.assertIn("ea", list(dlg.unit_cb.cget("values")))
         dlg.destroy()
         app.destroy()
 
@@ -643,7 +645,7 @@ class UnitBoxesEverywhere(unittest.TestCase):
             boxes = [tuple(c.cget("values")) for c in self.combos(app.current)]
             self.assertIn(tuple(units.MASTER_UNITS), boxes, view)
             self.assertIn("kg", units.MASTER_UNITS)
-            self.assertIn("each", units.MASTER_UNITS)
+            self.assertIn("ea", units.MASTER_UNITS)
         app.destroy()
 
     def test_an_uncosted_line_dialog_saves_amount_and_unit(self):
@@ -936,7 +938,7 @@ class ScaleBox(unittest.TestCase):
         self.assertEqual(dlg.unit.get(), "cup")
         dlg.main_var.set(dlg.labels[2]); dlg.on_main()            # Eggs: count
         self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
-        self.assertEqual(dlg.unit.get(), "each")
+        self.assertEqual(dlg.unit.get(), "ea")
         dlg.main_var.set(dlg.labels[3]); dlg.on_main()            # uncosted Water
         self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
         self.assertEqual(dlg.unit.get(), "mL")
@@ -952,7 +954,7 @@ class ScaleBox(unittest.TestCase):
         rows = {x[0]: x for x in self.rows(dlg)}
         self.assertEqual(rows["Chicken thigh"][1:], ("2 lb", "11.0 lb") if False else rows["Chicken thigh"][1:])
         self.assertEqual(rows["Chicken thigh"][2], "11.0 lb".replace(".0", ""))   # 11.02 lb
-        self.assertEqual(rows["Eggs"][2], "16.5 each")
+        self.assertEqual(rows["Eggs"][2], "16.5 ea")
         self.assertEqual(rows["Oil"][2], "11 cup")
         self.assertEqual(rows["Water  (not costed)"][2], "4,134 mL")
         self.assertIn("Portions: 22", dlg.totals.cget("text"))
@@ -1109,7 +1111,7 @@ class TutorialAndVersion(unittest.TestCase):
         for needle in ("Units", "One list of units, everywhere", "g, kg, oz, lb",
                        "mL, L, fl oz, qt, gal", "Weight and volume do not mix",   # 0.3.8
                        "Scaling a recipe up or down", "2 lb can be scaled to 5 kg",
-                       "11.02 lb", "5.51", "16.5 each", "never changed",
+                       "11.02 lb", "5.51", "16.5 ea", "never changed",
                        "currency in front and two decimals"):
             self.assertIn(needle, t, needle)
         app.destroy()

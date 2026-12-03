@@ -23,8 +23,8 @@ except Exception:
 
 def beans(db, **kw):
     """The tutorial's green beans: a case of 6 #10 cans at $45, net 3 lb, drained 2 lb."""
-    d = dict(area="Dry", description="Green beans", vendor="Custom Foods", unit="case",
-             on_hand=1, pack_count=6, pack_size="#10 can", price=45, net_weight=3,
+    d = dict(area="Dry", description="Green beans", vendor="Custom Foods", unit="cs",
+             on_hand=1, pack_count=6, pack_size="#10 cn", price=45, net_weight=3,
              net_weight_unit="lb", drained_weight=2, drained_weight_unit="lb", par=3,
              yield_pct=100)
     d.update(kw)
@@ -84,11 +84,11 @@ class CanWeightCosting(unittest.TestCase):
 
     def test_case_of_six_cans_is_7_50_a_can_and_3_75_a_pound_drained(self):
         i = beans(self.db)
-        for u in ("can", "each"):
+        for u in ("cn", "ea"):
             c = cost(self.db, i, 1, u)
             self.assertAlmostEqual(c["unit_cost"], 7.50)
             self.assertAlmostEqual(c["total"], 7.50)
-        self.assertAlmostEqual(cost(self.db, i, 1, "case")["total"], 45.00)
+        self.assertAlmostEqual(cost(self.db, i, 1, "cs")["total"], 45.00)
         c = cost(self.db, i, 1, "lb")
         self.assertAlmostEqual(c["unit_cost"], 3.75)             # $7.50 / 2 lb drained
         self.assertAlmostEqual(cost(self.db, i, 4, "lb")["total"], 15.00)
@@ -125,13 +125,13 @@ class CanWeightCosting(unittest.TestCase):
 
     def test_yield_is_still_applied(self):
         i = beans(self.db, yield_pct=50)                          # half is thrown away
-        self.assertAlmostEqual(cost(self.db, i, 1, "can")["total"], 15.00)
+        self.assertAlmostEqual(cost(self.db, i, 1, "cn")["total"], 15.00)
         self.assertAlmostEqual(cost(self.db, i, 1, "lb")["unit_cost"], 7.50)
 
     def test_each_item_with_a_can_weight_and_no_pack_count(self):
-        i = self.db.add_item(dict(area="Dry", description="Tuna", unit="each", price=2,
+        i = self.db.add_item(dict(area="Dry", description="Tuna", unit="ea", price=2,
                                   net_weight=140, net_weight_unit="g"))
-        self.assertAlmostEqual(cost(self.db, i, 1, "can")["total"], 2.00)
+        self.assertAlmostEqual(cost(self.db, i, 1, "cn")["total"], 2.00)
         self.assertAlmostEqual(cost(self.db, i, 70, "g")["total"], 1.00)
 
     def test_weight_without_a_can_weight_explains_what_to_do(self):
@@ -140,32 +140,32 @@ class CanWeightCosting(unittest.TestCase):
         with self.assertRaises(costing.CostError) as e:
             cost(self.db, i, 1, "lb")
         self.assertIn("Label Net Weight", str(e.exception))      # 0.3.8 wording
-        self.assertAlmostEqual(cost(self.db, i, 1, "can")["total"], 7.50)   # can still works
+        self.assertAlmostEqual(cost(self.db, i, 1, "cn")["total"], 7.50)   # can still works
 
     def test_a_weight_item_cannot_be_used_by_the_can(self):
         i = self.db.add_item(dict(area="Dry", description="Flour", unit="kg", price=2,
                                   purchase_weight=1, weight_unit="kg"))
         with self.assertRaises(costing.CostError):
-            cost(self.db, i, 1, "can")
+            cost(self.db, i, 1, "cn")
 
     def test_dish_cost_card_totals_use_the_weight_lines(self):
         i = beans(self.db)
         r = self.db.add_recipe("Beans")
-        self.db.add_costed_line(r, i, 1, "can")           # $7.50
+        self.db.add_costed_line(r, i, 1, "cn")           # $7.50
         self.db.add_costed_line(r, i, 1, "lb")            # $3.75
         card = costing.cost_card(self.db, r)
         self.assertAlmostEqual(card["food_total"], 11.25)
         self.assertEqual(card["errors"], [])
 
     def test_the_old_units_still_cost_exactly_as_before(self):
-        i = self.db.add_item(dict(area="Cold", description="Eggs", unit="case", pack_count=180,
+        i = self.db.add_item(dict(area="Cold", description="Eggs", unit="cs", pack_count=180,
                                   price=54))
-        self.assertAlmostEqual(cost(self.db, i, 2, "dozen")["total"], 54 / 180 * 24)
+        self.assertAlmostEqual(cost(self.db, i, 2, "dz")["total"], 54 / 180 * 24)
 
     def test_can_is_one_each(self):
-        self.assertEqual(units.dimension("can"), "count")
-        self.assertEqual(units.convert(3, "can", "each"), 3)
-        self.assertEqual(units.convert(2, "can", "case", 6), 2 / 6)
+        self.assertEqual(units.dimension("cn"), "count")
+        self.assertEqual(units.convert(3, "cn", "ea"), 3)
+        self.assertEqual(units.convert(2, "cn", "cs", 6), 2 / 6)
 
 
 # ======================================================================
@@ -213,7 +213,7 @@ class CanWeightStorage(unittest.TestCase):
             yield_pct REAL, cost_per REAL, cost_basis TEXT, allergen INTEGER NOT NULL DEFAULT 0,
             vendor_case_amount REAL, vendor_case_unit TEXT, recipe_id INTEGER)""")
         c.execute("INSERT INTO items(area,description,unit,pack_count,price,net_weight,"
-                  "drained_weight) VALUES('Dry','Old beans','case',6,45,3,2)")
+                  "drained_weight) VALUES('Dry','Old beans','cs',6,45,3,2)")
         c.execute("PRAGMA user_version=4"); c.commit(); c.close()
         db = Database(path)
         got = db.list_items()[0]
@@ -261,7 +261,7 @@ class FriendlyNumberErrors(unittest.TestCase):
         return str(e.exception)
 
     def test_every_number_box_names_itself_and_gives_an_example(self):
-        for key, label in (("pack_count", "Pack count"), ("price", "Price"),
+        for key, label in (("pack_count", "Purchased pack"), ("price", "Price"),
                            ("net_weight", "Label net weight"),
                            ("drained_weight", "Drained weight"), ("par", "Par"),
                            ("yield_pct", "Yield %"), ("on_hand", "On hand")):
@@ -302,7 +302,7 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
         db.set_currency("$")
         i = beans(db)
         r = db.add_recipe("Dish", menu_price=9)
-        db.add_costed_line(r, i, 1, "can")
+        db.add_costed_line(r, i, 1, "cn")
         before = costing.cost_card(db, r)["food_total"]
         db.set_currency("£")
         db.set_currency("€")
@@ -316,19 +316,19 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
 
     def test_green_beans_example_orders_two_cases(self):
         db = Database(":memory:")
-        beans(db)                                    # par 3 cases, 1 on hand
+        beans(db)                                    # par 3 cs, 1 on hand
         (vendor, lines), = orders.order_lines(db)
         self.assertEqual(vendor, "Custom Foods")
-        self.assertEqual((lines[0]["qty"], lines[0]["qty_text"]), (2, "2 cases"))
+        self.assertEqual((lines[0]["qty"], lines[0]["qty_text"]), (2, "2 cs"))
 
     def test_case_is_pluralised_only_when_it_should_be(self):
-        self.assertEqual(rules.unit_label(1, "case"), "case")
-        self.assertEqual(rules.unit_label(2, "case"), "cases")
-        self.assertEqual(rules.unit_label(0.5, "case"), "cases")
+        self.assertEqual(rules.unit_label(1, "cs"), "cs")
+        self.assertEqual(rules.unit_label(2, "cs"), "cs")      # 0.3.14: 2 cs
+        self.assertEqual(rules.unit_label(0.5, "cs"), "cs")
         self.assertEqual(rules.unit_label(2, "lb"), "lb")
         db = Database(":memory:")
         beans(db, par=2, on_hand=1)
-        self.assertEqual(orders.order_lines(db)[0][1][0]["qty_text"], "1 case")
+        self.assertEqual(orders.order_lines(db)[0][1][0]["qty_text"], "1 cs")
 
     def test_par_1_with_1_on_hand_is_not_on_the_order_sheet(self):
         """What Derrek hit: a par of 1 is only ordered when on hand drops BELOW it."""
@@ -336,7 +336,7 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
         i = beans(db, par=1, on_hand=1)
         self.assertEqual(orders.order_lines(db), [])
         db.set_on_hand(i, 0)
-        self.assertEqual(orders.order_lines(db)[0][1][0]["qty_text"], "1 case")
+        self.assertEqual(orders.order_lines(db)[0][1][0]["qty_text"], "1 cs")
 
     def test_the_empty_order_pdf_explains_itself(self):
         from brigadeos import pdf
@@ -391,7 +391,7 @@ class TutorialAssets(unittest.TestCase):
         math = " ".join(ui_help.EXAMPLE_MATH)
         self.assertIn("$7.50 a can", math)
         self.assertIn("$3.75 per lb", math)
-        self.assertIn("2 cases", math)
+        self.assertIn("2 cs", math)
 
     def test_the_images_and_assets_folder_ship_in_the_package(self):
         here = os.path.join(os.path.dirname(__file__), "..", "brigadeos", "assets")
@@ -455,7 +455,7 @@ def fully_visible(app, widget):
 def dish(db, steps=3):
     i = beans(db)
     r = db.add_recipe("Beans", portions=4)
-    db.add_costed_line(r, i, 1, "can")
+    db.add_costed_line(r, i, 1, "cn")
     for n in range(steps):
         db.add_step(r, f"Step {n + 1}: " + "stir it well and keep it moving " * 3, 100 + n,
                     "°C", 5, "minutes")
@@ -552,7 +552,7 @@ class StepDialogsAndLayout(unittest.TestCase):
                     self.assertTrue(fully_visible(app, btn), btn.cget("text"))
             else:
                 for n in range(12):
-                    db.add_costed_line(r, db.list_items()[0]["id"], 1, "can")
+                    db.add_costed_line(r, db.list_items()[0]["id"], 1, "cn")
                 scr.refresh(); app.update()
             for w in scr.winfo_children():
                 pass
@@ -690,7 +690,7 @@ class IngredientUnitList(unittest.TestCase):
     def test_green_beans_offer_each_can_dozen_case_and_the_weights(self):
         app, db, r, dlg = self.open_dialog(beans)
         self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
-        self.assertIn("each", list(dlg.unit_cb.cget("values")))
+        self.assertIn("ea", list(dlg.unit_cb.cget("values")))
         self.assertIn("drained weight: 2 lb per can", dlg.weight_note.cget("text"))
         dlg.amount.set("2"); dlg.unit.set("lb"); dlg.update_preview()
         self.assertIn("2 lb", dlg.preview.cget("text"))
@@ -727,7 +727,7 @@ class IngredientUnitList(unittest.TestCase):
 
     def test_each_item_with_a_weight_offers_each_can_dozen_and_weights(self):
         app, db, r, dlg = self.open_dialog(lambda db: db.add_item(dict(
-            area="Dry", description="Tuna", unit="each", price=2, net_weight=140,
+            area="Dry", description="Tuna", unit="ea", price=2, net_weight=140,
             net_weight_unit="g")))
         self.assertEqual(list(dlg.unit_cb.cget("values")), list(units.MASTER_UNITS))
         app.destroy()
@@ -745,8 +745,8 @@ class AddItemDialog(unittest.TestCase):
         return app, db, dlg
 
     def fill(self, dlg, **kw):
-        base = dict(description="Green beans", on_hand="1", unit="case", vendor="Custom Foods",
-                    pack_count="6", pack_size="#10 can", price="45.00", net_weight="3",
+        base = dict(description="Green beans", on_hand="1", unit="cs", vendor="Custom Foods",
+                    pack_count="6", pack_size="#10 cn", price="45.00", net_weight="3",
                     net_weight_unit="lb", drained_weight="2", drained_weight_unit="lb",
                     par="3", yield_pct="100")
         base.update(kw)
@@ -767,15 +767,18 @@ class AddItemDialog(unittest.TestCase):
         # standard list; the label net and drained weights take weights only
         std = [c for c in walk(dlg) if c.winfo_class() == "TCombobox"
                and tuple(c.cget("values")) == tuple(units.STANDARD_UNITS)]
-        self.assertEqual(len(std), 3)        # 0.3.11: On Hand, pack unit, size of each
+        self.assertEqual(len(std), 2)        # 0.3.14: On Hand, Unit Size
+        vals = [tuple(c.cget("values")) for c in walk(dlg) if c.winfo_class() == "TCombobox"]
+        self.assertIn(tuple(units.PACK_UNITS), vals)                # Purchased Pack
+        self.assertIn(tuple([""] + units.CASE_CT_UNITS), vals)      # Case Ct
         self.assertEqual(len([c for c in walk(dlg) if c.winfo_class() == "TCombobox" and
                               tuple(c.cget("values")) == tuple(units.WEIGHT_UNITS)]), 2)
         app.destroy()
 
     def test_par_shows_the_items_unit_and_follows_it(self):
         app, db, dlg = self.open_add()
-        dlg.v["unit"].set("case"); app.update()
-        self.assertIn("case", dlg.par_unit.cget("text"))
+        dlg.v["unit"].set("cs"); app.update()
+        self.assertIn("cs", dlg.par_unit.cget("text"))
         self.assertIn("item's unit", dlg.par_unit.cget("text"))
         dlg.v["unit"].set("lb"); app.update()
         self.assertTrue(dlg.par_unit.cget("text").startswith("lb"))
@@ -787,17 +790,17 @@ class AddItemDialog(unittest.TestCase):
         dlg.save(); app.update()
         (item,) = db.list_items()
         self.assertEqual((item["pack_count"], item["pack_size"], item["price"]),
-                         (6.0, "#10 can", 45.0))
+                         (6.0, "#10 cn", 45.0))
         self.assertEqual((item["net_weight"], item["net_weight_unit"]), (3.0, "lb"))
         self.assertEqual((item["drained_weight"], item["drained_weight_unit"]), (2.0, "lb"))
-        self.assertEqual((item["par"], item["yield_pct"], item["unit"]), (3.0, 100.0, "case"))
+        self.assertEqual((item["par"], item["yield_pct"], item["unit"]), (3.0, 100.0, "cs"))
         self.assertEqual(dialogs(app), [])
         app.destroy()
 
     def test_non_numbers_give_a_friendly_message_and_keep_the_box_open(self):
         from tkinter import messagebox
         app, db, dlg = self.open_add()
-        for key, label in (("pack_count", "Pack count"), ("net_weight", "Label net weight"),
+        for key, label in (("pack_count", "Purchased pack"), ("net_weight", "Label net weight"),
                            ("drained_weight", "Drained weight"), ("par", "Par"),
                            ("yield_pct", "Yield %"), ("price", "Price")):
             self.fill(dlg)
@@ -823,7 +826,7 @@ class AddItemDialog(unittest.TestCase):
     def test_editing_an_old_item_with_a_weight_but_no_unit_shows_a_blank_unit(self):
         from brigadeos.ui import InventoryScreen
         app, db = make_app()
-        i = db.add_item(dict(area="Dry", description="Old", unit="case", pack_count=6,
+        i = db.add_item(dict(area="Dry", description="Old", unit="cs", pack_count=6,
                              price=45))
         db.conn.execute("UPDATE items SET net_weight=3 WHERE id=?", (i,))
         db.conn.commit()
@@ -998,7 +1001,7 @@ class TutorialPage(unittest.TestCase):
                        "Order Sheet", "Backup", "Par is in the item's unit",
                        "Order Sheet shows only items below par", "80 for 80%",
                        "green beans", "Custom Foods", "Bought as", "$7.50 a can",
-                       "$3.75 per lb", "2 cases", "Drained weight",
+                       "$3.75 per lb", "2 cs", "Drained weight",
                        "Inventory and the Edit Item box",
                        "Order Sheet orders whole packs",
                        "Recipes ›", "Inventory ›", "‹ Recipes",
@@ -1042,7 +1045,7 @@ class OrderSheetEmptyMessage(unittest.TestCase):
         db.set_on_hand(i, 0)
         app.show(OrderScreen)
         vals = [app.current.tree.item(r, "values") for r in app.current.tree.get_children()]
-        self.assertEqual(vals[1][1:], ("1 case", "1 case"))      # par "1 case", order "1 case"
+        self.assertEqual(vals[1][1:], ("1 cs", "1 cs"))      # par "1 cs", order "1 cs"
         app.destroy()
 
 

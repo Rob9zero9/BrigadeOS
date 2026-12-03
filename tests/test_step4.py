@@ -25,47 +25,47 @@ class CaseRounding(unittest.TestCase):
         self.db = Database(":memory:")
 
     def test_chicken_thigh_example_one_case_of_40_lb(self):
-        # par 20 lb, 15 lb on hand -> shortfall 5 lb -> vendor will not break a case -> 1 case
+        # par 20 lb, 15 lb on hand -> shortfall 5 lb -> vendor will not break a case -> 1 cs
         it = item(self.db)
         plan = rules.order_plan(it)
         self.assertAlmostEqual(plan["shortfall"], 5.0)
-        self.assertEqual((plan["qty"], plan["unit"], plan["by_case"]), (1, "case", True))
-        self.assertEqual(plan["text"], "1 case (40 lb)")
+        self.assertEqual((plan["qty"], plan["unit"], plan["by_case"]), (1, "cs", True))
+        self.assertEqual(plan["text"], "1 cs (40 lb)")
 
     def test_metric_example_1_kg_short_of_a_20_kg_case(self):
         it = item(self.db, unit="kg", par=10, on_hand=9, vendor_case_amount=20,
                   vendor_case_unit="kg")
-        self.assertEqual(rules.order_plan(it)["text"], "1 case (20 kg)")
+        self.assertEqual(rules.order_plan(it)["text"], "1 cs (20 kg)")
 
     def test_more_than_one_case_and_plural_text(self):
-        it = item(self.db, par=100, on_hand=15)       # short 85 lb -> 85/40 = 2.125 -> 3 cases
+        it = item(self.db, par=100, on_hand=15)       # short 85 lb -> 85/40 = 2.125 -> 3 cs
         plan = rules.order_plan(it)
         self.assertEqual(plan["qty"], 3)
-        self.assertEqual(plan["text"], "3 cases (40 lb each)")
+        self.assertEqual(plan["text"], "3 cs (40 lb each)")
 
     def test_exact_whole_cases_do_not_round_up(self):
-        it = item(self.db, par=100, on_hand=20)       # short exactly 80 lb = 2 cases
+        it = item(self.db, par=100, on_hand=20)       # short exactly 80 lb = 2 cs
         self.assertEqual(rules.order_plan(it)["qty"], 2)
 
     def test_case_in_kg_for_an_item_counted_in_lb(self):
-        # 20 kg case = 44.0925 lb. par 100 lb, 10 on hand -> short 90 lb -> 2.04 cases -> 3
+        # 20 kg case = 44.0925 lb. par 100 lb, 10 on hand -> short 90 lb -> 2.04 cs -> 3
         it = item(self.db, par=100, on_hand=10, vendor_case_amount=20, vendor_case_unit="kg")
         self.assertAlmostEqual(rules.case_size_in_item_unit(it), 44.0924524, places=5)
         plan = rules.order_plan(it)
         self.assertEqual(plan["qty"], 3)
-        self.assertEqual(plan["text"], "3 cases (20 kg each)")
-        # short 44 lb is just under one 20 kg case (44.09 lb) -> 1 case, not 2
+        self.assertEqual(plan["text"], "3 cs (20 kg each)")
+        # short 44 lb is just under one 20 kg case (44.09 lb) -> 1 cs, not 2
         it2 = item(self.db, description="B", par=54, on_hand=10, vendor_case_amount=20,
                    vendor_case_unit="kg")
         self.assertEqual(rules.order_plan(it2)["qty"], 1)
 
     def test_case_in_lb_for_an_item_counted_in_kg(self):
-        # 40 lb case = 18.1437 kg. par 25 kg, 5 on hand -> short 20 kg -> 1.10 cases -> 2
+        # 40 lb case = 18.1437 kg. par 25 kg, 5 on hand -> short 20 kg -> 1.10 cs -> 2
         it = item(self.db, unit="kg", par=25, on_hand=5, vendor_case_amount=40,
                   vendor_case_unit="lb")
         self.assertAlmostEqual(rules.case_size_in_item_unit(it), 18.143695, places=5)
         self.assertEqual(rules.order_plan(it)["qty"], 2)
-        # short exactly one case worth in kg is still 1 case
+        # short exactly one case worth in kg is still 1 cs
         it2 = item(self.db, description="C", unit="kg", par=18.14369480, on_hand=0,
                    vendor_case_amount=40, vendor_case_unit="lb")
         self.assertEqual(rules.order_plan(it2)["qty"], 1)
@@ -116,24 +116,24 @@ class CaseOnSheets(unittest.TestCase):
         db = Database(":memory:")
         db.set_restaurant_name("Test Kitchen")
         item(db)
-        item(db, description="Flour", unit="each", vendor_case_amount=None,
+        item(db, description="Flour", unit="ea", vendor_case_amount=None,
              vendor_case_unit=None, par=3, on_hand=1, area="Dry")
         (vendor, lines), = orders.order_lines(db)[:1]
         by = {l["description"]: l for l in lines}
-        self.assertEqual(by["Chicken thighs"]["qty_text"], "1 case (40 lb)")
+        self.assertEqual(by["Chicken thighs"]["qty_text"], "1 cs (40 lb)")
         self.assertEqual(by["Chicken thighs"]["qty"], 1)
-        self.assertEqual(by["Flour"]["qty_text"], "2 each")
+        self.assertEqual(by["Flour"]["qty_text"], "2 ea")
         sheet = dict(orders.count_sheet(db))
-        self.assertEqual(sheet["Freezer"][0]["order_text"], "1 case (40 lb)")
+        self.assertEqual(sheet["Freezer"][0]["order_text"], "1 cs (40 lb)")
         d = tempfile.mkdtemp()
         o = os.path.join(d, "o.pdf")
         pdf.order_sheet_pdf(db, o)
         with open(o, "rb") as f:
-            self.assertIn(b"1 case \\(40 lb\\)", f.read())
+            self.assertIn(b"1 cs \\(40 lb\\)", f.read())
         c = os.path.join(d, "c.pdf")
         pdf.count_sheet_pdf(db, c)
         with open(c, "rb") as f:
-            self.assertIn(b"Order 1 case \\(40 lb\\)", f.read())
+            self.assertIn(b"Order 1 cs \\(40 lb\\)", f.read())
 
     def test_older_step3_file_gets_the_new_columns(self):
         path = os.path.join(tempfile.mkdtemp(), "old.db")

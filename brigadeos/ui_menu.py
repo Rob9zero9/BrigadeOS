@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from . import menu, rules, units
-from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, STEEL, StripedTreeview, confirm, hop_button,
+from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, STEEL, StripedTreeview, confirm, hop_button,
                         modal, money_text, row_menu, searchable_combo, set_heading)
 
 
@@ -125,9 +125,11 @@ class MenuScreen(tk.Frame):
             tree.pack(fill="both", expand=True)
             tree.bind("<Double-1>", lambda e, s=section: self.edit())
             tree.bind("<Return>", lambda e: self.tree_for_tab().selection() and self.edit())
+            # 0.3.14: Enter Sales... is on the right-click menu too (the top button stays)
             row_menu(tree, lambda iid: (
-                [("Edit", self.edit), ("Delete", self.delete)] if iid else
-                [("Add Menu Item", self.add)]))
+                [("Edit", self.edit), ("Delete", self.delete),
+                 ("Enter Sales…", self.enter_sales)] if iid else
+                [("Add Menu Item", self.add), ("Enter Sales…", self.enter_sales)]))
             self.trees[section] = tree
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self.refresh_summary())
 
@@ -251,20 +253,24 @@ class MenuItemDialog(tk.Toplevel):
         if item:
             self.main_var.set(self._label_for(item.get("recipe_id"), item.get("item_id")))
 
-        tk.Label(self, text="Menu Name", bg=BG, fg=CHARCOAL, font=(f, 11)).grid(
-            row=0, column=0, sticky="w")
-        name_e = ttk.Entry(self, textvariable=self.name_var, width=36, font=(f, 11))
-        name_e.grid(row=0, column=1, columnspan=3, sticky="we", pady=3)
-        tk.Label(self, text="Menu Section", bg=BG, fg=CHARCOAL, font=(f, 11)).grid(
-            row=1, column=0, sticky="w")
-        self.section_cb = ttk.Combobox(self, textvariable=self.section_var, values=menu.SECTIONS,
-                                       state="readonly", width=24)
-        self.section_cb.grid(row=1, column=1, sticky="w", pady=3)
+        # 0.3.14: pick the Main Recipe / Item first; the Menu Name fills in from it (and can
+        # still be changed).
         tk.Label(self, text="Main Recipe / Item", bg=BG, fg=CHARCOAL, font=(f, 11)).grid(
-            row=2, column=0, sticky="w")
+            row=0, column=0, sticky="w")
         self.main_cb = searchable_combo(self, self.main_var,
                                         [c[0] for c in self.main_opts], width=40)
-        self.main_cb.grid(row=2, column=1, columnspan=3, sticky="we", pady=3)
+        self.main_cb.grid(row=0, column=1, columnspan=3, sticky="we", pady=3)
+        tk.Label(self, text="Menu Name", bg=BG, fg=CHARCOAL, font=(f, 11)).grid(
+            row=1, column=0, sticky="w")
+        name_e = ttk.Entry(self, textvariable=self.name_var, width=36, font=(f, 11))
+        name_e.grid(row=1, column=1, columnspan=3, sticky="we", pady=3)
+        self.name_entry = name_e
+        self._auto_name = self.name_var.get() if not item else None
+        tk.Label(self, text="Menu Section", bg=BG, fg=CHARCOAL, font=(f, 11)).grid(
+            row=2, column=0, sticky="w")
+        self.section_cb = ttk.Combobox(self, textvariable=self.section_var, values=menu.SECTIONS,
+                                       state="readonly", width=24)
+        self.section_cb.grid(row=2, column=1, sticky="w", pady=3)
 
         tk.Label(self, text="Included Sides / Add-ons", bg=BG, fg=CHARCOAL,
                  font=(f, 11, "bold")).grid(row=3, column=0, columnspan=4, sticky="w",
@@ -395,15 +401,25 @@ class MenuItemDialog(tk.Toplevel):
                         self._syncing = True
                         self.section_var.set(menu.SECTION_BATCH)
                         self._syncing = False
-                if not self.name_var.get().strip() and rec.get("name"):
-                    self.name_var.set(rec["name"])
+                if self._name_is_auto() and rec.get("name"):
+                    self._set_auto_name(rec["name"])
                 if not self.price_var.get().strip() and rec.get("menu_price"):
                     self.price_var.set(money_text(rec["menu_price"], self.app.db.currency()))
-        elif kind == "item" and rid and not self.name_var.get().strip():
+        elif kind == "item" and rid and self._name_is_auto():
             it = self.app.db.get_item(rid)
             if it and it.get("description"):
-                self.name_var.set(it["description"])
+                self._set_auto_name(it["description"])
         self.refresh_preview()
+
+    def _name_is_auto(self):
+        """True while the Menu Name is blank or still the name filled in from the main pick
+        (a name typed by hand is never replaced)."""
+        cur = self.name_var.get().strip()
+        return not cur or (self._auto_name is not None and cur == self._auto_name.strip())
+
+    def _set_auto_name(self, name):
+        self._auto_name = name
+        self.name_var.set(name)
 
     def draft(self):
         kind, rid = parse_choice(self.main_var.get(), self.main_opts)
@@ -521,7 +537,7 @@ class SideDialog(tk.Toplevel):
             return
         amt_raw = (self.amt.get() or "").strip()
         try:
-            amount = float(amt_raw) if amt_raw else None
+            amount = parse_number(amt_raw) if amt_raw else None
         except ValueError:
             messagebox.showerror("Add Side", "Amount must be a number.", parent=self)
             return
@@ -625,7 +641,7 @@ class EnterSalesDialog(tk.Toplevel):
             for mid, var in self.entries.items():
                 raw = (var.get() or "").strip()
                 if raw:
-                    v = float(raw)
+                    v = parse_number(raw)
                     if v < 0:
                         raise ValueError("Units sold cannot be negative.")
                     parsed[mid] = v

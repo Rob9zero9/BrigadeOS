@@ -323,10 +323,11 @@ class YieldsScreenGUI(unittest.TestCase):
         from brigadeos.ui_yields import YieldDialog, YieldsScreen
         app, db = make_app()
         app.show(InventoryScreen); app.update()
-        btn = [w for w in _walk(app.current) if w.winfo_class() == "TButton"
-               and w.cget("text") == "Yields"]
-        self.assertEqual(len(btn), 1)
-        btn[0].invoke(); app.update()
+        # 0.3.14: Inventory > Tools ▾ > Yields
+        menu = app.current.tools_menu
+        labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)]
+        self.assertIn("Yields", labels)
+        menu.invoke(labels.index("Yields")); app.update()
         scr = app.current
         self.assertIsInstance(scr, YieldsScreen)
         self.assertEqual([scr.nb.tab(t, "text") for t in scr.nb.tabs()],
@@ -456,20 +457,18 @@ class BakersScreenGUI(unittest.TestCase):
 # ======================================================================
 class VolumeAndBarUnits(unittest.TestCase):
     def test_new_units_are_in_the_one_master_list(self):
-        for u in ("L", "mL", "gal", "fl oz", "bottle", "keg", "half keg"):   # 0.3.8: bottle
+        for u in ("L", "mL", "gal", "fl oz", "btl", "keg", "half keg"):   # 0.3.8: bottle
             self.assertIn(u, units.MASTER_UNITS)
             units.to_base(1, u)
-        self.assertEqual(units.COUNT_UNITS, ["each", "dozen", "can", "#10 can", "bottle", "case",
-                                             "half case", "keg", "half keg", "bag", "box",
-                                             "pack"])
-        self.assertEqual(units.normalize("btl"), "bottle")
+        self.assertEqual(units.COUNT_UNITS, ["cs", "ea", "dz", "cn", "#10 cn", "btl", "pk", "bg", "jar", "box", "slc", "ctn", "pail", "jug", "blk", "chb", "half cs", "keg", "half keg"])
+        self.assertEqual(units.normalize("btl"), "btl")
 
     def test_buy_by_volume_and_cost_by_volume(self):
         db = mem_db()
         for amt, unit, ml in ((4, "L", 4000), (3785.411784, "mL", 3785.411784),
                               (1, "gal", 3785.411784), (128, "fl oz", 3785.411784)):
             i = db.add_item(dict(area="Chemical", description=f"Sanitizer {unit}",
-                                 unit="each", price=20, purchase_weight=amt, weight_unit=unit))
+                                 unit="ea", price=20, purchase_weight=amt, weight_unit=unit))
             dim, per_ml = costing.item_cost_per_base(db, db.get_item(i))
             self.assertEqual(dim, "volume")
             self.assertAlmostEqual(per_ml, 20 / ml)
@@ -478,15 +477,15 @@ class VolumeAndBarUnits(unittest.TestCase):
         # 0.3.8: one standard list; 1 case of 12 at $120 is $10 a bottle
         db = mem_db()
         i = db.add_item(dict(area="Bar", description="Wine", unit="btl", price=120,
-                             pack_count=12, purchase_weight=1, weight_unit="case"))
-        self.assertEqual(db.get_item(i)["unit"], "bottle")
+                             pack_count=12, purchase_weight=1, weight_unit="cs"))
+        self.assertEqual(db.get_item(i)["unit"], "btl")
         dim, per_each = costing.item_cost_per_base(db, db.get_item(i))
         self.assertEqual(dim, "count")
         self.assertAlmostEqual(per_each, 10)
 
     def test_bottle_and_keg_lines(self):
         db = mem_db()
-        i = db.add_item(dict(area="Bar", description="Beer", unit="case", pack_count=24,
+        i = db.add_item(dict(area="Bar", description="Beer", unit="cs", pack_count=24,
                              price=36))
         r = db.add_recipe("Bucket")
         lid = db.add_costed_line(r, i, 6, "btl")
@@ -499,17 +498,17 @@ class VolumeAndBarUnits(unittest.TestCase):
 class PackSizes(unittest.TestCase):
     def test_pick_list_and_amounts(self):
         # 0.3.9: the list is the standard unit list; a typed size is still read
-        self.assertEqual(rules.PACK_SIZE_LABELS, list(units.STANDARD_UNITS))
+        self.assertEqual(sorted(rules.PACK_SIZE_LABELS), sorted(units.STANDARD_UNITS))  # 0.3.14
         self.assertEqual(rules.pack_size_amount("750 mL bottle"), (750, "mL"))
-        self.assertEqual(rules.pack_size_amount("750 mL bottle", "case", 12), (9000, "mL"))
+        self.assertEqual(rules.pack_size_amount("750 mL bottle", "cs", 12), (9000, "mL"))
         self.assertEqual(rules.pack_size_amount("Half keg (15.5 gal)", "half keg"),
                          (15.5, "gal"))
-        self.assertIsNone(rules.pack_size_amount("#10 can"))
+        self.assertIsNone(rules.pack_size_amount("#10 cn"))
         self.assertIsNone(rules.pack_size_amount("my odd tub"))
 
     def test_a_typed_pack_size_is_kept(self):
         db = mem_db()
-        i = db.add_item(dict(area="Dry", description="Tahini", unit="each",
+        i = db.add_item(dict(area="Dry", description="Tahini", unit="ea",
                              pack_size="  2.2 lb tub "))
         self.assertEqual(db.get_item(i)["pack_size"], "2.2 lb tub")
 
@@ -565,7 +564,7 @@ class PourCost(unittest.TestCase):
 class SDSSheets(unittest.TestCase):
     def test_only_chemicals_keep_an_sds(self):
         db = mem_db()
-        c = db.add_item(dict(area="Chemical", description="Sanitizer", unit="each",
+        c = db.add_item(dict(area="Chemical", description="Sanitizer", unit="ea",
                              sds=" https://example.com/sds.pdf "))
         d = db.add_item(dict(area="Dry", description="Flour", unit="kg", sds="x.pdf"))
         self.assertEqual(db.get_item(c)["sds"], "https://example.com/sds.pdf")
@@ -619,8 +618,8 @@ class ItemFormGUI(unittest.TestCase):
         dlg = dialogs(app)[0]
         self.assertEqual(list(dlg.pack_cb.cget("values")), rules.PACK_SIZE_LABELS)
         self.assertNotEqual(str(dlg.pack_cb.cget("state")), "readonly")   # typing allowed
-        dlg.v["unit"].set("case"); dlg.v["pack_count"].set("12")
-        dlg.v["pack_size"].set("bottle")
+        dlg.v["unit"].set("cs"); dlg.v["pack_count"].set("12")
+        dlg.v["pack_size"].set("btl")
         dlg.v["each_size"].set("750")
         dlg.v["each_unit"].set("mL")
         dlg.v["pack_count"].set("12")
@@ -632,7 +631,7 @@ class ItemFormGUI(unittest.TestCase):
         dlg.save(); app.update()
         it = db.list_items("Bar")[0]
         self.assertEqual((it["pack_count"], it["pack_size"], it["purchase_weight"], it["weight_unit"]),
-                         (12.0, "bottle", 9000.0, "mL"))
+                         (12.0, "btl", 9000.0, "mL"))
         app.destroy()
 
     def test_sds_row_only_on_chemical_items(self):
@@ -648,7 +647,7 @@ class ItemFormGUI(unittest.TestCase):
         dlg.v["area"].set("Cold"); app.update()
         self.assertFalse(has_sds())
         dlg.destroy()
-        db.add_item(dict(area="Chemical", description="Quat", unit="each",
+        db.add_item(dict(area="Chemical", description="Quat", unit="ea",
                          sds="https://example.com/q.pdf"))
         db.add_item(dict(area="Bar", description="Lager", unit="half keg", price=120,
                          purchase_weight=15.5, weight_unit="gal", pour_size=16,

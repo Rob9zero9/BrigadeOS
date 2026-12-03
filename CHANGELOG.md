@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.3.14-beta (2026-12-03) - three-tier Bought As, drained cost, Tools menu, short units
+
+**Inventory**
+- The top bar is ‹ Home, Inventory, Recipes ›, Cost Cards ›, Menu › and a Tools ▾ menu
+  (Yields, Export SDS List). It fits a 1024×768 window.
+- The Status column is gone. Low rows are still red. A new Unit Cost column shows the EP
+  cost of the small unit (for example $0.0040/g or $0.2500/ea). Yield % moved to the end,
+  and Cost per Pour (Bar) is wider so it is not clipped.
+
+**Edit Item: Bought As in three tiers**
+- Purchased Pack / Case Ct / Unit Size / Price, for example:
+  1 cs × 6 #10 cn × 2,890 g = $29.50; 1 cs × 24 btl × 355 mL; 4 blk × 160 slc;
+  1 cs × 15 dz (dz = 12 ea); 1 bg × 1 × 3 kg. Case Ct and Unit Size can be left blank.
+  The Price is for the whole Purchased Pack row.
+- A live preview (Metric and US) shows the total, the cost of each tier (per cs, per cn,
+  per dz, per ea) and the cost per kg / g / lb / oz, plus an EP line after Yield %.
+- Drained weight is per inner container (one can): a #10 cn of 2,840 g with 1,750 g
+  drained at $7.00 costs $4.00/kg drained. Yield % applies on top of it.
+- On Hand is checked against the Bought As row: it has to be counted in a unit the row can
+  read (the Purchased Pack, the Case Ct unit, or a weight / volume / count that converts).
+  Save says which units work otherwise.
+- The Order Sheet orders whole outer packs, for example "4 cs (6 cn × 2,890 g each)" or
+  "1 blk (160 slc)". Older items (saved before 0.3.14) order exactly as before.
+- Vendor is a searchable box filled with your vendors; it still takes a new name.
+
+**Units**
+- Short kitchen units everywhere: ea, cs, dz, cn, #10 cn, btl, pk, bg, jar, box, slc, ctn,
+  pail, jug, blk, chb (keg, half keg and half cs are kept). New: cL (10 mL) and dz (12 ea).
+- An older file has its long unit names (each, case, bottle, can ...) changed to the short
+  names after a safety copy in snapshots/ (before-upgrade-<date>.db). Same amounts.
+- In a unit drop-down, typing letters jumps to the first match.
+
+**Everywhere**
+- Right-click any text box for Cut / Copy / Paste / Select All.
+- Numbers can be typed with commas (2,890 or 1,500).
+- Menu: right-click a row for Edit, Delete and Enter Sales….
+- Add / Edit Menu Item: Main Recipe / Item comes first and fills in the Menu Name (you can
+  still type your own name).
+- Recipe Manager: prep and House-Made recipes are in italics, with the legend
+  "Italics = Prep / House-Made".
+- Serving Size is greyed out on a single-portion plated dish (it opens for a prep, a batch
+  or a dish with more than one portion).
+- A little more room before Set Main Item and before Hold At.
+- Costs recalculate about 200 ms after you stop typing, without leaving the box.
+- How to Use covers all of the above.
+
+**File format**
+- The file moves to version 14: items gain Case Ct (case_count, case_unit). Both start empty,
+  so every existing item, recipe, cost and sale stays exactly as it was. A safety copy is saved
+  in snapshots/ before the upgrade, and it all runs in one transaction.
+- Fixed: a file with a pack label like "750 mL bottle" made a new safety copy on every open.
+
+Cooked up by Robert & Grok Bot
+
 ## 0.3.13-beta (2026-12-02) - whole packs, Search, striped tables, quick hops, synced Menu Price
 
 **Edit Item and the Order Sheet**

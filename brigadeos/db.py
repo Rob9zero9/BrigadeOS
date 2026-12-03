@@ -8,11 +8,14 @@ import sqlite3
 import sys
 
 from . import rules
+from . import units as _unitsmod
 
-SCHEMA_VERSION = 13       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
+SCHEMA_VERSION = 14       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
                           # 0.3.9: item allergens, recipe cross-contact note;
                           # 0.3.11: portions automatic vs typed, prep / sub-recipe flag;
                           # 0.3.12: batch / catering flag, menu items, sales periods
+                          # 0.3.14: Case Ct (items.case_count / case_unit, the middle
+                          #   tier of Bought As) and short kitchen units (cs, ea, btl ...)
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -28,6 +31,8 @@ CREATE TABLE IF NOT EXISTS {name} (
     unit TEXT NOT NULL,
     pack_count REAL,
     pack_size TEXT,
+    case_count REAL,
+    case_unit TEXT,
     purchase_weight REAL,
     weight_unit TEXT,
     price REAL,
@@ -197,13 +202,14 @@ def seed_rows():
 
 
 # Fields a purchased item stores / fields a House-Made item stores.
-PURCHASED_ONLY = ["vendor", "pack_count", "pack_size", "purchase_weight", "weight_unit",
+PURCHASED_ONLY = ["vendor", "pack_count", "pack_size", "case_count", "case_unit",
+                  "purchase_weight", "weight_unit",
                   "price", "net_weight", "net_weight_unit", "drained_weight",
                   "drained_weight_unit", "par", "yield_pct",
                   "vendor_case_amount", "vendor_case_unit",
                   "pour_size", "pour_unit", "sds"]          # 0.3.6: bar pours, chemical SDS
 HOUSE_ONLY = ["cost_per", "cost_basis", "allergen", "recipe_id"]
-NUMERIC = ["on_hand", "pack_count", "purchase_weight", "price", "net_weight",
+NUMERIC = ["on_hand", "pack_count", "case_count", "purchase_weight", "price", "net_weight",
            "drained_weight", "par", "yield_pct", "cost_per", "vendor_case_amount",
            "pour_size"]
 # 0.3.9: allergens (a comma-separated list, e.g. "Milk, Wheat") is kept for every item.
@@ -212,7 +218,8 @@ ALL_FIELDS = (["area", "description", "allergens", "on_hand", "unit"] + PURCHASE
 
 # Plain names and an example for each number box, used in the error messages.
 FIELD_LABELS = {
-    "on_hand": ("On hand", "3"), "pack_count": ("Pack count", "6"),
+    "on_hand": ("On hand", "3"), "pack_count": ("Purchased pack", "1"),
+    "case_count": ("Case Ct", "6"), "each_size": ("Unit size", "2890"),
     "purchase_weight": ("Purchase weight", "18"), "price": ("Price", "45.00"),
     "net_weight": ("Label net weight", "1150"), "drained_weight": ("Drained weight", "2"),
     "par": ("Par", "3"), "yield_pct": ("Yield %", "80"), "cost_per": ("Cost per", "4.50"),
@@ -264,7 +271,7 @@ def clean_item(data):
     item = {k: data.get(k) for k in ALL_FIELDS}
     from . import units as _units
     for k in ("unit", "weight_unit", "vendor_case_unit", "pour_unit", "net_weight_unit",
-              "drained_weight_unit", "cost_basis"):
+              "drained_weight_unit", "cost_basis", "case_unit"):
         item[k] = _units.normalize(item[k])         # 0.3.7: "ml" typed -> "mL"
     item["description"] = (item["description"] or "").strip()
     # 0.3.9: "milk, wheat" -> "Milk, Wheat" (Big 9 names written the standard way)
@@ -288,8 +295,22 @@ def clean_item(data):
                          "Type 80 for 80%, or 100 for no waste.")
     if item["pack_count"] is not None and (item["pack_count"] <= 0 or
                                            item["pack_count"] != int(item["pack_count"])):
-        raise ValueError("Pack count must be a whole number more than 0, like 6 "
-                         "(the number of units in the case).")
+        raise ValueError("Purchased pack must be a whole number more than 0, like 1 "
+                         "(1 cs) or 4 (4 blk).")
+    # 0.3.14: Case Ct, the middle tier of Bought As (1 cs x 6 cn x 2890 g).
+    item["case_unit"] = (item["case_unit"] or "").strip() or None
+    if item["case_count"] is not None and item["case_count"] <= 0:
+        raise ValueError("Case Ct must be more than 0, like 6 (6 cn in the case), "
+                         "or 1 when the pack holds just one.")
+    if item["case_unit"] is not None:
+        from . import units as _u
+        if item["case_unit"] not in _u.COUNT:
+            raise ValueError(f"Case Ct needs a count unit (cn, btl, pk, bg, slc, dz ...), "
+                             f"not '{item['case_unit']}'.")
+        if item["case_count"] is None:
+            item["case_count"] = 1.0
+    if item["case_count"] is None:
+        item["case_unit"] = None
     # Can weights: each needs its own unit, and the drained weight cannot be more than the net.
     for k, label in (("net_weight", "Label net weight"), ("drained_weight", "Drained weight")):
         if item[k] is None:
@@ -328,13 +349,28 @@ def clean_item(data):
             item["vendor_case_amount"] = item["vendor_case_unit"] = None
     for k in ("vendor", "pack_size"):
         item[k] = (item[k] or "").strip() or None
+    if item["pack_size"]:
+        from . import units as _u
+        if _u.normalize(item["pack_size"]) in rules.STANDARD_UNITS:
+            item["pack_size"] = _u.normalize(item["pack_size"])
     if item["purchase_weight"] is None:
         item["weight_unit"] = None
     elif item["weight_unit"] not in rules.LINE_UNITS:
         # 0.3.8: any unit from the standard list: a weight, a volume or a count (a case
         # of 24, a bottle, a bag). The price is for that much.
-        raise ValueError("Purchase weight or volume needs a unit from the list (kg, L, case, "
-                         f"bottle ...), not '{item['weight_unit'] or 'a blank unit'}'.")
+        raise ValueError("Unit Size needs a unit from the list (g, kg, mL, L, ea, btl ...), "
+                         f"not '{item['weight_unit'] or 'a blank unit'}'.")
+    # 0.3.14: drained weight is typed for ONE inner container (one #10 cn), so it cannot be
+    # more than what one container holds.
+    if item["drained_weight"] is not None and item["purchase_weight"] is not None:
+        from . import units as _u
+        if _u.dimension(item["weight_unit"]) == "weight" and item["pack_count"]:
+            per = (_u.convert(item["purchase_weight"], item["weight_unit"], "g")
+                   / (item["pack_count"] * (item["case_count"] or 1)))
+            if _u.convert(item["drained_weight"], item["drained_weight_unit"], "g") > per + 1e-6:
+                raise ValueError(
+                    "Drained weight is for ONE container and cannot be more than what one "
+                    f"holds ({_u.fmt(per)} g). Type the drained weight of one can.")
     # 0.3.6 bar pours: a pour size is a volume, and only Bar items keep one.
     if item["pour_size"] is None or item["area"] != "Bar":
         item["pour_size"], item["pour_unit"] = None, None
@@ -380,6 +416,10 @@ class Database:
     def migrate(self):
         """Create missing tables and bring an older file up to the current layout.
         Safe to run again (also used right after a restore)."""
+        # 0.3.14: one safety copy per upgrade. A file that needs several steps (new columns
+        # AND new unit names) keeps the copy made before the FIRST change; a later step in
+        # the same second used to overwrite it with a half-upgraded copy.
+        self._upgrade_copy = None
         self.conn.executescript(SCHEMA_V2)
         self.conn.executescript(SCHEMA)
         cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(items)")]
@@ -408,6 +448,7 @@ class Database:
         self.add_allergen_columns()
         self.add_prep_columns()
         self.add_menu_columns()
+        self.add_case_columns()
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
@@ -415,14 +456,18 @@ class Database:
         self.conn.commit()
 
     # 0.3.7: every unit column that can hold "ml", and the 0.3.6 pack size label that had it.
+    # 0.3.14: plus the Bought As pack word, the Case Ct unit and the Menu side unit.
     ML_COLUMNS = (("items", "unit"), ("items", "weight_unit"), ("items", "vendor_case_unit"),
                   ("items", "pour_unit"), ("recipes", "serving_unit"),
-                  ("recipes", "yield_unit"), ("recipe_lines", "unit"))
+                  ("recipes", "yield_unit"), ("recipe_lines", "unit"),
+                  ("items", "pack_size"), ("items", "case_unit"), ("menu_sides", "unit"))
 
     def safety_copy(self, prefix="before-upgrade-"):
         """A copy of the whole file in snapshots/, made right before an upgrade changes it."""
         if self.path == ":memory:":
             return None
+        if prefix == "before-upgrade-" and getattr(self, "_upgrade_copy", None):
+            return self._upgrade_copy           # already copied before this upgrade began
         import datetime
         folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "snapshots")
         os.makedirs(folder, exist_ok=True)
@@ -433,11 +478,15 @@ class Database:
             self.conn.backup(out)
         finally:
             out.close()
+        if prefix == "before-upgrade-":
+            self._upgrade_copy = path
         return path
 
     # 0.3.8: the old names an older file can hold, and the one name each is saved as now.
-    UNIT_RENAMES = (("ml", "mL"), ("ML", "mL"), ("Ml", "mL"), ("btl", "bottle"),
-                    ("btls", "bottle"), ("bottles", "bottle"))
+    # 0.3.14: the older long names (each, case, bottle ...) -> the short kitchen names.
+    # Only an exact whole-cell match is renamed; a free-text pack label is left as typed.
+    UNIT_RENAMES = (("ml", "mL"), ("ML", "mL"), ("Ml", "mL")) + tuple(sorted(
+        (old, new) for old, new in _unitsmod.OLD_NAMES.items() if old != new))
 
     def write_unit_names(self):
         """0.3.7 / 0.3.8: a file from an older BrigadeOS that has an old unit name in it ("ml",
@@ -446,14 +495,14 @@ class Database:
         (before-upgrade-<date>.db) first. Runs in one transaction: any problem undoes all of
         it. A file with nothing old in it is not touched (and no copy is made)."""
         have = {t: {r["name"] for r in self.conn.execute(f"PRAGMA table_info({t})")}
-                for t in ("items", "recipes", "recipe_lines")}
+                for t in ("items", "recipes", "recipe_lines", "menu_sides")}
         cols = [(t, c) for t, c in self.ML_COLUMNS if c in have.get(t, ())]
         olds = [o for o, _n in self.UNIT_RENAMES]
         marks = ",".join("?" * len(olds))
         found = any(self.conn.execute(f"SELECT 1 FROM {t} WHERE {c} IN ({marks}) LIMIT 1",
                                       olds).fetchone() for t, c in cols)
         if not found and "pack_size" in have["items"]:
-            found = self.conn.execute("SELECT 1 FROM items WHERE pack_size LIKE '% ml bottle' "
+            found = self.conn.execute("SELECT 1 FROM items WHERE pack_size GLOB '* ml bottle' "
                                       "LIMIT 1").fetchone() is not None
         if not found:
             return False
@@ -465,7 +514,7 @@ class Database:
                     self.conn.execute(f"UPDATE {t} SET {c}=? WHERE {c}=?", (new, old))
             if "pack_size" in have["items"]:
                 self.conn.execute("UPDATE items SET pack_size=REPLACE(pack_size, ' ml ', "
-                                  "' mL ') WHERE pack_size LIKE '% ml bottle'")
+                                  "' mL ') WHERE pack_size GLOB '* ml bottle'")
             self.conn.commit()
         except Exception:
             self.conn.rollback()
@@ -473,6 +522,30 @@ class Database:
         return True
 
     write_ml_as_mL = write_unit_names        # the 0.3.7 name
+
+    def add_case_columns(self):
+        """0.3.14: an older file gets items.case_count and items.case_unit (the Case Ct
+        middle tier of Bought As: 1 cs x 6 cn x 2890 g). Every existing item keeps its
+        Bought As exactly as it was (both start empty). A safety copy is saved first when
+        the file has data, and it all runs in one transaction. Returns True when changed."""
+        icols = {r["name"] for r in self.conn.execute("PRAGMA table_info(items)")}
+        if "case_count" in icols and "case_unit" in icols:
+            return False
+        self.conn.commit()
+        if self.has_data():
+            self.safety_copy()
+        try:
+            self.conn.execute("BEGIN")
+            if "case_count" not in icols:
+                self.conn.execute("ALTER TABLE items ADD COLUMN case_count REAL")
+            if "case_unit" not in icols:
+                self.conn.execute("ALTER TABLE items ADD COLUMN case_unit TEXT")
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        return True
 
     # 0.3.9: what an older House-Made item with the allergen box ticked (but no names) shows.
     UNNAMED_ALLERGEN = "Allergen (not named yet)"
@@ -1179,6 +1252,7 @@ class Database:
             raise ValueError("A side is a recipe or an inventory item, not both.")
         if not recipe_id and not item_id:
             raise ValueError("Pick a side from Cost Cards or Inventory.")
+        unit = _unitsmod.normalize(unit or "")
         if amount in ("", None) or (isinstance(amount, str) and not str(amount).strip()):
             amount = None
         else:
@@ -1210,7 +1284,7 @@ class Database:
                     if v is not None and v <= 0:
                         raise ValueError("Amount must be more than 0.")
             elif k == "unit":
-                v = (v or "").strip()
+                v = _unitsmod.normalize((v or "").strip())
             elif k in ("recipe_id", "item_id", "position"):
                 v = None if v in ("", None) else int(v)
             clean[k] = v

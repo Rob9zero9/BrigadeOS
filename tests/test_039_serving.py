@@ -19,12 +19,12 @@ from test_032 import gui  # noqa: E402
 def beer_bread(db, allergens=None, cross=None, serving_unit=None, yield_unit="keep"):
     flour = db.add_item(dict(area="Dry", description="AP flour", unit="kg", price=18,
                              purchase_weight=10, weight_unit="kg", allergens=allergens))
-    beer = db.add_item(dict(area="Bar", description="Lager", unit="can", price=24,
-                            pack_count=24, pack_size="can", purchase_weight=24,
-                            weight_unit="can"))
+    beer = db.add_item(dict(area="Bar", description="Lager", unit="cn", price=24,
+                            pack_count=24, pack_size="cn", purchase_weight=24,
+                            weight_unit="cn"))
     r = db.add_recipe("Beer Bread", portions=8, cross_contact=cross)
     db.add_costed_line(r, flour, 375, "g")
-    db.add_costed_line(r, beer, 1, "can")
+    db.add_costed_line(r, beer, 1, "cn")
     db.add_text_line(r, "Salt to taste")
     db.add_step(r, "Heat the oven to 190 C.")
     db.add_step(r, "Mix, pour into a buttered tin and bake 50 minutes.")

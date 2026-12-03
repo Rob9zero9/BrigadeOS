@@ -12,7 +12,7 @@ from .db import Database
 from .labels import title_case  # noqa: F401
 from .ui_common import StripedTreeview, hop_button  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
-from .ui_common import (ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
+from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, modal, money_text, release_grab,
                         restore_grab, searchable_combo, unit_combo)
 from .ui_common import confirm, row_menu
@@ -269,21 +269,22 @@ class HomeScreen(tk.Frame):
 
 
 # ----------------------------------------------------------------------
-COLUMNS = [            # 0.3.6: sized so every tab, Bar included, fits a 1200 px window
-    ("description", "Description", 170, "w"),
-    ("allergens", "Allergens", 110, "w"),      # 0.3.9: short list, e.g. "Milk, Wheat"
-    ("vendor", "Vendor", 90, "w"),
-    ("on_hand", "On hand", 80, "e"),
-    ("unit", "Unit", 70, "w"),
-    ("par", "Par", 55, "e"),
-    ("case", "Vendor sells by", 110, "e"),
-    ("cost", "Price / cost", 100, "e"),
-    ("per_unit", "Price per unit", 110, "e"),
-    ("yield", "Yield %", 70, "e"),
-    ("pour", "Cost per Pour", 142, "e"),       # Bar tab only (0.3.6)
-    ("sds", "SDS", 60, "center"),               # Chemical tab only (0.3.6)
-    ("status", "Status", 72, "w"),
+COLUMNS = [            # 0.3.14: sized so nothing in a cell is cut off; on a 1024 px
+    ("description", "Description", 150, "w"),  # window the table scrolls sideways (as in 0.3.13)
+    ("allergens", "Allergens", 86, "w"),       # 0.3.9: short list, e.g. "Milk, Wheat"
+    ("vendor", "Vendor", 86, "w"),
+    ("on_hand", "On hand", 70, "e"),
+    ("unit", "Unit", 60, "w"),
+    ("par", "Par", 40, "e"),
+    ("case", "Vendor sells by", 192, "e"),     # 1 cs (6 #10 cn × 2,890 g)
+    ("cost", "Price / cost", 90, "e"),
+    ("per_unit", "Price / unit", 100, "e"),    # 0.3.14: shorter header (was Price per unit)
+    ("unit_cost", "Unit Cost", 112, "e"),       # 0.3.14: EP cost per g / mL / oz / ea / slc
+    ("pour", "Cost per Pour", 200, "e"),       # Bar tab only (0.3.6; 0.3.14 wider)
+    ("sds", "SDS", 50, "center"),               # Chemical tab only (0.3.6)
+    ("yield", "Yield %", 70, "e"),              # 0.3.14: where Status was (low rows stay red)
 ]
+HEADING_PAD = 20       # 0.3.14: header padding (the whole header always shows)
 
 
 def area_columns(area):
@@ -302,14 +303,19 @@ class InventoryScreen(tk.Frame):
         ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
         tk.Label(top, text="Inventory", font=(app.family, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
-        ttk.Button(top, text="Yields", command=self.open_yields).pack(side="left")
-        ttk.Button(top, text="Export SDS List", command=self.export_sds).pack(side="left",
-                                                                            padx=(8, 0))
-        ttk.Button(top, text="Recipes ›", command=self.show_recipes).pack(side="left",
-                                                                         padx=(8, 0))
+        ttk.Button(top, text="Recipes ›", command=self.show_recipes).pack(side="left")
         # 0.3.13: the same quick hops on every main screen
+        self.cost_btn = hop_button(top, app, "cost")
+        self.cost_btn.pack(side="left", padx=(8, 0))
         self.menu_btn = hop_button(top, app, "menu")
         self.menu_btn.pack(side="left", padx=(8, 0))
+        # 0.3.14: Yields and Export SDS List live in one Tools menu, after Menu ›
+        self.tools_btn = ttk.Menubutton(top, text="Tools ▾", style="TButton")
+        self.tools_menu = tk.Menu(self.tools_btn, tearoff=0, font=(app.family, 11))
+        self.tools_menu.add_command(label="Yields", command=self.open_yields)
+        self.tools_menu.add_command(label="Export SDS List", command=self.export_sds)
+        self.tools_btn["menu"] = self.tools_menu
+        self.tools_btn.pack(side="left", padx=(8, 0))
 
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, pady=(12, 8))
@@ -334,7 +340,8 @@ class InventoryScreen(tk.Frame):
             tree = StripedTreeview(page, columns=[c[0] for c in COLUMNS], show="headings",
                                 selectmode="browse")
             for key, title, width, anchor in COLUMNS:
-                set_heading(tree, key, title, width, anchor, stretch=(key == "description"))
+                set_heading(tree, key, title, width, anchor, stretch=(key == "description"),
+                            pad=HEADING_PAD)
             tree.configure(displaycolumns=area_columns(area))
             tree.tag_configure("low", background=LOW_BG, foreground=LOW_FG)
             tree.tag_configure("allergen", foreground=ALLERGEN_FG)
@@ -429,6 +436,8 @@ class InventoryScreen(tk.Frame):
                 if linked:
                     cost = (cost + " (recipe)") if cost else "set recipe yield"
                 per_unit, status = "", ""
+                unit_cost = purchase.small_unit_text(db, item, app.db.currency()) \
+                    if item.get("recipe_id") or item.get("cost_per") is not None else ""
                 par = "—"
                 case = ""
                 vendor = ""
@@ -437,6 +446,7 @@ class InventoryScreen(tk.Frame):
             else:
                 cost = app.money(item["price"])
                 per_unit = purchase.price_per_unit_text(item, app.db.currency())
+                unit_cost = purchase.small_unit_text(db, item, app.db.currency())
                 par = fmt_num(item["par"])
                 case = purchase.vendor_sells_text(item)
                 vendor = item["vendor"] or ""
@@ -448,11 +458,11 @@ class InventoryScreen(tk.Frame):
                 sds_txt = "Link" if _sds.is_link(item.get("sds")) else ""
                 status = ""
                 if rules.is_low(item):
-                    status = "LOW"
+                    status = "LOW"              # 0.3.14: no Status column; the row is red
                     tags.append("low")
             iid = tree.insert("", "end", iid=str(item["id"]), tags=tags, values=(
                 item["description"], item.get("allergens") or "", vendor, fmt_num(item["on_hand"]), item["unit"],
-                par, case, cost, per_unit, yld, pour, sds_txt, status))
+                par, case, cost, per_unit, unit_cost, pour, sds_txt, yld))
             self.rows[item["id"]] = item
         self.update_empty_hint()
         self.update_totals()
@@ -536,7 +546,7 @@ class ItemDialog(tk.Toplevel):
             "description": v("description"), "vendor": v("vendor"),
             "allergens": v("allergens"),
             "on_hand": v("on_hand", "0"),
-            "unit": v("unit", "each" if not item else ""),
+            "unit": v("unit", "ea" if not item else ""),
             "pack_count": v("pack_count"), "pack_size": v("pack_size"),
             "purchase_weight": v("purchase_weight"),
             "weight_unit": v("weight_unit", "L" if (item["area"] if item else area)
@@ -560,6 +570,9 @@ class ItemDialog(tk.Toplevel):
         if bought:
             self.v["pack_count"] = tk.StringVar(value=fmt_num(bought["count"]))
             self.v["pack_size"] = tk.StringVar(value=bought["pack_unit"] or "")
+            # 0.3.14: Case Ct, the middle tier (1 cs x 6 cn x 2890 g)
+            self.v["case_count"] = tk.StringVar(value=fmt_num(bought["case_count"] or 1))
+            self.v["case_unit"] = tk.StringVar(value=bought["case_unit"] or "")
             self.v["each_size"] = tk.StringVar(
                 value=fmt_num(bought["each_size"]) if bought["each_size"] else "")
             self.v["each_unit"] = tk.StringVar(
@@ -567,7 +580,9 @@ class ItemDialog(tk.Toplevel):
                                               in LIQUID_AREAS else "kg"))
         else:
             self.v["pack_count"] = tk.StringVar(value="1")
-            self.v["pack_size"] = tk.StringVar(value="each")
+            self.v["pack_size"] = tk.StringVar(value="ea")
+            self.v["case_count"] = tk.StringVar(value="1")
+            self.v["case_unit"] = tk.StringVar(value="")
             self.v["each_size"] = tk.StringVar(value="")
             self.v["each_unit"] = tk.StringVar(
                 value="L" if area in LIQUID_AREAS else "kg")
@@ -594,7 +609,14 @@ class ItemDialog(tk.Toplevel):
         self.area_cb.pack(side="left", padx=(8, 0))
         self.row += 1
         self.field("Allergens", self.allergen_box())
-        self.field("Vendor", ttk.Entry(self.body, textvariable=self.v["vendor"], width=38), "p")
+        # 0.3.14: Vendor is a type-to-search list of the vendors already in the file; a new
+        # name can still be typed.
+        self.vendor_names = sorted({(i.get("vendor") or "").strip()
+                                    for i in app.db.list_items() if (i.get("vendor") or "").strip()},
+                                   key=str.lower)
+        self.vendor_cb = searchable_combo(self.body, self.v["vendor"], self.vendor_names,
+                                          width=36)
+        self.field("Vendor", self.vendor_cb, "p")
 
         on_row = tk.Frame(self.body, bg=BG)
         ttk.Entry(on_row, textvariable=self.v["on_hand"], width=10).pack(side="left")
@@ -609,18 +631,42 @@ class ItemDialog(tk.Toplevel):
         self.v["unit"].trace_add("write", lambda *a: self.show_par_unit())
         self.show_par_unit()
 
-        # -- one-sentence purchase row --
+        # -- 0.3.14: three-tier Bought As row --
+        #   Purchased Pack  x  Case Ct  x  Unit Size   for  Price
+        #   [1] [cs]           [6] [cn]    [2890] [g]       $ [29.50]
         bought_row = tk.Frame(self.body, bg=BG)
-        ttk.Entry(bought_row, textvariable=self.v["pack_count"], width=6).pack(side="left")
-        self.pack_cb = unit_combo(bought_row, self.v["pack_size"], rules.PACK_SIZE_LABELS, width=10)
+        small = (app.family, 9)
+        heads = (("Purchased Pack", 0, 2), ("Case Ct", 3, 2), ("Unit Size", 6, 2),
+                 ("Price", 10, 1))
+        for text, col, span in heads:
+            tk.Label(bought_row, text=text, bg=BG, fg=STEEL, font=small).grid(
+                row=0, column=col, columnspan=span, sticky="w")
+        self.pack_count_entry = ttk.Entry(bought_row, textvariable=self.v["pack_count"],
+                                          width=5)
+        self.pack_count_entry.grid(row=1, column=0, sticky="w")
+        self.pack_cb = unit_combo(bought_row, self.v["pack_size"], rules.PACK_SIZE_LABELS, width=7)
         self.pack_cb.configure(state="normal")   # pick or type your own, as before
-        self.pack_cb.pack(side="left", padx=(6, 6))
-        tk.Label(bought_row, text="of", bg=BG, fg=CHARCOAL, font=(app.family, 11)).pack(side="left")
-        ttk.Entry(bought_row, textvariable=self.v["each_size"], width=8).pack(side="left", padx=(6, 4))
-        unit_combo(bought_row, self.v["each_unit"], units.STANDARD_UNITS, width=8).pack(side="left")
-        tk.Label(bought_row, text="  for", bg=BG, fg=CHARCOAL, font=(app.family, 11)).pack(side="left")
-        self.money_label(bought_row).pack(side="left", padx=(8, 4))
-        ttk.Entry(bought_row, textvariable=self.v["price"], width=10).pack(side="left")
+        self.pack_cb.grid(row=1, column=1, sticky="w", padx=(4, 0))
+        tk.Label(bought_row, text="×", bg=BG, fg=CHARCOAL, font=(app.family, 12)).grid(
+            row=1, column=2, padx=6)
+        self.case_count_entry = ttk.Entry(bought_row, textvariable=self.v["case_count"],
+                                          width=5)
+        self.case_count_entry.grid(row=1, column=3, sticky="w")
+        self.case_cb = unit_combo(bought_row, self.v["case_unit"], [""] + units.CASE_CT_UNITS,
+                                  width=7)
+        self.case_cb.grid(row=1, column=4, sticky="w", padx=(4, 0))
+        tk.Label(bought_row, text="×", bg=BG, fg=CHARCOAL, font=(app.family, 12)).grid(
+            row=1, column=5, padx=6)
+        self.each_entry = ttk.Entry(bought_row, textvariable=self.v["each_size"], width=7)
+        self.each_entry.grid(row=1, column=6, sticky="w")
+        self.each_cb = unit_combo(bought_row, self.v["each_unit"], units.STANDARD_UNITS,
+                                  width=7)
+        self.each_cb.grid(row=1, column=7, sticky="w", padx=(4, 0))
+        tk.Label(bought_row, text="for", bg=BG, fg=CHARCOAL, font=(app.family, 11)).grid(
+            row=1, column=8, padx=(10, 6))
+        self.money_label(bought_row).grid(row=1, column=9, sticky="e", padx=(0, 3))
+        self.price_entry = ttk.Entry(bought_row, textvariable=self.v["price"], width=9)
+        self.price_entry.grid(row=1, column=10, sticky="w")
         self.field("Bought as", bought_row, "p")
 
         # 0.3.13: no "Vendor Only Sells Full Packs" tick. The Order Sheet always orders whole
@@ -635,6 +681,8 @@ class ItemDialog(tk.Toplevel):
         self.pack_note = tk.Label(
             self.body, text="The Order Sheet orders whole packs, like the Bought as row says.",
             bg=BG, fg=STEEL, font=(app.family, 10), anchor="w")
+        self.pack_note.config(text="Price is for the whole Purchased Pack. The Order Sheet "
+                                   "orders whole packs. Case Ct 1 = just one inside.")
         self.field("", self.pack_note, "p")
 
         # Bar only: pour size, with the cost of one pour worked out as you type.
@@ -646,7 +694,7 @@ class ItemDialog(tk.Toplevel):
         self.pour_info.pack(side="left", padx=(8, 0))
         self.field("Pour size", pour, "bar")
         for k in ("pour_size", "pour_unit", "price", "pack_count", "pack_size",
-                  "each_size", "each_unit", "yield_pct", "unit"):
+                  "case_count", "case_unit", "each_size", "each_unit", "yield_pct", "unit"):
             self.v[k].trace_add("write", lambda *a: self.show_pour())
 
         # Chemical SDS: built only while the area is Chemical (see toggle).
@@ -676,12 +724,14 @@ class ItemDialog(tk.Toplevel):
 
         # always-on live cost preview, right above Save / Cancel (and the drawer)
         self.preview = tk.Label(self.body, text="", bg=BG, fg=CHARCOAL,
-                                font=(app.family, 11, "bold"), wraplength=520, justify="left",
+                                font=(app.family, 11, "bold"), wraplength=780, justify="left",
                                 anchor="w")
         self.preview.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(10, 2))
         self.preview_row = self.row
         self.row += 1
-        for k in ("pack_count", "pack_size", "each_size", "each_unit", "price", "yield_pct"):
+        for k in ("pack_count", "pack_size", "case_count", "case_unit", "each_size",
+                  "each_unit", "price", "yield_pct", "drained_weight", "drained_weight_unit",
+                  "net_weight", "net_weight_unit"):
             self.v[k].trace_add("write", lambda *a: self.show_preview())
 
         # collapsible drawer: hidden unless the item already has a yield, label or drained weight
@@ -714,7 +764,8 @@ class ItemDialog(tk.Toplevel):
                                              parent=self.drawer))
         dfield("Drained weight", self.pair("drained_weight", "drained_weight_unit",
                                            units.WEIGHT_PICK, None,
-                                           "cans only, optional", parent=self.drawer))
+                                           "for ONE can (inner unit), optional",
+                                           parent=self.drawer))
         self.purchased_rows.append((self.drawer_btn, self.drawer))
 
         self.note = tk.Label(self.body, bg=BG, fg=STEEL, font=(app.family, 10), justify="left")
@@ -847,7 +898,7 @@ class ItemDialog(tk.Toplevel):
 
     def pack_count_value(self):
         try:
-            pc = float(self.v["pack_count"].get())
+            pc = parse_number(self.v["pack_count"].get())
             return pc if pc > 0 else None
         except (TypeError, ValueError):
             return None
@@ -864,11 +915,14 @@ class ItemDialog(tk.Toplevel):
         from .db import clean_item
         data = {k: var.get() for k, var in self.v.items()}
         data["description"] = (data.get("description") or "").strip() or "This item"
-        if (data.get("each_size") or "").strip():
+        if (data.get("each_size") or "").strip() or (data.get("case_unit") or "").strip():
             stored = purchase.store_bought_as(
                 data.get("pack_count"), data.get("pack_size"), data.get("each_size"),
-                data.get("each_unit"), data.get("price"), original=self.item)
+                data.get("each_unit"), data.get("price"), original=self.item,
+                case_count=data.get("case_count") or "1", case_unit=data.get("case_unit"))
             data.update(stored)
+        else:
+            data["case_count"] = data["case_unit"] = None
         data.pop("each_size", None)
         data.pop("each_unit", None)
         return clean_item(data)
@@ -1015,7 +1069,7 @@ class ItemDialog(tk.Toplevel):
              "linked recipe: its food total ÷ its batch yield." if linked else
              "House-Made items have no par. Link a recipe to work out the cost,\n"
              "or type the cost per L or kg.") if house else
-            "Par is optional. Leave it blank for no par. An item is flagged LOW\n"
+            "Par is optional. Leave it blank for no par. An item turns red (low)\n"
             "only when a par is set and on hand is below it."))
 
     def show_linked_cost(self, linked):
@@ -1065,10 +1119,22 @@ class ItemDialog(tk.Toplevel):
         data = {k: var.get() for k, var in self.v.items()}
         stored = purchase.store_bought_as(
             data.get("pack_count"), data.get("pack_size"), data.get("each_size"),
-            data.get("each_unit"), data.get("price"), original=self.item)
+            data.get("each_unit"), data.get("price"), original=self.item,
+            case_count=data.get("case_count") or "1", case_unit=data.get("case_unit"))
         data.update(stored)
         data.pop("each_size", None)
         data.pop("each_unit", None)
+        if not rules.is_house_made(data.get("area") or ""):
+            # 0.3.14: On Hand can be counted in the pack (1 bg), the Case Ct unit (1 btl) or
+            # the inner unit (kg) -- anything the Bought As row can turn it into.
+            from .db import clean_item
+            try:
+                problem = costing.on_hand_fit_problem(clean_item(dict(data)))
+            except (ValueError, TypeError, KeyError, units.UnitError):
+                problem = ""
+            if problem:
+                messagebox.showerror("Cannot save", problem, parent=self)
+                return
         if not rules.is_house_made(data.get("area") or self.v["area"].get()):
             if self._custom_case and self.item and self.item.get("vendor_case_amount"):
                 data["vendor_case_amount"] = self.item["vendor_case_amount"]

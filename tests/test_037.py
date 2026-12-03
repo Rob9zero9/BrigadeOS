@@ -75,7 +75,7 @@ class WonFormat(unittest.TestCase):
         u = rules.unit_cost_text
         self.assertEqual(u(8.9, "g", "₩"), "₩8,900/kg")        # not ₩9/g
         self.assertEqual(u(1.2, "mL", "₩"), "₩1,200/L")
-        self.assertEqual(u(1500, "each", "₩"), "₩1,500/each")
+        self.assertEqual(u(1500, "ea", "₩"), "₩1,500/ea")
         self.assertEqual(u(0.0089, "g", "$"), "$0.0089/g")    # dollars as before
         self.assertEqual(u(None, "g", "₩"), "—")
 
@@ -366,9 +366,9 @@ class BarAndChemicalForm(unittest.TestCase):
         app, db, dlg = self.dlg("Bar")
         try:
             dlg.v["description"].set("Vodka")
-            dlg.v["unit"].set("bottle")
+            dlg.v["unit"].set("btl")
             dlg.v["pack_count"].set("1")
-            dlg.v["pack_size"].set("bottle")
+            dlg.v["pack_size"].set("btl")
             dlg.v["each_size"].set("1")
             dlg.v["each_unit"].set("L")
             app.update()
@@ -379,7 +379,7 @@ class BarAndChemicalForm(unittest.TestCase):
             app.update()
             it = db.list_items("Bar")[0]
             self.assertEqual((it["purchase_weight"], it["weight_unit"], it["pack_size"]),
-                             (1.0, "L", "bottle"))
+                             (1.0, "L", "btl"))
         finally:
             app.destroy()
 
@@ -416,9 +416,9 @@ class BarAndChemicalForm(unittest.TestCase):
         from brigadeos.db import clean_item
         ok = clean_item(dict(area="Bar", description="Vodka", unit="btl", purchase_weight=1,
                              weight_unit="btl"))
-        self.assertEqual((ok["unit"], ok["weight_unit"]), ("bottle", "bottle"))
+        self.assertEqual((ok["unit"], ok["weight_unit"]), ("btl", "btl"))
         with self.assertRaises(ValueError) as e:
-            clean_item(dict(area="Bar", description="Vodka", unit="bottle", purchase_weight=1,
+            clean_item(dict(area="Bar", description="Vodka", unit="btl", purchase_weight=1,
                             weight_unit="jeroboam"))
         msg = str(e.exception)
         self.assertIn("unit from the list", msg)
@@ -434,7 +434,7 @@ class SDSList(unittest.TestCase):
                          "uploads/2022/08/cloroxregular-bleach12015-06-12.pdf"))
         db.add_item(dict(area="Chemical", description="Quat sanitizer", unit="L",
                          vendor="Ecolab", sds="sds/quat.pdf"))           # a 0.3.6 attached file
-        db.add_item(dict(area="Chemical", description="Oven cleaner", unit="each"))
+        db.add_item(dict(area="Chemical", description="Oven cleaner", unit="ea"))
         db.add_item(dict(area="Dry", description="Flour", unit="kg"))
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "s.pdf")
@@ -488,7 +488,11 @@ class SDSScreens(unittest.TestCase):
                              sds="https://example.com/bleach.pdf"))
             app.show(InventoryScreen)
             app.update()
-            self.assertIn("Export SDS List", texts(app.current))
+            # 0.3.14: Inventory > Tools ▾ > Export SDS List
+            self.assertIn("Tools ▾", texts(app.current))
+            menu = app.current.tools_menu
+            self.assertIn("Export SDS List",
+                          [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)])
             with tempfile.TemporaryDirectory() as d:
                 path = os.path.join(d, "SDS List.pdf")
                 self.assertEqual(app.current.export_sds(path), path)

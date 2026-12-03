@@ -6,25 +6,37 @@
 GRAMS = {"kg": 1000.0, "g": 1.0, "lb": 453.59237, "oz": 28.349523125}
 # U.S. liquid measure, exact legal definitions: 1 fl oz = 29.5735295625 mL,
 # 1 tbsp = 1/2 fl oz, 1 tsp = 1/6 fl oz, 1 cup = 8 fl oz, 1 pt = 16, 1 qt = 32, 1 gal = 128.
-MILLILITERS = {"L": 1000.0, "mL": 1.0, "gal": 3785.411784, "qt": 946.352946,
+MILLILITERS = {"L": 1000.0, "cL": 10.0, "mL": 1.0, "gal": 3785.411784, "qt": 946.352946,
                "pt": 473.176473, "cup": 236.5882365, "fl oz": 29.5735295625,
                "tbsp": 14.78676478125, "tsp": 4.92892159375}
 # 0.3.8: ONE standard list of item units, the same for every storage area. Counted
-# containers (each, can, bottle, bag, box, pack, keg, half keg) are ONE container each; what
-# is in it (750 mL, 15.5 gal) goes in Purchase Weight or Volume. A dozen is 12. A case is the
-# Pack Count (how many in it, typed on the item, never guessed), and a half case is half that.
-COUNT = {"each": 1.0, "dozen": 12.0, "can": 1.0, "#10 can": 1.0, "bottle": 1.0, "keg": 1.0, "half keg": 1.0,
-         "bag": 1.0, "box": 1.0, "pack": 1.0}
-CASES = {"case": 1.0, "half case": 0.5}
+# containers (ea, cn, btl, bg, box, pk, keg ...) are ONE container each; what is in it
+# (750 mL, 15.5 gal) goes in the Bought As row. A dozen is 12. A case (cs) is counted by what
+# is typed on the item (Case Ct, or the older Pack Count), never guessed; a half case is half.
+# 0.3.14: short kitchen names, the way a chef writes an order sheet. The older long names
+# (each, case, can, bottle ...) still read and are rewritten once when an older file opens.
+COUNT = {"ea": 1.0, "dz": 12.0, "cn": 1.0, "#10 cn": 1.0, "btl": 1.0, "pk": 1.0, "bg": 1.0,
+         "jar": 1.0, "box": 1.0, "slc": 1.0, "ctn": 1.0, "pail": 1.0, "jug": 1.0, "blk": 1.0,
+         "chb": 1.0, "keg": 1.0, "half keg": 1.0}
+CASES = {"cs": 1.0, "half cs": 0.5}
 
 WEIGHT_UNITS = ["g", "kg", "oz", "lb"]
 # every volume a recipe line can use (tsp, tbsp, cup and pt stay for recipe lines)
-VOLUME_UNITS = ["mL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
-STANDARD_VOLUMES = ["mL", "L", "fl oz", "qt", "gal"]
-COUNT_UNITS = ["each", "dozen", "can", "#10 can", "bottle", "case", "half case", "keg", "half keg",
-               "bag", "box", "pack"]
-# THE standard unit list: On Hand, Purchase Weight or Volume, and Vendor Sells By, in every
-# storage area. No filtering by area: a can of tomatoes and a can of beer are both a can.
+VOLUME_UNITS = ["mL", "cL", "L", "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal"]
+STANDARD_VOLUMES = ["mL", "cL", "L", "fl oz", "qt", "gal"]
+COUNT_UNITS = ["cs", "ea", "dz", "cn", "#10 cn", "btl", "pk", "bg", "jar", "box", "slc", "ctn",
+               "pail", "jug", "blk", "chb", "half cs", "keg", "half keg"]
+# What each short name stands for (How to Use, and the tooltips of a unit box).
+LONG_NAMES = {"cs": "case", "ea": "each", "dz": "dozen", "cn": "can", "btl": "bottle",
+              "pk": "pack", "bg": "bag", "jar": "jar", "box": "box", "slc": "slice",
+              "ctn": "carton", "pail": "pail", "jug": "jug", "blk": "block", "chb": "chub",
+              "#10 cn": "#10 can", "half cs": "half case", "keg": "keg", "half keg": "half keg",
+              "cL": "centiliter (10 mL)"}
+# 0.3.14: the Purchased Pack and Case Ct boxes list the containers first.
+PACK_UNITS = list(COUNT_UNITS) + WEIGHT_UNITS + STANDARD_VOLUMES
+CASE_CT_UNITS = [u for u in COUNT_UNITS if u in COUNT]
+# THE standard unit list: On Hand and every Bought As box, in every storage area. No
+# filtering by area: a can of tomatoes and a can of beer are both a cn.
 STANDARD_UNITS = WEIGHT_UNITS + STANDARD_VOLUMES + COUNT_UNITS
 # Recipe lines, serving size and batch yield: the standard list plus the kitchen measures.
 MASTER_UNITS = WEIGHT_UNITS + VOLUME_UNITS + COUNT_UNITS
@@ -47,15 +59,32 @@ class UnitError(ValueError):
 MILLILITERS["ml"] = MILLILITERS["mL"]     # an old "ml" still converts (never shown in a list)
 
 
-# 0.3.8: the old short names an older BrigadeOS saved (or a person types) -> the one name.
-OLD_NAMES = {"btl": "bottle", "btls": "bottle", "bottles": "bottle", "bt": "bottle",
-             "cs": "case", "cases": "case", "#10can": "#10 can", "#10 cans": "#10 can", "ea": "each", "doz": "dozen", "dz": "dozen",
-             "pk": "pack", "pkg": "pack", "bx": "box", "cans": "can", "bags": "bag",
-             "kegs": "keg", "half-keg": "half keg", "half-case": "half case"}
+# 0.3.14: every older or longer name an older BrigadeOS saved (or a person types) -> the one
+# short kitchen name. "ml" -> "mL" and "l" -> "L" are handled in normalize().
+OLD_NAMES = {
+    "each": "ea", "eaches": "ea", "pc": "ea", "pcs": "ea", "piece": "ea", "pieces": "ea",
+    "dozen": "dz", "dozens": "dz", "doz": "dz",
+    "can": "cn", "cans": "cn", "cn": "cn", "cns": "cn",
+    "#10 can": "#10 cn", "#10 cans": "#10 cn", "#10can": "#10 cn", "#10cn": "#10 cn",
+    "#10 cn": "#10 cn", "#10 cns": "#10 cn", "no. 10 can": "#10 cn",
+    "bottle": "btl", "bottles": "btl", "btls": "btl", "bt": "btl",
+    "case": "cs", "cases": "cs", "css": "cs",
+    "half case": "half cs", "half-case": "half cs", "half cases": "half cs", "half cs": "half cs",
+    "pack": "pk", "packs": "pk", "pkg": "pk", "pkgs": "pk", "pks": "pk",
+    "bag": "bg", "bags": "bg", "bgs": "bg",
+    "jars": "jar", "boxes": "box", "bx": "box",
+    "slice": "slc", "slices": "slc", "sl": "slc",
+    "carton": "ctn", "cartons": "ctn", "ctns": "ctn",
+    "pails": "pail", "bucket": "pail", "jugs": "jug",
+    "block": "blk", "blocks": "blk", "blks": "blk",
+    "chub": "chb", "chubs": "chb",
+    "kegs": "keg", "half-keg": "half keg", "half kegs": "half keg",
+    "cl": "cL", "centiliter": "cL", "centilitre": "cL",
+}
 
 
 def normalize(unit):
-    """The one spelling of a unit: 'ml' -> 'mL', 'l' -> 'L', 'btl' -> 'bottle'."""
+    """The one spelling of a unit: 'ml' -> 'mL', 'l' -> 'L', 'bottle' -> 'btl', 'case' -> 'cs'."""
     if not isinstance(unit, str):
         return unit
     u = " ".join(unit.split())
@@ -64,6 +93,11 @@ def normalize(unit):
     if u == "l":
         return "L"
     return OLD_NAMES.get(u.lower(), u)
+
+
+def long_name(unit):
+    """'cs' -> 'case', 'slc' -> 'slice'; a unit with no long name is returned as it is."""
+    return LONG_NAMES.get(normalize(unit), unit)
 
 
 def dimension(unit, pack_count=None):
@@ -90,6 +124,9 @@ def to_base(amount, unit, pack_count=None):
     if dim == "count":
         return dim, amount * (pack_count * CASES[unit] if unit in CASES else COUNT[unit])
     return dim, float(amount) * CASES[unit]        # no pack count: counted in cases
+
+
+BASE_OF = {"weight": "g", "volume": "mL", "count": "ea"}
 
 
 def base_per_unit(unit, pack_count=None):

@@ -112,20 +112,20 @@ class PlateAndBatchCost(unittest.TestCase):
 
     def test_inventory_item_unit_cost_and_allergens(self):
         db = Database(":memory:"); db.set_currency("$")
-        beer = db.add_item(dict(area="Bar", description="Bottled Beer", unit="bottle",
-                                on_hand=12, pack_count=24, pack_size="bottle",
-                                purchase_weight=24, weight_unit="each", price=24,
+        beer = db.add_item(dict(area="Bar", description="Bottled Beer", unit="btl",
+                                on_hand=12, pack_count=24, pack_size="btl",
+                                purchase_weight=24, weight_unit="ea", price=24,
                                 allergens="Gluten"))
-        # $24 for 24 each => $1.00 / each. pack_count for 'each'?
+        # $24 for 24 each => $1.00 / each. pack_count for 'ea'?
         mid = db.add_menu_item("House Beer", section="Beverages", item_id=beer, menu_price=5)
         item = db.get_menu_item(mid)
         ep = menu.plate_cost(db, item)
         self.assertIsNotNone(ep)
         self.assertIn("Gluten", menu.rolled_allergens(db, item))
-        roll = db.add_item(dict(area="Dry", description="Dinner Roll", unit="each",
-                                on_hand=20, price=0.40, purchase_weight=1, weight_unit="each",
+        roll = db.add_item(dict(area="Dry", description="Dinner Roll", unit="ea",
+                                on_hand=20, price=0.40, purchase_weight=1, weight_unit="ea",
                                 allergens="Wheat"))
-        db.add_menu_side(mid, item_id=roll, amount=1, unit="each")
+        db.add_menu_side(mid, item_id=roll, amount=1, unit="ea")
         item = db.get_menu_item(mid)
         self.assertIn("Wheat", menu.rolled_allergens(db, item))
         self.assertIn("Gluten", menu.rolled_allergens(db, item))
@@ -203,7 +203,7 @@ class SchemaAndFlags(unittest.TestCase):
         db = Database(path)
         rec = db.get_recipe(1)
         item = db.list_items()[0]
-        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 13)
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
         self.assertEqual(rec["portions"], 8)
         self.assertEqual(rec["portions_is_manual"], 1)
         self.assertEqual(rec["is_prep"], 0)
@@ -242,7 +242,7 @@ class Version(unittest.TestCase):
     def test_0_3_12(self):
         from brigadeos import __version__
         self.assertGreaterEqual(tuple(int(x) for x in __version__.split("-")[0].split(".")), (0, 3, 12))
-        self.assertEqual(SCHEMA_VERSION, 13)
+        self.assertGreaterEqual(SCHEMA_VERSION, 13)     # 0.3.14 went to 14
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
         self.assertLess(log.index("## 0.3.12-beta"), log.index("## 0.3.11-beta"))
         readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
@@ -365,11 +365,11 @@ class HomeAndToggles(unittest.TestCase):
         app, db = make_app()
         try:
             # $5.00 for 16 each => $0.3125/each
-            item = db.add_item(dict(area="Dry", description="Portion cup", unit="each",
+            item = db.add_item(dict(area="Dry", description="Portion cup", unit="ea",
                                     on_hand=16, price=5, purchase_weight=16,
-                                    weight_unit="each", yield_pct=100))
+                                    weight_unit="ea", yield_pct=100))
             rid = db.add_recipe("Sampler", portions=1)
-            db.add_costed_line(rid, item, 1, "each")
+            db.add_costed_line(rid, item, 1, "ea")
             app.show(DishScreen, rid, "cost")
             app.update(); app.update()
             tree = app.current.lines

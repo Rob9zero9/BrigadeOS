@@ -45,26 +45,26 @@ def bought(db, count, pack, size, wunit, price, **kw):
 class UnitNumberTenCan(unittest.TestCase):
     def test_it_is_in_every_list_next_to_can(self):
         for lst in (units.COUNT_UNITS, units.STANDARD_UNITS, units.MASTER_UNITS):
-            self.assertIn("#10 can", lst)
-            self.assertEqual(lst[lst.index("can") + 1], "#10 can")
-        self.assertIn("#10 can", rules.PACK_SIZE_LABELS)
+            self.assertIn("#10 cn", lst)
+            self.assertEqual(lst[lst.index("cn") + 1], "#10 cn")
+        self.assertIn("#10 cn", rules.PACK_SIZE_LABELS)
 
     def test_it_counts_as_one_each_and_old_spellings_still_read(self):
-        self.assertEqual(units.to_base(6, "#10 can"), ("count", 6.0))
-        self.assertEqual(units.to_base(1, "each"), units.to_base(1, "#10 can"))
-        self.assertEqual(units.normalize("#10 cans"), "#10 can")
-        self.assertEqual(units.normalize("#10can"), "#10 can")
-        self.assertEqual(units.dimension("#10 can"), "count")
+        self.assertEqual(units.to_base(6, "#10 cn"), ("count", 6.0))
+        self.assertEqual(units.to_base(1, "ea"), units.to_base(1, "#10 cn"))
+        self.assertEqual(units.normalize("#10 cans"), "#10 cn")
+        self.assertEqual(units.normalize("#10can"), "#10 cn")
+        self.assertEqual(units.dimension("#10 cn"), "count")
 
     def test_label_net_and_drained_weight_work_with_it(self):
         db = Database(":memory:")
-        i = db.add_item(dict(area="Dry", description="Green beans", unit="case", on_hand=1,
-                             pack_count=6, pack_size="#10 can", price=45,
-                             purchase_weight=6, weight_unit="#10 can",
+        i = db.add_item(dict(area="Dry", description="Green beans", unit="cs", on_hand=1,
+                             pack_count=6, pack_size="#10 cn", price=45,
+                             purchase_weight=6, weight_unit="#10 cn",
                              net_weight=3, net_weight_unit="lb",
                              drained_weight=2, drained_weight_unit="lb"))
         item = db.get_item(i)
-        self.assertEqual(purchase.bought_as_from_item(item)["pack_unit"], "#10 can")
+        self.assertEqual(purchase.bought_as_from_item(item)["pack_unit"], "#10 cn")
         self.assertEqual((item["net_weight"], item["drained_weight"]), (3, 2))
         self.assertEqual((item["net_weight_unit"], item["drained_weight_unit"]), ("lb", "lb"))
 
@@ -79,51 +79,51 @@ class WholePackOrdering(unittest.TestCase):
         return rules.order_plan(self.db.get_item(i))
 
     def test_a_case_of_12_kg_orders_whole_cases(self):
-        p = self.plan(1, "case", 12, "kg", 72)
+        p = self.plan(1, "cs", 12, "kg", 72)
         self.assertTrue(p["by_case"])
-        self.assertEqual((p["qty"], p["unit"]), (3, "case"))          # short 30 kg, 12 kg each
-        self.assertEqual(p["text"], "3 cases (12 kg each)")
+        self.assertEqual((p["qty"], p["unit"]), (3, "cs"))          # short 30 kg, 12 kg each
+        self.assertEqual(p["text"], "3 cs (12 kg each)")
 
     def test_one_case_is_singular(self):
-        p = self.plan(1, "case", 12, "kg", 72, par=10)
-        self.assertEqual(p["text"], "1 case (12 kg)")
+        p = self.plan(1, "cs", 12, "kg", 72, par=10)
+        self.assertEqual(p["text"], "1 cs (12 kg)")
 
     def test_a_box_of_5_lb(self):
         p = self.plan(1, "box", 5, "lb", 12, item_unit="lb", par=11)
         self.assertEqual(p["text"], "3 boxes (5 lb each)")
 
     def test_a_case_of_6_number_10_cans(self):
-        p = self.plan(1, "case", 6, "#10 can", 31.5, item_unit="case", par=2)
-        self.assertEqual((p["qty"], p["unit"]), (2, "case"))
-        p = self.plan(1, "case", 6, "#10 can", 31.5, item_unit="#10 can", par=13)
+        p = self.plan(1, "cs", 6, "#10 cn", 31.5, item_unit="cs", par=2)
+        self.assertEqual((p["qty"], p["unit"]), (2, "cs"))
+        p = self.plan(1, "cs", 6, "#10 cn", 31.5, item_unit="#10 cn", par=13)
         self.assertEqual(p["qty"], 3)
 
     def test_one_bottle_of_500_ml(self):
-        p = self.plan(1, "bottle", 500, "mL", 4, item_unit="bottle", par=3)
+        p = self.plan(1, "btl", 500, "mL", 4, item_unit="btl", par=3)
         self.assertEqual(p["qty"], 3)
-        self.assertEqual(p["unit"], "bottle")
+        self.assertEqual(p["unit"], "btl")
 
     def test_one_each_is_just_whole_units(self):
-        i = self.db.add_item(dict(area="Dry", description="Thing", unit="each", on_hand=0,
-                                  par=3, pack_count=1, pack_size="each", price=2,
-                                  purchase_weight=1, weight_unit="each"))
+        i = self.db.add_item(dict(area="Dry", description="Thing", unit="ea", on_hand=0,
+                                  par=3, pack_count=1, pack_size="ea", price=2,
+                                  purchase_weight=1, weight_unit="ea"))
         p = rules.order_plan(self.db.get_item(i))
         self.assertEqual(p["qty"], 3)
         self.assertFalse(p["by_case"])
 
     def test_nothing_to_order_when_not_short(self):
-        self.assertIsNone(self.plan(1, "case", 12, "kg", 72, on_hand=40))
+        self.assertIsNone(self.plan(1, "cs", 12, "kg", 72, on_hand=40))
 
     def test_a_typed_older_vendor_case_size_still_wins(self):
-        i = bought(self.db, 1, "bag", 25, "kg", 21.5, par=60,
+        i = bought(self.db, 1, "bg", 25, "kg", 21.5, par=60,
                    vendor_case_amount=50, vendor_case_unit="kg")
         p = rules.order_plan(self.db.get_item(i))
         self.assertEqual(p["qty"], 2)                                  # 60 kg / 50 kg cases
 
     def test_order_lines_carry_the_pack_text(self):
-        bought(self.db, 1, "case", 12, "kg", 72, vendor="Mill Co")
+        bought(self.db, 1, "cs", 12, "kg", 72, vendor="Mill Co")
         text = str(orders.order_lines(self.db))
-        self.assertIn("cases (12 kg each)", text)
+        self.assertIn("3 cs (12 kg each)", text)        # 0.3.14: short units
 
     def test_nothing_raises_on_odd_rows(self):
         for kw in ({}, dict(pack_count=None), dict(pack_size=""), dict(purchase_weight=None),
@@ -146,7 +146,7 @@ class EditItemNoCheckbox(unittest.TestCase):
 
     def fill(self, dlg, **kw):
         base = dict(description="Rice", unit="kg", on_hand="0", par="30", pack_count="1",
-                    pack_size="case", each_size="12", each_unit="kg", price="72.00")
+                    pack_size="cs", each_size="12", each_unit="kg", price="72.00")
         base.update(kw)
         for k, v in base.items():
             dlg.v[k].set(v)
@@ -164,16 +164,16 @@ class EditItemNoCheckbox(unittest.TestCase):
 
     def test_every_bought_as_example_saves_cleanly(self):
         cases = [
-            ("1 case of 12 kg", dict(pack_count="1", pack_size="case", each_size="12",
+            ("1 case of 12 kg", dict(pack_count="1", pack_size="cs", each_size="12",
                                      each_unit="kg", price="72.00", unit="kg")),
             ("1 box of 5 lb", dict(pack_count="1", pack_size="box", each_size="5",
                                    each_unit="lb", price="12", unit="lb")),
-            ("1 case of 6 #10 can", dict(pack_count="1", pack_size="case", each_size="6",
-                                         each_unit="#10 can", price="31.50", unit="case")),
-            ("1 bottle of 500 ml", dict(pack_count="1", pack_size="bottle", each_size="500",
-                                        each_unit="mL", price="4", unit="bottle")),
-            ("1 each of 1 each", dict(pack_count="1", pack_size="each", each_size="1",
-                                      each_unit="each", price="2", unit="each")),
+            ("1 case of 6 #10 can", dict(pack_count="1", pack_size="cs", each_size="6",
+                                         each_unit="#10 cn", price="31.50", unit="cs")),
+            ("1 bottle of 500 ml", dict(pack_count="1", pack_size="btl", each_size="500",
+                                        each_unit="mL", price="4", unit="btl")),
+            ("1 each of 1 each", dict(pack_count="1", pack_size="ea", each_size="1",
+                                      each_unit="ea", price="2", unit="ea")),
         ]
         from tkinter import messagebox
         for label, kw in cases:
@@ -207,10 +207,10 @@ class EditItemNoCheckbox(unittest.TestCase):
         app, db, dlg = self.open_add()
         try:
             boxes = [w for w in _walk(dlg) if w.winfo_class() == "TCombobox"
-                     and "bottle" in tuple(w.cget("values"))]
+                     and "btl" in tuple(w.cget("values"))]
             self.assertGreaterEqual(len(boxes), 3)
             for b in boxes:
-                self.assertIn("#10 can", tuple(b.cget("values")))
+                self.assertIn("#10 cn", tuple(b.cget("values")))
         finally:
             app.destroy()
 
@@ -218,7 +218,7 @@ class EditItemNoCheckbox(unittest.TestCase):
         from brigadeos.ui import ItemDialog
         app, db = make_app()
         try:
-            i = bought(db, 1, "bag", 25, "kg", 21.5, vendor_case_amount=50,
+            i = bought(db, 1, "bg", 25, "kg", 21.5, vendor_case_amount=50,
                        vendor_case_unit="kg")
             ItemDialog(app, "Dry", db.get_item(i), lambda: None)
             app.update()
@@ -232,8 +232,8 @@ class EditItemNoCheckbox(unittest.TestCase):
 
     def test_an_older_broken_case_row_does_not_crash_anything(self):
         db = Database(":memory:")
-        i = bought(db, 1, "case", 12, "kg", 72, description="Rice")
-        db.conn.execute("UPDATE items SET vendor_case_amount=1, vendor_case_unit='case' "
+        i = bought(db, 1, "cs", 12, "kg", 72, description="Rice")
+        db.conn.execute("UPDATE items SET vendor_case_amount=1, vendor_case_unit='cs' "
                         "WHERE id=?", (i,))
         db.conn.commit()
         item = db.get_item(i)
@@ -394,7 +394,7 @@ class ZebraStripes(unittest.TestCase):
         from brigadeos.ui_yields import YieldsScreen
         app, db = make_app()
         try:
-            flour = bought(db, 1, "bag", 25, "kg", 21.5, description="Flour", on_hand=1, par=5)
+            flour = bought(db, 1, "bg", 25, "kg", 21.5, description="Flour", on_hand=1, par=5)
             r = db.add_recipe("Dish", portions=1, menu_price=10)
             db.add_costed_line(r, flour, 100, "g")
             db.add_step(r, "Mix")
@@ -422,7 +422,7 @@ class ZebraStripes(unittest.TestCase):
         app, db = make_app()
         try:
             for n in range(6):
-                bought(db, 1, "bag", 5, "kg", 5, description=f"I{n}", unit="kg",
+                bought(db, 1, "bg", 5, "kg", 5, description=f"I{n}", unit="kg",
                        on_hand=(0 if n in (1, 2) else 9), par=3 if n in (1, 2) else 1)
             app.show(InventoryScreen)
             app.update()
@@ -444,7 +444,7 @@ class ZebraStripes(unittest.TestCase):
         from brigadeos.ui_menu import MenuScreen
         app, db = make_app()
         try:
-            f = bought(db, 1, "bag", 1, "kg", 10, description="F")
+            f = bought(db, 1, "bg", 1, "kg", 10, description="F")
             pid = db.add_sales_period("Dec 2026")
             db.set_active_sales_period(pid)
             for n, (price, sold) in enumerate(((30, 40), (8, 30), (30, 3), (6, 2))):
@@ -561,7 +561,7 @@ class QuickHopBars(unittest.TestCase):
 class MenuPriceSyncDb(unittest.TestCase):
     def setUp(self):
         self.db = Database(":memory:")
-        f = bought(self.db, 1, "bag", 1, "kg", 10, description="F")
+        f = bought(self.db, 1, "bg", 1, "kg", 10, description="F")
         self.rid = self.db.add_recipe("Dish", portions=1, menu_price=10)
         self.db.add_costed_line(self.rid, f, 100, "g")
         self.side = self.db.add_recipe("Side", portions=1)
@@ -585,7 +585,7 @@ class MenuPriceSyncDb(unittest.TestCase):
         self.assertEqual((self.mprice(), self.mprice(m2)), (16, 16))
 
     def test_items_with_sides_stay_independent_both_ways(self):
-        self.db.add_menu_side(self.m, recipe_id=self.side, amount=1, unit="each")
+        self.db.add_menu_side(self.m, recipe_id=self.side, amount=1, unit="ea")
         self.db.update_menu_item(self.m, menu_price=25)
         self.assertEqual(self.price(), 10)
         self.db.update_recipe(self.rid, menu_price=12)
@@ -594,7 +594,7 @@ class MenuPriceSyncDb(unittest.TestCase):
     def test_only_the_side_less_items_follow_the_cost_card(self):
         m2 = self.db.add_menu_item("Combo", section="Mains", recipe_id=self.rid,
                                    menu_price=30)
-        self.db.add_menu_side(m2, recipe_id=self.side, amount=1, unit="each")
+        self.db.add_menu_side(m2, recipe_id=self.side, amount=1, unit="ea")
         self.db.update_recipe(self.rid, menu_price=11)
         self.assertEqual((self.mprice(), self.mprice(m2)), (11, 30))
 
@@ -629,7 +629,7 @@ class MenuPriceSyncOnScreen(unittest.TestCase):
     def setUp(self):
         from brigadeos.ui_menu import MenuScreen
         self.app, self.db = make_app()
-        f = bought(self.db, 1, "bag", 1, "kg", 10, description="F")
+        f = bought(self.db, 1, "bg", 1, "kg", 10, description="F")
         self.rid = self.db.add_recipe("Dish", portions=1, menu_price=10)
         self.db.add_costed_line(self.rid, f, 100, "g")
         self.m = self.db.add_menu_item("Dish", section="Mains", recipe_id=self.rid,
@@ -677,7 +677,7 @@ class MenuPriceSyncOnScreen(unittest.TestCase):
         self.assertIn("$12.25", row)
 
     def test_with_sides_the_price_stays_separate_and_a_note_says_so(self):
-        self.db.add_menu_side(self.m, recipe_id=self.side, amount=1, unit="each")
+        self.db.add_menu_side(self.m, recipe_id=self.side, amount=1, unit="ea")
         dlg = self.edit("25.00")
         self.assertIn("Includes sides", dlg.price_note.cget("text"))
         self.assertIn("separate", dlg.price_note.cget("text"))
@@ -688,7 +688,7 @@ class MenuPriceSyncOnScreen(unittest.TestCase):
 
     def test_adding_a_side_in_the_same_save_keeps_the_price_separate(self):
         dlg = self.edit("25.00")
-        dlg.sides.append({"recipe_id": self.side, "amount": 1, "unit": "each"})
+        dlg.sides.append({"recipe_id": self.side, "amount": 1, "unit": "ea"})
         dlg.save(); self.app.update()
         self.assertEqual(self.db.get_menu_item(self.m)["menu_price"], 25)
         self.assertEqual(self.db.get_recipe(self.rid)["menu_price"], 10)
@@ -698,14 +698,12 @@ class MenuPriceSyncOnScreen(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_0_3_13(self):
         from brigadeos import __version__
-        self.assertEqual(__version__, "0.3.13-beta")
-        self.assertEqual(SCHEMA_VERSION, 13)               # no schema change this time
+        # 0.3.14: the version checks moved to test_0314 (this only keeps the history)
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split("-")[0].split(".")),
+                                (0, 3, 13))
+        self.assertGreaterEqual(SCHEMA_VERSION, 13)
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
         self.assertLess(log.index("## 0.3.13-beta"), log.index("## 0.3.12-beta"))
-        for name in ("README.md", "INSTALL.md"):
-            text = open(os.path.join(ROOT, name), encoding="utf-8").read()
-            self.assertIn("0.3.13-beta", text, name)
-            self.assertNotIn("0.3.12-beta", text, name)
 
     def test_credit_line_and_no_old_checkbox_text_in_the_help(self):
         from brigadeos import ui_help
@@ -719,10 +717,11 @@ class Version(unittest.TestCase):
         from brigadeos.ui_help import HowToScreen
         app, db = make_app()
         try:
-            self.assertIn("0.3.13-beta", app.title())
+            from brigadeos import __version__
+            self.assertIn(__version__, app.title())
             app.show(HowToScreen); app.update()
             t = " ".join(texts(app.current))
-            for needle in ("Search box", "Menu ›", "#10 can", "Order Sheet orders whole packs",
+            for needle in ("Search box", "Menu ›", "#10 cn", "Order Sheet orders whole packs",
                            "Menu Price stays in step"):
                 self.assertIn(needle, t, needle)
         finally:

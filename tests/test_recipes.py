@@ -15,14 +15,14 @@ def kitchen():
     db = Database(":memory:")
     db.set_currency("$")
     ids = {}
-    ids["lettuce"] = db.add_item(dict(area="Cold", description="Romaine", on_hand=5, unit="case",
+    ids["lettuce"] = db.add_item(dict(area="Cold", description="Romaine", on_hand=5, unit="cs",
                                       price=24.0, purchase_weight=10, weight_unit="kg",
                                       yield_pct=75))
     ids["buttermilk"] = db.add_item(dict(area="Cold", description="Buttermilk", on_hand=2,
                                          unit="L", price=4.0, yield_pct=100))
     ids["mayo"] = db.add_item(dict(area="Dry", description="Mayonnaise", on_hand=1, unit="L",
                                    price=4.0, yield_pct=100))
-    ids["eggs"] = db.add_item(dict(area="Cold", description="Eggs", on_hand=2, unit="case",
+    ids["eggs"] = db.add_item(dict(area="Cold", description="Eggs", on_hand=2, unit="cs",
                                    pack_count=180, price=54.0))
     return db, ids
 
@@ -122,7 +122,7 @@ class CostMath(unittest.TestCase):
     def test_case_with_pack_count_costs_by_the_each(self):
         db, ids = kitchen()
         r = db.add_recipe("Eggs")
-        db.add_costed_line(r, ids["eggs"], 2, "dozen")   # $54 / 180 = $0.30 each x 24
+        db.add_costed_line(r, ids["eggs"], 2, "dz")   # $54 / 180 = $0.30 each x 24
         self.assertAlmostEqual(costing.cost_card(db, r)["food_total"], 7.20)
 
     def test_portions_divide_the_total(self):
@@ -159,7 +159,7 @@ class Units(unittest.TestCase):
         self.assertAlmostEqual(units.convert(1, "qt", "fl oz"), 32.0)
         self.assertAlmostEqual(units.convert(1, "gal", "L"), 3.785411784)
         self.assertAlmostEqual(units.convert(250, "mL", "L"), 0.25)
-        self.assertAlmostEqual(units.convert(2, "dozen", "each"), 24)
+        self.assertAlmostEqual(units.convert(2, "dz", "ea"), 24)
         with self.assertRaises(units.UnitError):
             units.convert(1, "kg", "L")
 
@@ -172,7 +172,7 @@ class Units(unittest.TestCase):
         self.assertEqual(u, "fl oz")
         self.assertAlmostEqual(v, 8.4535058, places=5)
         self.assertEqual(units.display(4, "qt", "U.S."), (1.0, "gal"))
-        self.assertEqual(units.display(3, "each", "U.S."), (3, "each"))
+        self.assertEqual(units.display(3, "ea", "U.S."), (3, "ea"))
 
     def test_switching_display_does_not_change_stored_numbers(self):
         db, ids = kitchen()

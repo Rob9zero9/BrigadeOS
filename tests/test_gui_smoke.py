@@ -60,12 +60,13 @@ class GuiSmoke(unittest.TestCase):
         inv.add(); app.update()
         dlg = [w for w in app.winfo_children() if w.winfo_class() == "Toplevel"][0]
         dlg.v["description"].set("Butter"); dlg.v["on_hand"].set("1")
-        dlg.v["unit"].set("case"); dlg.v["par"].set("3")
+        dlg.v["unit"].set("cs"); dlg.v["par"].set("3")
         dlg.save(); app.update()
         tree = inv.trees["Cold"]
         (iid,) = tree.get_children()
         self.assertIn("low", tree.item(iid, "tags"))
-        self.assertEqual(tree.item(iid, "values")[-1], "LOW")
+        # 0.3.14: no Status column; a low row is red (the "low" tag) and Yield % is last
+        self.assertNotIn("LOW", tree.item(iid, "values"))
         # raise on hand to par: no longer low
         tree.selection_set(iid); inv.edit(); app.update()
         dlg = [w for w in app.winfo_children() if w.winfo_class() == "Toplevel"][0]
@@ -136,9 +137,9 @@ class CountAndOrderScreens(unittest.TestCase):
         ui_common.HEADLESS_DIALOGS = True
         db = Database(":memory:")
         db.set_currency("$")
-        a = db.add_item(dict(area="Dry", description="Flour", unit="case", on_hand=1, par=4,
+        a = db.add_item(dict(area="Dry", description="Flour", unit="cs", on_hand=1, par=4,
                              vendor="Sysco"))
-        b = db.add_item(dict(area="Dry", description="Salt", unit="case", on_hand=0, par=2))
+        b = db.add_item(dict(area="Dry", description="Salt", unit="cs", on_hand=0, par=2))
         app = App(db)
         app.after(200, app.quit); app.mainloop()
         app.show(CountScreen)
@@ -156,7 +157,7 @@ class CountAndOrderScreens(unittest.TestCase):
         app.show(OrderScreen)
         rows = [app.current.tree.item(i, "values") for i in app.current.tree.get_children()]
         self.assertEqual([r[0].strip() for r in rows], ["No vendor entered", "Salt"])
-        self.assertEqual(rows[1][2], "2 cases")
+        self.assertEqual(rows[1][2], "2 cs")
         self.assertFalse(_page_size_comboboxes(app.current))
         self.assertFalse(any("Page size" in t for t in _walk_text(app.current)))
         self.assertFalse(hasattr(app.current, "page_var"))
