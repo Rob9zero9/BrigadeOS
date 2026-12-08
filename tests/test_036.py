@@ -441,16 +441,21 @@ class BakersScreenGUI(unittest.TestCase):
         btns[0].invoke(); app.update()
         scr = app.current
         self.assertIsInstance(scr, BakersScreen)
-        scr.load_example(); app.update()
+        # 0.3.15: Load Example is gone; type the example in
+        for ln, (n, f, w) in zip(scr.lines, bakers.EXAMPLE):
+            ln["name"].set(n); ln["flour"].set(f); ln["weight"].set(str(int(w)))
+        app.update()
         self.assertEqual([ln["pct"].get() for ln in scr.lines[:4]], ["100", "65", "2", "1"])
         self.assertIn("168%", scr.total.cget("text"))
         self.assertIn("650 ÷ 1,000", scr.steps.cget("text"))
-        scr.dough_w.set("5000"); scr.work_weights(); app.update()
+        scr.flour_w.set("2976.2"); scr.work_weights(); app.update()
         self.assertEqual(scr.lines[0]["weight"].get(), "2976.2")    # no comma in a box
         self.assertEqual(scr.lines[1]["weight"].get(), "1934.5")
         scr.lines[2]["weight"].set("lots"); scr.lines[2]["pct"].set("x"); scr.work_pct()
         self.assertIn("must be a number", scr.error.cget("text"))
-        self.assertTrue(any("Worked example" in t for t in texts(scr)))
+        scr.show_help(); app.update()
+        self.assertTrue(any("Worked example" in t for t in texts(scr.help_win)))   # in a popup now
+        scr.help_win.destroy()
         app.destroy()
 
 

@@ -16,9 +16,13 @@ from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, StripedTreeview,
                         confirm, hop_button,
-                        focus_list, modal, money_text, release_grab, restore_grab,
+                        focus_list, keep_selection, modal, money_text, release_grab,
+                        restore_grab, restore_selection,
                         searchable_combo, unit_combo)
 from .ui_common import RIGHT_CLICK, build_menu, order_entries, row_menu
+
+
+MAIN_HINT = "Selects the ingredient you scale by"
 
 
 def button_width(text):
@@ -184,6 +188,11 @@ class RecipeListScreen(tk.Frame):
                              values=(r["name"], r["station"] or "", units.fmt(r["portions"]),
                                      money(self.app, card["portion_cost"]),
                                      money(self.app, card["selling_price"]), flag))
+        # 0.3.15: coming back from a dish with its ‹ button, that dish's row is selected
+        last = getattr(self.app, "last_recipe_id", None)
+        self.app.last_recipe_id = None
+        if last is not None and self.tree.exists(str(last)):
+            restore_selection({"list": self.tree}, {"list": str(last)})
         focus_list(self.tree)
         if hasattr(self, "search_var") and self.search_var.get().strip():
             self.jump_to_match()
@@ -233,12 +242,12 @@ class DishScreen(tk.Frame):
     def __init__(self, parent, app, recipe_id, view="recipe"):
         super().__init__(parent, bg=BG, padx=12, pady=12)
         self.app, self.rid, self.view = app, recipe_id, view
-        self.system = tk.StringVar(value=units.DISPLAY_SYSTEMS[0])
+        self.system = tk.StringVar(value=app.db.display_system())   # 0.3.15: Settings
         f = app.family
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x")
         self.back_btn = ttk.Button(top, text="‹ Recipes",
-                                   command=lambda: app.show(RecipeListScreen, self.view),
+                                   command=self.go_back,
                                    width=button_width("‹ Recipes"), style="Small.TButton")
         self.back_btn.pack(side="left")
         # 0.3.8: the right-hand buttons are packed first so a narrow window or a wide font
@@ -289,6 +298,10 @@ class DishScreen(tk.Frame):
         self.body.pack(fill="both", expand=True, pady=(8, 0))
         self.status.pack(fill="x", side="bottom")
         self.switch(view)
+
+    def go_back(self):
+        self.app.last_recipe_id = self.rid
+        self.app.show(RecipeListScreen, self.view)
 
     @property
     def recipe(self):
@@ -639,13 +652,22 @@ class DishScreen(tk.Frame):
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
         row_menu(self.lines, self.line_menu_entries)
+        # 0.3.15: two rows so Set Main Item has its gray hint on its right at 1024 wide
+        bar1 = tk.Frame(bar, bg=BG)
+        bar1.pack(fill="x")
+        bar2 = tk.Frame(bar, bg=BG)
+        bar2.pack(fill="x", pady=(8, 0))
         for text, cmd in (("Add Ingredient", self.add_costed), ("Edit", self.edit_line),
                           ("Remove", self.remove_line), ("Up", lambda: self.move_line(-1)),
-                          ("Down", lambda: self.move_line(1)), ("Set Main Item", self.set_main)):
-            # 0.3.14: a gap between the line buttons and Set Main Item
-            ttk.Button(bar, text=text, command=cmd, style="Small.TButton",
-                       width=button_width(text)).pack(
-                side="left", padx=((18, 6) if text == "Set Main Item" else (0, 6)))
+                          ("Down", lambda: self.move_line(1))):
+            ttk.Button(bar1, text=text, command=cmd, style="Small.TButton",
+                       width=button_width(text)).pack(side="left", padx=(0, 6))
+        ttk.Button(bar2, text="Set Main Item", command=self.set_main, style="Small.TButton",
+                   width=button_width("Set Main Item")).pack(side="left", padx=(0, 8))
+        # a small gray hint right of Set Main Item (Derrek, Dec 7)
+        self.main_hint = tk.Label(bar2, text=MAIN_HINT, bg=BG, fg=STEEL, font=(f, 9),
+                                  anchor="w")
+        self.main_hint.pack(side="left")
 
         # 0.3.11: keep this panel narrow enough that Amount / Total Cost still
         # show on a 1024-wide window; long labels wrap instead of stretching the pane.
@@ -1155,10 +1177,15 @@ class DishScreen(tk.Frame):
             self.refresh()
 
     def set_main(self):
+        """Set Main Item is a toggle (0.3.15): on a line that is not the main item it stars
+        it; on the line that already has the star it clears the star."""
         lid = self.selected(self.lines)
         if lid is not None:
             try:
-                self.app.db.set_main_line(self.rid, lid)
+                if self.app.db.get_recipe(self.rid).get("main_line_id") == lid:
+                    self.app.db.set_main_line(self.rid, None)
+                else:
+                    self.app.db.set_main_line(self.rid, lid)
             except ValueError as e:
                 messagebox.showinfo("Main item", str(e), parent=self)
                 return

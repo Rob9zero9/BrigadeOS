@@ -277,12 +277,14 @@ def _count_parts(per_each, inner, cur, skip=()):
     return out
 
 
-def cost_breakdown(item, cur="$"):
+def cost_breakdown(item, cur="$", system="Metric"):
     """0.3.14 live preview: [AP line, EP line or ''].
 
-    AP: 'Total: 17,340 g · $29.50/cs · $4.92/cn · $1.70/kg ($0.0017/g) · $0.77/lb
-    ($0.0482/oz)'. EP (only when Yield % is under 100 or a drained weight is typed):
-    'EP (drained 1,750 g per cn): $2.81/kg ($0.0028/g) · $1.27/lb ($0.0797/oz)'."""
+    0.3.15: only the Settings display system's units are shown (system "Metric" or "U.S.").
+    Metric: 'Total: 17,340 g · $29.50/cs · $4.92/cn · $1.70/kg ($0.0017/g)'; U.S. swaps the
+    last part for '$0.77/lb ($0.0482/oz)' (volumes: L / mL or gal / fl oz). The Total amount
+    is shown as typed. EP (only when Yield % is under 100 or a drained weight is typed):
+    'EP (drained 1,750 g per cn): $2.81/kg ($0.0028/g)' in the same system."""
     bought = bought_as_from_item(item)
     price = bought["price"]
     if price is None:
@@ -317,8 +319,8 @@ def cost_breakdown(item, cur="$"):
         _d, base = units.to_base(total_amt, total_u)
         if base:
             ap = price / base
-            parts.append(per_unit_pair(ap, dim, cur))
-            parts.append(us_unit_pair(ap, dim, cur))
+            us = system == "U.S."   # 0.3.15: only the Settings system's units are shown
+            parts.append(us_unit_pair(ap, dim, cur) if us else per_unit_pair(ap, dim, cur))
             y = (item.get("yield_pct") or 100.0) / 100.0
             ratio = costing.drained_ratio(item) if dim == "weight" else None
             if (y and y < 1.0) or ratio:
@@ -330,8 +332,8 @@ def cost_breakdown(item, cur="$"):
                     why.append(f"drained {_fmt_qty(d)} {du} per {one}")
                 if y and y < 1.0:
                     why.append(f"Yield {_fmt_qty(y * 100)}%")
-                ep_line = (f"EP ({', '.join(why)}): {per_unit_pair(ep, dim, cur)} · "
-                           f"{us_unit_pair(ep, dim, cur)}")
+                ep_line = (f"EP ({', '.join(why)}): "
+                           + (us_unit_pair(ep, dim, cur) if us else per_unit_pair(ep, dim, cur)))
     elif dim == "count":
         _d, base = units.to_base(total_amt, total_u)
         if base:
@@ -345,10 +347,10 @@ def cost_breakdown(item, cur="$"):
     return [" · ".join(p for p in parts if p), ep_line]
 
 
-def live_cost_text(item, cur="$"):
+def live_cost_text(item, cur="$", system="Metric"):
     """The live preview under Bought As: the AP line, and the EP line under it when Yield %
     is under 100 or a drained weight is typed. '' when there is not enough typed yet."""
-    ap, ep = cost_breakdown(item, cur)
+    ap, ep = cost_breakdown(item, cur, system)
     return ap + ("\n" + ep if ep else "")
 
 

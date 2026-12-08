@@ -255,6 +255,10 @@ def _shown(amount, unit, system, pack_count=None, scaled=False):
 
 def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     from .costing import cost_card
+    from . import purchase
+    # 0.3.15: automatic portions = batch yield / serving size, the same number the dish
+    # screen shows. Without this a scaled PDF header could read "Portions: 2" (1 x factor).
+    purchase.sync_auto_portions(db, recipe_id)
     card = cost_card(db, recipe_id, factor)
     r = card["recipe"]
     pdf = PDF(size or db.page_size())
@@ -334,6 +338,10 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
 
 def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     from .costing import cost_card
+    from . import purchase
+    # 0.3.15: automatic portions = batch yield / serving size, the same number the dish
+    # screen shows. Without this a scaled PDF header could read "Portions: 2" (1 x factor).
+    purchase.sync_auto_portions(db, recipe_id)
     card = cost_card(db, recipe_id, factor)
     r = card["recipe"]
     cur = db.currency() or ""

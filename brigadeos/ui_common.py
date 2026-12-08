@@ -212,7 +212,7 @@ def _bind_popdown_keys(cb):
             return "break"
         if not char or char < " " or char > "~":
             return
-        if str(cb.cget("state")) == "readonly":
+        if _jump_allowed(cb):
             # 0.3.14: a unit list jumps to the first unit that starts with the letters typed
             if char != " " or getattr(cb, "_jump_buf", ""):
                 jump_to_match(cb, char)
@@ -411,6 +411,33 @@ def _bind_combo_grab(cb):
     cb.bind("<F4>", after_post, add="+")
 
 
+def keep_selection(trees):
+    """0.3.15: the selected row id of each table (trees: {name: tree}), to put back after a
+    refresh rebuilds the rows."""
+    out = {}
+    for name, tree in trees.items():
+        sel = tree.selection()
+        if sel:
+            out[name] = sel[0]
+    return out
+
+
+def restore_selection(trees, kept):
+    """0.3.15: re-select the kept rows and scroll them into view (tree.see)."""
+    for name, iid in (kept or {}).items():
+        tree = trees.get(name)
+        try:
+            if tree is None or not tree.exists(iid):
+                # 0.3.15: the row moved to another tab (Storage Area / section changed)
+                tree = next((t for t in trees.values() if t.exists(iid)), None)
+            if tree is not None and tree.exists(iid):
+                tree.selection_set(iid)
+                tree.focus(iid)
+                tree.see(iid)
+        except Exception:
+            pass
+
+
 def focus_list(tree):
     """Put the cursor in a list and select the first row, so Up and Down work straight away."""
     kids = tree.get_children()
@@ -603,12 +630,21 @@ def jump_to_match(cb, char):
     return pick
 
 
+def _jump_allowed(cb):
+    """Pick-only drop-downs jump on typed letters. 0.3.15: a type-or-pick box marked
+    _jump_when_open (Bought As > Purchased Pack) jumps only while its list is open, so a
+    closed box still takes a typed pack size such as '750 mL bottle'."""
+    try:
+        if str(cb.cget("state")) == "readonly":
+            return True
+    except Exception:
+        return False
+    return bool(getattr(cb, "_jump_when_open", False)) and _list_is_open(cb)
+
+
 def _combo_jump(event):
     w = event.widget
-    try:
-        if str(w.cget("state")) != "readonly":
-            return None
-    except Exception:
+    if not _jump_allowed(w):
         return None
     ch = event.char
     if not ch or ch < " " or ch > "~" or (ch == " " and not getattr(w, "_jump_buf", "")):

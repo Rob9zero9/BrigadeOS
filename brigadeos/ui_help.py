@@ -210,7 +210,9 @@ KEYS_HELP = [
 SCALE_INTRO = ("Open a dish and press Scale…. Pick the main item (the ingredient you size the "
                "batch on), type how much of it you want now, and pick its unit. The new amount "
                "can be in any unit of the same kind as the main item, in the U.S. system or "
-               "metric, so a main item of 2 lb can be scaled to 5 kg.")
+               "metric, so a main item of 2 lb can be scaled to 5 kg. On the Cost Card, the Set Main "
+               "Item button stars the selected ingredient so Scale… opens with it picked; "
+               "click it again on the starred ingredient to clear the star.")
 SCALE_STEPS = [
     "Example: fried chicken has 2 lb of chicken thigh. You want to cook 5 kg. "
     "5 kg = 11.02 lb, so the scale factor is 11.02 ÷ 2 = 5.51.",

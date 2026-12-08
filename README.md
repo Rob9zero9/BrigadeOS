@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.14-beta
+# BrigadeOS 0.3.15-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.14-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.15-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -188,10 +188,18 @@ and on the PDF. USDA figures are cited to USDA Agriculture Handbook No. 102
 **Baker's Percentage.** Flour is 100%; every other ingredient is its weight ÷
 the flour weight × 100. Type the weights and the %s work out as you type: flour
 600 g, beer 462 g, salt 12 g, yeast 4 g gives 100%, 77%, 2% and 0.67%, total
-179.67%. The flour line is the one with "flour" in its name (or the first line);
-tick Flour to pick it yourself, or tick more than one for two flours. Or type
-%s plus a flour or dough weight and press Work Out Weights. Every step is shown,
-with a worked example. It never changes a saved recipe.
+179.67%. There are 12 ingredient rows; each one is a search box over your Inventory,
+and you can still type any name. The flour line is the one with "flour" in its name
+(or the first line); tick Flour to pick it yourself, or tick more than one for two
+flours. The Total line is always in view; **Show the Math** opens every step and
+**How It Works** opens the short how-to. Or type %s plus a **Flour Weight (Scale)**
+and press Work Out Weights. **Loaf/Rolls** and **Weight of Each**: type how many,
+and Weight of Each is the total dough ÷ that number (when you scale the flour, type
+the new count yourself). The box on the right is a preview of the recipe. Name it
+and press **Export to Recipes** (top right): every ingredient has to be an Inventory
+item (no price needed), or a box lists what is missing and nothing is saved. It saves
+as a House-Made prep recipe you can use inside loaves, rolls, burgers and sandwiches.
+Nothing is saved until you press Export to Recipes.
 
 **Vendor sells by.** On a purchased item you can type the case the vendor
 sells, as an amount and a unit (for example 40 lb, or 20 kg). The unit may

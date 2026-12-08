@@ -7,6 +7,7 @@ from tkinter import messagebox, ttk
 
 from . import menu, rules, units
 from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, STEEL, StripedTreeview, confirm, hop_button,
+                        keep_selection, restore_selection,
                         modal, money_text, row_menu, searchable_combo, set_heading)
 
 
@@ -164,6 +165,7 @@ class MenuScreen(tk.Frame):
             self._place_period()
 
     def refresh(self):
+        kept = keep_selection(self.trees)
         self.show_period()
         pid = self.period_id()
         by_section = {s: [] for s in menu.SECTIONS}
@@ -191,6 +193,7 @@ class MenuScreen(tk.Frame):
                               money(self.app, r["price"]), pct_text(r["food_cost_pct"]),
                               money(self.app, r["margin"]), sold, r["class"] or "")
                 tree.insert("", "end", iid=str(r["id"]), tags=tuple(tags), values=values)
+        restore_selection(self.trees, kept)      # 0.3.15: keep the edited row highlighted
         self._rows = by_section
         self.refresh_summary()
 

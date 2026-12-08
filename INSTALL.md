@@ -8,10 +8,10 @@ You need Python 3.9 or later, with the window toolkit that comes with it
 
 ## 1. Unzip BrigadeOS
 
-1. Download `BrigadeOS-0.3.14-beta.zip`.
+1. Download `BrigadeOS-0.3.15-beta.zip`.
 2. Unzip it (Windows: right-click and choose **Extract All…**; Mac: double-click
    the zip; Linux: right-click and choose **Extract Here**).
-3. Open the new folder, named `BrigadeOS-0.3.14-beta`. Leave this folder where
+3. Open the new folder, named `BrigadeOS-0.3.15-beta`. Leave this folder where
    you can find it; the app runs from it.
 
 ## 2. Start the app

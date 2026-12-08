@@ -246,7 +246,7 @@ class ThreeTierStore(unittest.TestCase):
         self.assertEqual(t["per"], {"cs": 17340, "cn": 2890})
         self.assertEqual(purchase.bought_as_from_item(it)["case_count"], 6)
         txt = purchase.live_cost_text(it, "$")
-        for s in ("17,340 g", "$29.50/cs", "$4.92/cn", "$1.70/kg", "$0.77/lb"):
+        for s in ("17,340 g", "$29.50/cs", "$4.92/cn", "$1.70/kg"):   # 0.3.15: Metric only
             self.assertIn(s, txt, txt)
 
     def test_beer_1_cs_24_btl_355_mL(self):
@@ -619,7 +619,7 @@ class EditItemThreeTier(unittest.TestCase):
         dlg = item_dialog(self.app)
         self.fill(dlg, "1", "cs", "6", "cn", "2,890", "g", "29.50", "cn")
         txt = dlg.preview.cget("text")
-        for s in ("17,340 g", "$29.50/cs", "$4.92/cn", "$1.70/kg", "$0.77/lb"):
+        for s in ("17,340 g", "$29.50/cs", "$4.92/cn", "$1.70/kg"):   # 0.3.15: Metric only
             self.assertIn(s, txt, txt)
         dlg.save()
         self.app.update()
@@ -658,8 +658,15 @@ class EditItemThreeTier(unittest.TestCase):
         self.fill(dlg, "1", "cs", "12", "bg", "2", "lb", "36", "bg", desc="Brown sugar")
         txt = dlg.preview.cget("text")
         self.assertIn("$3.00/bg", txt)
-        self.assertIn("/lb", txt)
+        # 0.3.15: one system at a time. Metric (the default) shows /kg only ...
         self.assertIn("/kg", txt)
+        self.assertNotIn("/lb", txt)
+        # ... and U.S. in Settings shows /lb only
+        self.app.db.set_display_system("U.S.")
+        dlg.show_preview()
+        txt = dlg.preview.cget("text")
+        self.assertIn("/lb", txt)
+        self.assertNotIn("/kg", txt)
 
     def test_drained_preview(self):
         dlg = item_dialog(self.app)
@@ -864,7 +871,12 @@ class Polish(unittest.TestCase):
         r, scr = self.dish(portions=1)
         b = [w for w in _walk(scr) if w.winfo_class() == "TButton"
              and w.cget("text") == "Set Main Item"][0]
-        self.assertEqual(re.findall(r"\d+", str(b.pack_info()["padx"]))[0], "18")
+        # 0.3.15: the gap is now a row: Set Main Item sits on its own line below the line
+        # buttons (so its gray hint fits at 1024 wide), still apart from them
+        add_btn = [w for w in _walk(scr) if w.winfo_class() == "TButton"
+                   and w.cget("text") == "Add Ingredient"][0]
+        self.assertNotEqual(str(b.master), str(add_btn.master))
+        self.assertGreater(b.winfo_rooty() - (add_btn.winfo_rooty() + add_btn.winfo_height()), 3)
 
     def test_live_recalc_after_typing(self):
         r, scr = self.dish(portions=1, q_factor_pct=0)
@@ -915,13 +927,14 @@ class Polish(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_0_3_14(self):
         from brigadeos import __version__
-        self.assertEqual(__version__, "0.3.14-beta")
+        self.assertGreaterEqual(tuple(int(x) for x in __version__.split("-")[0].split(".")),
+                                (0, 3, 14))
         self.assertEqual(SCHEMA_VERSION, 14)
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
         self.assertLess(log.index("## 0.3.14-beta"), log.index("## 0.3.13-beta"))
         for name in ("README.md", "INSTALL.md"):
             text = open(os.path.join(ROOT, name), encoding="utf-8").read()
-            self.assertIn("0.3.14-beta", text, name)
+            self.assertIn(__version__, text, name)
             self.assertNotIn("0.3.13-beta", text, name)
 
     def test_credit_line(self):
@@ -932,7 +945,7 @@ class Version(unittest.TestCase):
     def test_window_title(self):
         app, db = make_app()
         try:
-            self.assertIn("0.3.14-beta", app.title())
+            self.assertIn(__import__("brigadeos").__version__, app.title())
         finally:
             app.destroy()
 

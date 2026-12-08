@@ -342,7 +342,15 @@ def clean_item(data):
             # turned into this item's unit is refused.
             probe = dict(item)
             probe["vendor_case_amount"] = probe["vendor_case_unit"] = None
-            if not rules.pack_order_info(probe):
+            # 0.3.15: when the item is counted in the outer pack itself (Sea Salt, On Hand in
+            # bg, Bought As 1 bg x 1 x 20 kg) pack_order_info is None, but the Bought As row
+            # still covers the item's unit. A stale hidden vendor case from before 0.3.13 is
+            # then cleared instead of blocking Save.
+            from . import costing as _costing
+            covered = bool(rules.pack_order_info(probe)) or (
+                _costing.pack_tiers(probe) is not None
+                and not _costing.on_hand_fit_problem(probe))
+            if not covered:
                 raise ValueError(
                     f"The vendor case size ({item['vendor_case_unit']}) has to convert "
                     f"to this item's unit ({item['unit']}). Pick a matching unit.")
@@ -722,6 +730,19 @@ class Database:
 
     def set_restaurant_name(self, name):
         self.set_setting("restaurant_name", (name or "").strip())
+
+    def display_system(self):
+        """0.3.15: 'Metric' (default) or 'U.S.'. Chosen in Settings. It sets which units the
+        Edit Item Total line shows and where each dish's Show units box starts. Display only."""
+        from . import units as _u
+        v = self.get_setting("display_system", _u.DISPLAY_SYSTEMS[0])
+        return v if v in _u.DISPLAY_SYSTEMS else _u.DISPLAY_SYSTEMS[0]
+
+    def set_display_system(self, name):
+        from . import units as _u
+        if name not in _u.DISPLAY_SYSTEMS:
+            raise ValueError("Pick Metric or U.S.")
+        self.set_setting("display_system", name)
 
     def page_size(self):
         """A4 or Letter. Default A4. Saved so every PDF and printout uses it."""

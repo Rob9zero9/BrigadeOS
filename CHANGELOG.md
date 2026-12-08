@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.3.15-beta (2026-12-08) - Baker's % redesign, Set Main Item toggle, fixes
+
+**Baker's Percentage**
+- The step-by-step math is behind a **Show the Math** button; the Total line (for example
+  Total 185.33% · dough 695 g) is always in view. The how-to is behind **How It Works**.
+- 12 ingredient rows (was 8). Each Ingredient box searches your Inventory and still takes
+  any typed name.
+- Dough Weight Wanted and Load Example are gone. Flour Weight is now **Flour Weight (Scale)**.
+- **Loaf/Rolls** and **Weight of Each**: Weight of Each = total dough ÷ Loaf/Rolls, in the
+  weights' unit. Nothing changes the count behind your back when you scale the flour.
+- The right-hand side is a recipe preview (formula, total dough, Loaf/Rolls × Weight of Each).
+- **Export to Recipes** (top right) saves the formula into House-Made as a prep recipe with a
+  linked House-Made inventory item. Every ingredient must be in Inventory; otherwise an error
+  box lists the missing ones and nothing is saved.
+
+**Cost Card**
+- **Set Main Item** is a toggle: click it on the starred line and the star comes off (same
+  button, no new one). Deleting the main line also clears it.
+- A small gray hint beside the button: "Selects the ingredient you scale by". How to Use names
+  the button in the Scale section.
+
+**Edit Item and Inventory**
+- The Total line (and the EP / drained line) shows one unit system: Metric (g, kg, mL, L) or
+  U.S. (lb, oz, gal, fl oz). New in Settings: Units on recipe and cost card pages (Metric by
+  default). A dish's Show units box starts at that setting. Display only.
+- New items start with On Hand blank (saves as 0). Edit Item still shows the stored number.
+- Purchased Pack: with the list open, typing letters jumps to the unit (cs, ea, dz, #10 cn ...).
+  Closed, you can still type your own pack size.
+- After Edit, the item stays highlighted and in view (Inventory, Menu, Recipe Manager and Cost
+  Cards).
+- Fixed: an older item (saved before 0.3.13, like Sea Salt) with a hidden vendor case in kg would
+  not save when On Hand was counted in the pack (bg). The stale case size is cleared on Save.
+
+**Printing**
+- Fixed: a scaled recipe or cost card PDF showed the scale factor as Portions (Portions: 2).
+  It now shows the dish's portions × the factor (50 × 2 = 100).
+
+Cooked up by Robert & Grok Bot
+
 ## 0.3.14-beta (2026-12-03) - three-tier Bought As, drained cost, Tools menu, short units
 
 **Inventory**

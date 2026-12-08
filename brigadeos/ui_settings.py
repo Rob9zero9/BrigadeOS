@@ -7,7 +7,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import backup, rules
+from . import backup, rules, units
 from .labels import title_case  # noqa: F401
 from .ui_common import BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, confirm
 
@@ -79,8 +79,15 @@ class SettingsScreen(tk.Frame):
                  bg="#FFFFFF", fg=STEEL, font=(f, 9), wraplength=420, justify="left"
                  ).pack(anchor="w", pady=(2, 12))
         self.row_label(left, "Units on recipe and cost card pages")
-        tk.Label(left, text="Metric by default. Use the Show units box on a dish to view U.S. "
-                 "units. That only changes the display, never your numbers.", bg="#FFFFFF",
+        self.system_var = tk.StringVar(value=self.db.display_system())
+        scb = ttk.Combobox(left, textvariable=self.system_var, values=units.DISPLAY_SYSTEMS,
+                           width=8, state="readonly")
+        scb.pack(anchor="w", pady=(2, 0))
+        scb.bind("<<ComboboxSelected>>", self.save_system)
+        self.system_cb = scb
+        tk.Label(left, text="Metric by default. U.S. shows lb, oz, gal and fl oz. It sets the "
+                 "Edit Item cost line and where a dish's Show units box starts. That only "
+                 "changes the display, never your numbers.", bg="#FFFFFF",
                  fg=STEEL, font=(f, 9), wraplength=420, justify="left").pack(anchor="w", pady=(2, 0))
         tk.Label(left, text="All changes save as you make them.", bg="#FFFFFF", fg=STEEL,
                  font=(f, 9, "italic")).pack(anchor="w", pady=(14, 0))
@@ -218,6 +225,13 @@ class SettingsScreen(tk.Frame):
         try:
             self.db.set_page_size(self.page_var.get())
             self.say(f"Page size saved: {self.page_var.get()}.")
+        except ValueError as e:
+            self.say(str(e), bad=True)
+
+    def save_system(self, _e=None):
+        try:
+            self.db.set_display_system(self.system_var.get())
+            self.say(f"Units saved: {self.system_var.get()}.")
         except ValueError as e:
             self.say(str(e), bad=True)
 

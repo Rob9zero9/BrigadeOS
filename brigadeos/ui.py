@@ -13,7 +13,8 @@ from .labels import title_case  # noqa: F401
 from .ui_common import StripedTreeview, hop_button  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
-                        focus_list, install_keys, modal, money_text, release_grab,
+                        focus_list, install_keys, keep_selection, modal, money_text, release_grab,
+                        restore_selection,
                         restore_grab, searchable_combo, unit_combo)
 from .ui_common import confirm, row_menu
 
@@ -422,8 +423,10 @@ class InventoryScreen(tk.Frame):
         from .ui_yields import YieldsScreen
         self.app.show(YieldsScreen)
 
-    def refresh(self):
+    def refresh(self, keep_item=None):
+        """keep_item: an item id to select (after Edit / Add), instead of the top row."""
         db, app = self.app.db, self.app
+        kept = keep_selection(self.trees)
         for tree in self.trees.values():
             tree.delete(*tree.get_children())
         self.rows = {}
@@ -464,6 +467,17 @@ class InventoryScreen(tk.Frame):
                 item["description"], item.get("allergens") or "", vendor, fmt_num(item["on_hand"]), item["unit"],
                 par, case, cost, per_unit, unit_cost, pour, sds_txt, yld))
             self.rows[item["id"]] = item
+        restore_selection(self.trees, kept)
+        if keep_item is not None:
+            item = self.rows.get(int(keep_item))
+            if item is not None:
+                if item["area"] != self.current_area():
+                    # the Storage Area was changed: follow the item to its tab
+                    self.nb.select(rules.AREAS.index(item["area"]))
+                tree = self.trees[item["area"]]
+                tree.selection_set(str(item["id"]))
+                tree.focus(str(item["id"]))
+                tree.see(str(item["id"]))
         self.update_empty_hint()
         self.update_totals()
         focus_list(self.trees[self.current_area()])
@@ -491,14 +505,20 @@ class InventoryScreen(tk.Frame):
         return int(sel[0]) if sel else None
 
     def add(self):
-        ItemDialog(self.app, self.current_area(), None, self.refresh)
+        before = {i["id"] for i in self.app.db.list_items()}
+
+        def added():
+            new_ids = [i["id"] for i in self.app.db.list_items() if i["id"] not in before]
+            self.refresh(keep_item=new_ids[-1] if new_ids else None)
+        ItemDialog(self.app, self.current_area(), None, added)
 
     def edit(self):
         item_id = self.selected_id()
         if item_id is None:
             messagebox.showinfo("Edit", "Click an item first.", parent=self)
             return
-        ItemDialog(self.app, self.current_area(), self.app.db.get_item(item_id), self.refresh)
+        ItemDialog(self.app, self.current_area(), self.app.db.get_item(item_id),
+                   lambda: self.refresh(keep_item=item_id))
 
     def menu_entries(self, iid):
         if not iid:
@@ -545,7 +565,9 @@ class ItemDialog(tk.Toplevel):
             "area": tk.StringVar(value=item["area"] if item else area),
             "description": v("description"), "vendor": v("vendor"),
             "allergens": v("allergens"),
-            "on_hand": v("on_hand", "0"),
+            # 0.3.15: a new item starts with On Hand blank (like Par); blank saves as 0.
+            # Edit Item still shows the real stored value.
+            "on_hand": v("on_hand", ""),
             "unit": v("unit", "ea" if not item else ""),
             "pack_count": v("pack_count"), "pack_size": v("pack_size"),
             "purchase_weight": v("purchase_weight"),
@@ -646,6 +668,9 @@ class ItemDialog(tk.Toplevel):
         self.pack_count_entry.grid(row=1, column=0, sticky="w")
         self.pack_cb = unit_combo(bought_row, self.v["pack_size"], rules.PACK_SIZE_LABELS, width=7)
         self.pack_cb.configure(state="normal")   # pick or type your own, as before
+        # 0.3.15: with the list open, typed letters jump to the unit (like the other unit
+        # drop-downs); closed, typing still takes your own pack size.
+        self.pack_cb._jump_when_open = True
         self.pack_cb.grid(row=1, column=1, sticky="w", padx=(4, 0))
         tk.Label(bought_row, text="×", bg=BG, fg=CHARCOAL, font=(app.family, 12)).grid(
             row=1, column=2, padx=6)
@@ -935,7 +960,8 @@ class ItemDialog(tk.Toplevel):
             return
         try:
             item = self._draft_item()
-            self.preview.config(text=purchase.live_cost_text(item, self.app.db.currency()))
+            self.preview.config(text=purchase.live_cost_text(item, self.app.db.currency(),
+                                                              self.app.db.display_system()))
         except (ValueError, units.UnitError, TypeError, KeyError):
             self.preview.config(text="")
 

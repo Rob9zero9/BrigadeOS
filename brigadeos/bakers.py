@@ -39,11 +39,12 @@ Make 5 kg of the same dough
 
 Use it two ways
   • Weights → %: just type the weights. The % works out as you type.
-  • % → weights: type the %s, then the flour weight OR the dough weight you want, press Work Out Weights.
-Nothing here changes your saved recipes."""
+  • % → weights: type the %s, then the Flour Weight (Scale), press Work Out Weights.
+Loaf/Rolls ÷ dough: type how many loaves or rolls, and Weight of Each shows the dough ÷ that number.
+Nothing is saved until you press Export to Recipes."""
 
 EXAMPLE = [("Bread flour", True, 1000.0), ("Water", False, 650.0), ("Salt", False, 20.0),
-           ("Yeast", False, 10.0)]
+           ("Yeast", False, 10.0)]    # used by the tests (the Load Example button is gone in 0.3.15)
 
 
 class BakersError(ValueError):
@@ -166,3 +167,85 @@ def weights(rows, flour_weight=None, dough_weight=None):
     dough = sum(r["weight"] for r in rows)
     steps.append("Check: " + " + ".join(_n(r["weight"]) for r in rows) + f" = {_n(dough)}")
     return rows, flour, dough, steps
+
+
+# ---- 0.3.15: the portion divider and Export to Recipes ------------------------------------
+def weight_each(dough, count):
+    """Dough ÷ Loaf/Rolls: the straight divider. None when either is missing or count <= 0.
+    Nothing is rescaled behind the scenes: when the flour is scaled, the baker types the new
+    Loaf/Rolls count."""
+    if dough is None or count is None or count <= 0:
+        return None
+    return dough / count
+
+
+def _inventory_match(items, name):
+    key = (name or "").strip().casefold()
+    for it in items:
+        if (it["description"] or "").strip().casefold() == key:
+            return it
+    return None
+
+
+def missing_items(db, names):
+    """The typed ingredient names that are not an Inventory item (any storage area)."""
+    items = db.list_items()
+    seen, out = set(), []
+    for n in names:
+        n = (n or "").strip()
+        if n and n.casefold() not in seen and _inventory_match(items, n) is None:
+            out.append(n)
+        seen.add(n.casefold())
+    return out
+
+
+def export_recipe(db, name, rows, unit, count=None):
+    """Save the formula as a House-Made recipe (prep, linked to a House-Made inventory item) so
+    it can be used inside loaves, rolls, burgers, sandwiches ... Cost Card prices come from
+    Inventory. rows: dicts {name, weight}. Hard block (BakersError, nothing saved) when the
+    name is blank or already used, a line has no weight, or any ingredient is not in
+    Inventory (the message lists every missing one). Returns the new recipe id."""
+    from . import rules, units as _u
+    name = (name or "").strip()
+    if not name:
+        raise BakersError("Type a recipe name in the preview box first.")
+    rows = [r for r in rows if (r.get("name") or "").strip() or r.get("weight")]
+    if not rows:
+        raise BakersError("Type the ingredients and their weights first.")
+    missing = missing_items(db, [r.get("name") for r in rows])
+    if missing:
+        raise BakersError(
+            "These ingredients are not in Inventory yet:\n\n  • " + "\n  • ".join(missing) +
+            "\n\nAdd them in Inventory first (no price needed here), then export again. "
+            "Nothing was saved.")
+    for r in rows:
+        if not (r.get("name") or "").strip():
+            raise BakersError("A line has a weight but no ingredient name. Nothing was saved.")
+        if not r.get("weight") or r["weight"] <= 0:
+            raise BakersError(f"Type a weight for {r['name']}. Nothing was saved.")
+    if any(x["name"].strip().casefold() == name.casefold() for x in db.list_recipes()):
+        raise BakersError(f"A recipe called '{name}' already exists. Pick another name. "
+                          "Nothing was saved.")
+    items = db.list_items()
+    for r in rows:
+        it = _inventory_match(items, r["name"])
+        try:
+            _u.dimension(unit, it.get("pack_count"))
+        except _u.UnitError:
+            raise BakersError(f"{it['description']} cannot be used in {unit}. Nothing was saved.")
+    dough = sum(r["weight"] for r in rows)
+    rid = db.add_recipe(name)
+    try:
+        for r in rows:
+            db.add_costed_line(rid, _inventory_match(items, r["name"])["id"], r["weight"], unit)
+        fields = dict(is_prep=1, yield_amount=dough, yield_unit=unit, yield_is_manual=0)
+        if count:
+            fields["portions"] = count            # Loaf/Rolls
+        db.update_recipe(rid, **fields)
+        basis = "kg"
+        db.add_item(dict(area=rules.HOUSE_MADE, description=name, on_hand=0, unit=basis,
+                         recipe_id=rid))
+    except Exception:
+        db.delete_recipe(rid)
+        raise
+    return rid
