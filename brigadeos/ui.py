@@ -126,6 +126,9 @@ class App(tk.Tk):
         st.configure("TButton", padding=(12, 6), background="#E6E9EC")
         st.map("TButton", background=[("active", "#D8DCE0")])
         st.configure("Small.TButton", padding=(5, 3), font=(f, 10))
+        # The Method step buttons (Add Step, Insert Above, Edit, Remove, Up, Down) share half
+        # the page; tighter side padding keeps all six on screen in a 900-wide window.
+        st.configure("StepBar.TButton", padding=(1, 3), font=(f, 10))
         # 0.3.7: the flour line's % box on the Baker's page (the 100%)
         st.configure("Flour.TEntry", fieldbackground="#FFF1C7")
         st.map("Small.TButton", background=[("pressed", "#FFFFFF"), ("active", "#D8DCE0")])

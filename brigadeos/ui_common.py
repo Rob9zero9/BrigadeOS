@@ -348,6 +348,17 @@ def _bind_searchable(cb):
     return cb
 
 
+def safe_focus_get(widget):
+    """The widget that has keyboard focus, or None. tkinter's focus_get() raises
+    KeyError: 'popdown' while focus is in an open ttk Combobox drop-down list (that window
+    is not in Tk's widget table), which showed the generic error box. Treat that as
+    "focus is not in any of our boxes"."""
+    try:
+        return widget.focus_get()
+    except Exception:   # KeyError: popdown, or TclError
+        return None
+
+
 def release_grab(widget):
     """Release a modal grab, remembering it so restore_grab can put it back.
 
@@ -393,6 +404,16 @@ def _bind_combo_grab(cb):
         # Remember only the first (dialog) grab. A later Map of the popdown
         # list must not replace it with the list's own grab.
         if getattr(cb, "_held_grab", None):
+            return
+        # The drop-down list grabs the mouse itself while it is open, so a click anywhere
+        # else closes it (and Esc on the list cancels it). Only a dialog's grab is released
+        # here; releasing the list's own grab left it open until a value was picked.
+        pop, _lb = _combo_popdown(cb)
+        try:
+            cur = str(cb.tk.call("grab", "current", ".") or "")
+        except Exception:
+            cur = ""
+        if pop and cur == pop:
             return
         cb._held_grab = release_grab(cb)
     def restore(_e=None):
@@ -940,10 +961,7 @@ def popup_menu(menu, x, y):
     Linux that left it stuck open until a choice was made.)"""
     def lost_focus(_e=None):
         def check():
-            try:
-                f = menu.focus_get()
-            except Exception:
-                f = None
+            f = safe_focus_get(menu)
             if f is not menu:
                 close_menu(menu)
         menu.after(60, check)

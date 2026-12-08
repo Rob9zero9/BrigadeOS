@@ -38,10 +38,25 @@ def fmt_num(v):
 
 
 def parse_price(text):
-    text = (text or "").strip().replace(",", "")
+    """The Menu Price box as plain number text ("" when blank). Currency signs are ignored.
+    Thousands commas follow the friendly_number rule ("1,085" -> "1085"); a decimal comma
+    ("4,00", "1,5", "1.085,50") raises ValueError with the friendly Menu price message."""
+    from .db import friendly_number
+    typed = (text or "").strip()
+    cleaned = typed
     for sign in ("$", "£", "€", "₩", "¥"):
-        text = text.replace(sign, "")
-    return text.strip()
+        cleaned = cleaned.replace(sign, "")
+    cleaned = cleaned.strip()
+    if not cleaned:
+        return ""
+    try:
+        v = friendly_number("menu_price", cleaned)
+    except ValueError as e:
+        msg = str(e)
+        if cleaned != typed:      # quote what was typed, currency sign included
+            msg = msg.replace(f"You typed '{cleaned}'.", f"You typed '{typed}'.")
+        raise ValueError(msg) from None
+    return repr(v)
 
 
 def main_choices(db, include_prep=False):
@@ -428,7 +443,10 @@ class MenuItemDialog(tk.Toplevel):
 
     def draft(self):
         kind, rid = parse_choice(self.main_var.get(), self.main_opts)
-        price_raw = parse_price(self.price_var.get())
+        try:
+            price_raw = parse_price(self.price_var.get())
+        except ValueError:
+            price_raw = ""          # preview only; save() refuses a price that is not a number
         try:
             price = float(price_raw) if price_raw else None
         except ValueError:
@@ -480,6 +498,13 @@ class MenuItemDialog(tk.Toplevel):
         if not d["recipe_id"] and not d["item_id"]:
             messagebox.showerror("Menu Item", "Pick a main recipe or an inventory item.",
                                  parent=self)
+            return
+        try:
+            # A price that is not a number (like a decimal comma, "12,50") is refused here,
+            # before anything is written, instead of being saved as no price.
+            parse_price(self.price_var.get())
+        except ValueError as err:
+            messagebox.showerror("Menu Item", str(err), parent=self)
             return
         fields = {k: d[k] for k in ("name", "section", "recipe_id", "item_id",
                                     "extra_allergens")}

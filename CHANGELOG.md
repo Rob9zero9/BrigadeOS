@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.3.16.1-beta (2026-12-08) - Number entry, Category list and Insert Above fixes
+
+Fixes and small additions after stress-testing 0.3.16-beta.
+
+**Numbers with commas**
+- On-hand count (Inventory Count) and Menu Price now follow the same comma rule as every
+  other number box: thousands commas are fine (1,085 = 1085), but a decimal comma ("4,00",
+  "1,5", "12,34", "1.085,50") is refused with the usual "must be a number" message. Before,
+  those were quietly saved as 400, 15, 1234 and 1.0855.
+- The Menu Item dialog checks the price before saving anything. A price that is not a number
+  shows the error and the dialog stays open; before, it could be saved as no price.
+
+**Batch Yield and Portions**
+- A Batch Yield you type is kept as a typed yield, even when it equals the automatic sum of
+  the ingredients (typing 4.00 kg when the ingredients add up to 4 kg). Before, it was
+  dropped without a word and the box went back to the automatic "4". The ↺ Auto button still
+  returns to automatic.
+- Portions that are still automatic: typing the same number it shows (4.00 when it shows 4)
+  makes it a typed portion count.
+
+**Category**
+- Fixed a crash (error box, KeyError 'popdown'): in a Recipe Book recipe, typing a Category
+  and then opening its drop-down could show the generic error dialog.
+- The Category and Section drop-downs close on Esc or a click outside the list, without
+  changing what is chosen.
+- The Category list has a blank first choice, which clears the Category. Category stays
+  optional; Section always has a value.
+- New Category list: **Poultry** replaces Chicken, **Bread/Pastry** replaces Bread, and
+  **Pasta**, **Sauce** (right after Soup), **Sandwich** and **Breakfast/Brunch** are added.
+  The open list is wide enough for "Breakfast/Brunch".
+- One time, when the app opens your data file, recipes saved with Category exactly
+  "Chicken" or "Bread" (any capitals, spaces around ignored) are renamed to "Poultry" or
+  "Bread/Pastry". No other Category is changed, and a "Chicken" typed later is kept.
+
+**Method**
+- New **Insert Above** button next to Add Step, on the Recipe Manager and Recipe Book pages.
+  It opens the step dialog and puts the new step above the selected step, or at the top when
+  no step is selected. Add Step still adds at the bottom. Steps are renumbered, temperatures
+  and times stay with their steps, and the PDF and print order match.
+
+Cooked up by Robert & Grok Bot
+
 ## 0.3.16-beta (2026-12-08) - Recipe Manager tabs, Recipe Book, # column
 
 **Recipe Manager and Cost Cards**

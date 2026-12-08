@@ -48,7 +48,7 @@ SETUP = [
      "The list has tabs like Inventory: Mains, Appetizers, Sides, Desserts, Beverages, "
      "Batch / Catering, Prep and Other. On the Recipe page, Section (under Portions) picks "
      "the tab, and Category (under Station) is a drop-down you can also type in (Beef, "
-     "Chicken, Soup, Holiday ...). Category shows as a column, and the Search box finds it too. "
+     "Poultry, Soup, Holiday ...). Category shows as a column, and the Search box finds it too. "
      "Click a column heading to sort by it. The narrow # column is only the row's place in "
      "the list; it changes when you sort, change tab or search. A ticked Prep / Sub-Recipe box "
      "puts the recipe on the Prep tab and a ticked Batch / Catering box puts it on the Batch / "

@@ -462,6 +462,7 @@ class Database:
         self.add_menu_columns()
         self.add_case_columns()
         self.add_section_columns()
+        self.rename_recipe_categories_once()
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
@@ -648,6 +649,25 @@ class Database:
             raise
         return True
 
+    CATEGORY_RENAMES = {"chicken": "Poultry", "bread": "Bread/Pastry"}
+
+    def rename_recipe_categories_once(self):
+        """Dec 8 2026: the Category list says "Poultry" instead of "Chicken" and
+        "Bread/Pastry" instead of "Bread". Saved recipes whose Category is exactly one of the
+        old names (any case, spaces around it ignored) get the new name, once per file. A
+        "Chicken" typed again later is left alone, and no other Category is touched."""
+        if self.get_setting("recipe_categories_renamed"):
+            return 0
+        changed = 0
+        for old, new in self.CATEGORY_RENAMES.items():
+            cur = self.conn.execute(
+                "UPDATE recipes SET category=? WHERE lower(trim(category))=?", (new, old))
+            changed += cur.rowcount
+        self.conn.execute("INSERT INTO settings(key, value) VALUES('recipe_categories_renamed', '1') "
+                          "ON CONFLICT(key) DO UPDATE SET value='1'")
+        self.conn.commit()
+        return changed
+
     def add_menu_columns(self):
         """0.3.12: recipes.is_batch plus the Menu and sales tables.
         Existing dishes stay a-la-carte (the flag starts off). A safety copy is
@@ -810,7 +830,9 @@ class Database:
         """Inventory Count: typing an on-hand amount updates the item. Blank is refused."""
         if value is None or str(value).strip() == "":
             raise ValueError("Type the amount on hand (0 if there is none).")
-        v = friendly_number("on_hand", str(value).replace(",", ""))
+        # Decimal commas follow the friendly_number rule (Derrek, Dec 8 2026): "1,085" is a
+        # thousands comma, "4,00" or "1,5" is refused instead of being read as 400 or 15.
+        v = friendly_number("on_hand", value)
         cur = self.conn.execute("UPDATE items SET on_hand=? WHERE id=?", (v, item_id))
         self.conn.commit()
         if cur.rowcount == 0:

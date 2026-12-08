@@ -434,8 +434,11 @@ TAB_BATCH = "Batch / Catering"
 TAB_PREP = "Prep"
 RECIPE_TABS = ["Mains", "Appetizers", "Sides", "Desserts", "Beverages", TAB_BATCH, TAB_PREP,
                "Other"]
-RECIPE_CATEGORIES = ["Beef", "Chicken", "Pork", "Lamb", "Seafood", "Vegetable", "Starch",
-                     "Soup", "Salad", "Bread", "Holiday", "Vegetarian", "Vegan"]
+# Dec 8 2026 (Derrek): "Chicken" is now "Poultry" and "Bread" is now "Bread/Pastry"; Pasta,
+# Sandwich and Breakfast/Brunch were added. Saved recipes are renamed once (db.py).
+RECIPE_CATEGORIES = ["Beef", "Poultry", "Pork", "Lamb", "Seafood", "Vegetable", "Starch",
+                     "Pasta", "Soup", "Sauce", "Salad", "Bread/Pastry", "Sandwich",
+                     "Breakfast/Brunch", "Holiday", "Vegetarian", "Vegan"]
 
 
 def recipe_tab(recipe):

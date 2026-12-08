@@ -17,7 +17,7 @@ from .ui_common import set_heading  # noqa: F401
 from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, StripedTreeview,
                         confirm, hop_button,
                         focus_list, keep_selection, modal, money_text, release_grab,
-                        restore_grab, restore_selection,
+                        restore_grab, restore_selection, safe_focus_get,
                         searchable_combo, unit_combo)
 from .ui_common import RIGHT_CLICK, build_menu, order_entries, row_menu
 
@@ -473,7 +473,29 @@ class RecipeBookScreen(RecipeListScreen):
 
 
 # ----------------------------------------------------------------------
+def _widen_category_list(cb):
+    """Make the open Category list wide enough for its longest entry (the list is otherwise
+    only as wide as the box, which cut "Breakfast/Brunch")."""
+    import tkinter.font as tkfont
+    try:
+        from .ui_common import _combo_popdown
+        pop, lb = _combo_popdown(cb)
+        if not pop or not int(cb.tk.call("winfo", "ismapped", pop)):
+            return
+        f = tkfont.Font(font=cb.tk.call(lb, "cget", "-font"))
+        need = max([f.measure(v) for v in cb.cget("values")] or [0]) + 34   # + scrollbar
+        w = int(cb.tk.call("winfo", "width", pop))
+        if need > w:
+            h = int(cb.tk.call("winfo", "height", pop))
+            x = int(cb.tk.call("winfo", "rootx", pop))
+            y = int(cb.tk.call("winfo", "rooty", pop))
+            cb.tk.call("wm", "geometry", pop, f"{need}x{h}+{x}+{y}")
+    except Exception as e:
+        pass
+
+
 class DishScreen(tk.Frame):
+    STEP_BAR_MIN = 470           # six Method step buttons side by side
     BOOK = False                   # True on a Recipe Book recipe (BookScreen)
     BACK_TEXT = "‹ Recipes"
 
@@ -566,7 +588,11 @@ class DishScreen(tk.Frame):
             cur = self.recipe[field]
             if str(cur if cur is not None else "") == val or \
                (numeric and cur is not None and val and _same(cur, val)):
-                return
+                # Portions that are still automatic: typing the same number (4.00 when it
+                # shows 4) means keep this count, so it becomes a typed count.
+                if not (field == 'portions' and not self.recipe.get('portions_is_manual')
+                        and val.strip()):
+                    return
             change = {field: val}
             # Fix after 0.3.9: the serving unit box shows "g" before it was ever saved. Typing a
             # serving size now saves the unit you see with it, so it is never left blank.
@@ -702,7 +728,7 @@ class DishScreen(tk.Frame):
             return
         # Don't overwrite the box the person is still typing in.
         try:
-            if self.focus_get() is self._yield_entry:
+            if safe_focus_get(self) is self._yield_entry:
                 return
         except tk.TclError:
             pass
@@ -738,13 +764,12 @@ class DishScreen(tk.Frame):
         if v <= 0:
             self.status.config(text="Batch yield must be more than 0.")
             return "break"
-        auto_amt, auto_unit = costing.auto_yield(self.app.db, self.rid, unit)
-        if auto_amt is not None and auto_unit == unit and abs(v - auto_amt) < 1e-6:
-            self.app.db.update_recipe(self.rid, yield_amount="", yield_unit=unit,
-                                      yield_is_manual=0)
-        else:
-            self.app.db.update_recipe(self.rid, yield_amount=v, yield_unit=unit,
-                                      yield_is_manual=1)
+        # A number the person typed is kept as a typed yield, even when it equals the
+        # automatic sum (4.00 kg typed while the ingredients add up to 4 kg). It used to be
+        # dropped silently and the box went back to the automatic "4". The ↺ Auto button
+        # still returns to automatic.
+        self.app.db.update_recipe(self.rid, yield_amount=v, yield_unit=unit,
+                                  yield_is_manual=1)
         self.status.config(text="")
         self.refresh()
         return "break"
@@ -809,10 +834,16 @@ class DishScreen(tk.Frame):
         mine = sorted({r.get("category") for r in (self.app.db.list_recipes()
                                                     + self.app.db.list_book_recipes())
                        if r.get("category")} - set(rules.RECIPE_CATEGORIES), key=str.casefold)
+        # A blank first choice clears the Category (it stays optional).
+        choices = [""] + list(rules.RECIPE_CATEGORIES) + mine
+        # The box stays 12 wide so the header row still fits a 1024-wide window; the open
+        # list is widened to fit "Breakfast/Brunch" (see _widen_category_list).
+        # height: show the whole list (blank + 17 built-in) without scrolling when it fits.
         cb = ttk.Combobox(parent, textvariable=self.category_var, state="normal", width=12,
-                          values=list(rules.RECIPE_CATEGORIES) + mine,
-                          height=min(len(rules.RECIPE_CATEGORIES) + len(mine), 14))
+                          values=choices,
+                          height=min(len(choices), 20))
         _bind_combo_grab(cb)
+        cb.configure(postcommand=lambda c=cb: c.after(30, lambda: _widen_category_list(c)))
         cb.grid(row=row, column=col + 1, sticky="w", padx=(0, 14), pady=2)
         self.category_cb = cb
         self.bind_save(cb, "category", self.category_var)
@@ -877,7 +908,7 @@ class DishScreen(tk.Frame):
         if not hasattr(self, "portions_var"):
             return
         try:
-            if self.focus_get() is getattr(self, "_portions_entry", None):
+            if safe_focus_get(self) is getattr(self, "_portions_entry", None):
                 return
         except tk.TclError:
             pass
@@ -1063,7 +1094,9 @@ class DishScreen(tk.Frame):
         mid = tk.Frame(self.body, bg=BG)
         mid.pack(fill="both", expand=True, pady=(10, 0))
         mid.columnconfigure(0, weight=1, uniform="half")
-        mid.columnconfigure(1, weight=1, uniform="half")
+        # The Method side holds six step buttons (Insert Above added Dec 8 2026). Give it at
+        # least their width in a 900-wide window; on 1024 both halves stay equal.
+        mid.columnconfigure(1, weight=1, uniform="half", minsize=self.STEP_BAR_MIN)
         mid.rowconfigure(0, weight=1)
         left = tk.Frame(mid, bg=BG)
         left.grid(row=0, column=0, sticky="nsew")
@@ -1130,11 +1163,13 @@ class DishScreen(tk.Frame):
         self.steps.bind("<Configure>", self._on_steps_resize)
         self._steps_last_width = 0
         self.step_buttons = {}
-        for text, cmd in (("Add Step", self.add_step), ("Edit", self.edit_step),
+        for text, cmd in (("Add Step", self.add_step), ("Insert Above", self.insert_step_above),
+                          ("Edit", self.edit_step),
                           ("Remove", self.remove_step), ("Up", lambda: self.move_step(-1)),
                           ("Down", lambda: self.move_step(1))):
-            b = ttk.Button(bar, text=text, command=cmd, style="Small.TButton", width=button_width(text))
-            b.pack(side="left", padx=(0, 4))
+            b = ttk.Button(bar, text=text, command=cmd, style="StepBar.TButton",
+                           width=button_width(text))
+            b.pack(side="left", padx=(0, 3))
             self.step_buttons[text] = b
 
     RIGHT_CLICK = RIGHT_CLICK       # Button-3; on a Mac also Button-2 and Control-click
@@ -1517,6 +1552,19 @@ class DishScreen(tk.Frame):
         sid = self.selected(self.steps)
         if sid is not None:
             StepDialog(self, None, insert=(sid, where))
+
+    def insert_step_above(self):
+        """The Insert Above button: the new step goes above the selected step, or at the top
+        when no step is selected. Add Step still adds at the bottom."""
+        sel = self.steps.selection()          # no "Click a line first" box: none = top
+        sid = int(sel[0]) if sel else None
+        if sid is None:
+            ids = list(self.steps.get_children())
+            if not ids:
+                StepDialog(self, None)
+                return
+            sid = int(ids[0])
+        StepDialog(self, None, insert=(sid, "above"))
 
     def remove_step(self):
         sid = self.selected(self.steps)
