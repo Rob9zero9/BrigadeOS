@@ -3,6 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """A tiny PDF writer (no extra packages) and the two print layouts."""
 import datetime
+import math
 
 from . import rules, units
 from .labels import title_case
@@ -691,4 +692,276 @@ def sds_list_pdf(db, path, size=None):
         pdf.y = top - h + 6
         pdf.line(MARGIN, pdf.y + 8, W - MARGIN, pdf.y + 8, width=0.3)
         pdf.y -= 6
+    pdf.save(path)
+
+
+# ---- 0.3.17: catering quote and packing checklist ------------------------------------------
+def _box(pdf, x, y, w, h, color=RULE, width=0.8):
+    """An empty outlined box; (x, y) is the lower left corner."""
+    pdf.line(x, y, x + w, y, color, width)
+    pdf.line(x + w, y, x + w, y + h, color, width)
+    pdf.line(x + w, y + h, x, y + h, color, width)
+    pdf.line(x, y + h, x, y, color, width)
+
+
+def _fit(s, size, width, bold=False):
+    """One line that fits the width; a long name is cut with an ellipsis."""
+    if text_width(s, size, bold) <= width:
+        return s
+    while s and text_width(s + "…", size, bold) > width:
+        s = s[:-1]
+    return s.rstrip() + "…"
+
+
+def _business_header(pdf, db, title, subtitle=""):
+    """Business name and phone / email (Settings), then the page title."""
+    W = pdf.size[0]
+    name = db.restaurant_name()
+    contact = db.business_contact()
+    if name:
+        pdf.text(MARGIN, pdf.y, name, 14, bold=True)
+        pdf.y -= 15
+    if contact:
+        pdf.text(MARGIN, pdf.y, contact, 9.5, color=STEEL)
+        pdf.y -= 14
+    if name or contact:
+        pdf.y -= 8
+    pdf.text(MARGIN, pdf.y, title, 20, bold=True)
+    if subtitle:
+        pdf.text(W - MARGIN, pdf.y, subtitle, 9, color=STEEL, align="right")
+    pdf.y -= 8
+    pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y, color=CHARCOAL, width=1.2)
+    pdf.y -= 18
+
+
+def _info_pairs(pdf, pairs, cols=2, label_w=78):
+    """Label: value pairs in two columns. Long values wrap inside their column."""
+    W = pdf.size[0]
+    colw = (W - 2 * MARGIN) / cols
+    pairs = [(k, v) for k, v in pairs if v not in (None, "")]
+    for i in range(0, len(pairs), cols):
+        used = 1
+        for j, (k, v) in enumerate(pairs[i:i + cols]):
+            x = MARGIN + j * colw
+            pdf.text(x, pdf.y, k, 9, bold=True, color=STEEL)
+            lines = wrap(str(v), 10, colw - label_w - 10)
+            for n, ln in enumerate(lines):
+                pdf.text(x + label_w, pdf.y - 13 * n, ln, 10)
+            used = max(used, len(lines))
+        pdf.y -= 13 * used + 3
+
+
+def _section(pdf, title):
+    W = pdf.size[0]
+    pdf.need(40)
+    pdf.y -= 6
+    pdf.text(MARGIN, pdf.y, title.upper(), 10, bold=True, color=STEEL)
+    pdf.y -= 6
+    pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y)
+    pdf.y -= 15
+
+
+def quote_pdf(db, ev, path, size=None):
+    """The customer quote. Every item is listed by name with ONE price per person (per-item
+    prices only when 'Show per-item prices' is ticked). Costs, Q and food cost % never print."""
+    from . import catering
+    calc = catering.compute(db, ev)
+    cur = db.currency()
+    pdf = PDF(size or db.page_size())
+    W = pdf.size[0]
+    right = W - MARGIN
+    _business_header(pdf, db, "Catering Quote", f"Quote date {_today()}")
+    _info_pairs(pdf, [
+        ("Customer", ev.get("customer")), ("Event", ev.get("event_name")),
+        ("Date", ev.get("date")), ("Guests", str(calc["headcount"]) if calc["headcount"] else ""),
+        ("Address", ev.get("address")), ("Service", ev.get("service_style")),
+        ("Final count due", ev.get("final_count_due")), ("Bar times", ev.get("bar_times")),
+    ], label_w=88)
+    if (ev.get("dietary") or "").strip():
+        _info_pairs(pdf, [("Dietary notes", ev["dietary"].strip())], cols=1, label_w=88)
+    show_each = bool(ev.get("show_item_prices"))
+    included = [r for r in calc["rows"] if r["billing"] == "included"]
+    separate = [r for r in calc["rows"] if r["billing"] == "separate"]
+    _section(pdf, "Menu")
+    for r in included:
+        pdf.need(16)
+        pdf.text(MARGIN + 8, pdf.y, r["name"], 10.5)
+        if show_each:
+            each = catering.item_price_pp(r, calc)
+            if each is not None:
+                pdf.text(right, pdf.y, _money(cur, each) + " per person", 10, align="right",
+                         color=STEEL)
+        pdf.y -= 15
+    if not included:
+        pdf.text(MARGIN + 8, pdf.y, "No menu items yet.", 10, color=STEEL)
+        pdf.y -= 15
+    pdf.y -= 4
+    pdf.need(20)
+    pdf.text(MARGIN, pdf.y, "Price per person", 11, bold=True)
+    pdf.text(right - 150, pdf.y,
+             f"{_money(cur, calc['price_pp'])} × {calc['headcount']} guests", 11,
+             align="right")
+    pdf.text(right, pdf.y, _money(cur, calc["food_total"]), 11, bold=True, align="right")
+    pdf.y -= 18
+    charges = [c for c in calc["charge_rows"] if abs(c["total"]) > 1e-9]
+    if charges:
+        _section(pdf, "Charges")
+        for c in charges:
+            pdf.need(16)
+            pdf.text(MARGIN + 8, pdf.y, c["name"], 10.5)
+            pdf.text(right, pdf.y, _money(cur, c["total"]), 10.5, align="right")
+            pdf.y -= 15
+    if separate:
+        _section(pdf, "Billed on consumption (not in the total)")
+        for r in separate:
+            pdf.need(16)
+            pdf.text(MARGIN + 8, pdf.y, r["name"], 10.5)
+            if r["waived"]:
+                txt = "Complimentary"
+            elif r["price"] is None:
+                txt = "Price on request"
+            else:
+                txt = f"{_money(cur, r['price'])} per {r['unit'] or 'unit'}, billed on consumption"
+            pdf.text(right, pdf.y, txt, 10, align="right")
+            pdf.y -= 15
+    pdf.y -= 6
+    pdf.need(110)
+    pdf.line(right - 230, pdf.y + 8, right, pdf.y + 8, color=CHARCOAL, width=1)
+    pdf.y -= 6
+    tax_word = f"Tax ({units.fmt(calc['tax_pct'])}%)"
+    for label, v, bold in (("Subtotal", calc["subtotal"], False),
+                           (tax_word, calc["tax"], False),
+                           ("Total", calc["total"], True),
+                           ("Deposit paid", calc["deposit"], False),
+                           ("Balance due", calc["balance"], True)):
+        pdf.text(right - 230, pdf.y, label, 11, bold=bold)
+        shown = _money(cur, v)
+        if label == "Deposit paid" and v:
+            shown = "-" + shown
+        pdf.text(right, pdf.y, shown, 11, bold=bold, align="right")
+        pdf.y -= 17
+    ou = catering.over_under_text(ev.get("over_under_pct"))
+    if ou:
+        pdf.y -= 4
+        for ln in wrap(ou, 9.5, W - 2 * MARGIN):
+            pdf.need(14)
+            pdf.text(MARGIN, pdf.y, ln, 9.5, color=STEEL)
+            pdf.y -= 13
+    notes = (ev.get("client_provides") or "").strip()
+    lines = wrap(notes, 10, W - 2 * MARGIN - 20) if notes else []
+    h = max(60, 24 + 13 * len(lines))
+    pdf.y -= 8
+    pdf.need(h + 10)
+    top = pdf.y
+    _box(pdf, MARGIN, top - h, W - 2 * MARGIN, h + 6)
+    pdf.text(MARGIN + 10, top - 8, "CLIENT PROVIDES / NOTES", 9, bold=True, color=STEEL)
+    for n, ln in enumerate(lines):
+        pdf.text(MARGIN + 10, top - 24 - 13 * n, ln, 10)
+    pdf.y = top - h - 14
+    pdf.save(path)
+    return calc
+
+
+def checklist_pdf(db, checklist, ev, path, size=None):
+    """A packing checklist to fill in by hand: two lists side by side, each row Item, Qty and
+    Packed / Loaded / Returned boxes; user-named section headings; Packed by and Checked by
+    lines with name and date; a blank Notes space at the bottom."""
+    ev = ev or {}
+    pdf = PDF(size or db.page_size())
+    W, H = pdf.size
+    _business_header(pdf, db, "Packing Checklist", checklist.get("name") or "")
+    _info_pairs(pdf, [("Customer", ev.get("customer")), ("Event", ev.get("event_name")),
+                      ("Date", ev.get("date")), ("Address", ev.get("address"))])
+    # also show the blanks when an event field is empty, so it can be written in
+    if not any(ev.get(k) for k in ("customer", "event_name", "date", "address")):
+        for k in ("Customer", "Event", "Date", "Address"):
+            pdf.text(MARGIN, pdf.y, k, 9, bold=True, color=STEEL)
+            pdf.line(MARGIN + 78, pdf.y - 2, W / 2, pdf.y - 2)
+            pdf.y -= 16
+    pdf.y -= 4
+    gap = 14
+    colw = (W - 2 * MARGIN - gap) / 2
+    box_w = 30
+    qty_w = 34
+    item_w = colw - qty_w - 3 * box_w
+    row_h = 17
+    footer_h = 150                    # sign-off lines and the Notes space on the last page
+    rows = list(checklist.get("rows") or [])
+
+    def col_head(x, y):
+        pdf.rect(x, y - 5, colw, 17, (0.91, 0.92, 0.93))
+        pdf.text(x + 4, y, "Item", 8.5, bold=True)
+        pdf.text(x + item_w + qty_w - 4, y, "Qty", 8.5, bold=True, align="right")
+        for k, word in enumerate(("Packed", "Loaded", "Returned")):
+            pdf.text(x + item_w + qty_w + box_w * k + box_w / 2, y, word, 6.5, bold=True,
+                     align="center")
+
+    def draw_row(x, y, r):
+        if r.get("kind") == "section":
+            pdf.text(x + 2, y, _fit((r.get("name") or "").upper(), 9, colw - 4, True), 9, bold=True,
+                     color=STEEL)
+            pdf.line(x, y - 4, x + colw, y - 4, color=STEEL, width=0.8)
+            return
+        pdf.text(x + 4, y, _fit(r.get("name") or "", 9.5, item_w - 6), 9.5)
+        q = r.get("qty")
+        pdf.text(x + item_w + qty_w - 4, y, "" if q in (None, "") else units.fmt(float(q)),
+                 9.5, align="right")
+        for k in range(3):
+            bx = x + item_w + qty_w + box_w * k + box_w / 2 - 5
+            _box(pdf, bx, y - 2, 10, 10, color=CHARCOAL, width=0.7)
+        pdf.line(x, y - 5, x + colw, y - 5, color=(0.88, 0.89, 0.9), width=0.5)
+
+    def take(start, n):
+        chunk = rows[start:start + n]
+        # a heading never sits alone at the bottom of a column
+        while len(chunk) > 1 and chunk[-1].get("kind") == "section" and \
+                start + len(chunk) < len(rows):
+            chunk = chunk[:-1]
+        return chunk
+
+    def draw_cols(top, cols):
+        for c, chunk in enumerate(cols):
+            x = MARGIN + c * (colw + gap)
+            col_head(x, top)
+            y = top - 22
+            for r in chunk:
+                draw_row(x, y, r)
+                y -= row_h
+        if not rows:
+            pdf.text(MARGIN + 4, top - 22, "(no items yet)", 9, color=STEEL)
+
+    i = 0
+    while True:
+        top = pdf.y
+        full = max(1, int((top - 22 - MARGIN) // row_h))
+        last = int((top - 22 - MARGIN - footer_h) // row_h)
+        remaining = len(rows) - i
+        if remaining <= 2 * max(last, 0):
+            n_left = math.ceil(remaining / 2)
+            left, right = rows[i:i + n_left], rows[i + n_left:]
+            if len(left) > 1 and left[-1].get("kind") == "section" and right:
+                left, right = left[:-1], [left[-1]] + right
+            draw_cols(top, [left, right])
+            pdf.y = top - 22 - row_h * max(len(left), len(right), 1) - 10
+            break
+        left = take(i, full)
+        i += len(left)
+        right = take(i, full)
+        i += len(right)
+        draw_cols(top, [left, right])
+        pdf.new_page()
+    # sign-off lines, then the blank Notes space
+    pdf.need(footer_h)
+    y = pdf.y - 6
+    half = (W - 2 * MARGIN) / 2
+    for k, who in enumerate(("Packed by", "Checked by")):
+        x = MARGIN + k * half
+        pdf.text(x, y, who, 9.5, bold=True)
+        pdf.line(x + 62, y - 2, x + half - 92, y - 2, color=CHARCOAL)
+        pdf.text(x + half - 86, y, "Date", 9.5, bold=True)
+        pdf.line(x + half - 58, y - 2, x + half - 12, y - 2, color=CHARCOAL)
+    y -= 22
+    nh = max(70, min(110, y - MARGIN))
+    _box(pdf, MARGIN, y - nh, W - 2 * MARGIN, nh)
+    pdf.text(MARGIN + 8, y - 14, "NOTES", 9, bold=True, color=STEEL)
     pdf.save(path)

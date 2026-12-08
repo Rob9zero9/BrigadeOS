@@ -161,6 +161,24 @@ CREATE TABLE IF NOT EXISTS sales_units (
     PRIMARY KEY (period_id, menu_item_id)
 );
 """
+# 0.3.17: Catering. One row per saved event (or template); the event's fields, cost card
+# lines and charge lines are kept together as JSON so a whole event saves and opens as one.
+# Saved checklists (Drop-off, Full Service, Bar ...) keep their rows the same way.
+SCHEMA_CATERING = """
+CREATE TABLE IF NOT EXISTS catering_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL DEFAULT '',
+    is_template INTEGER NOT NULL DEFAULT 0,
+    data TEXT NOT NULL DEFAULT '{}',
+    updated TEXT
+);
+CREATE TABLE IF NOT EXISTS catering_checklists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    rows TEXT NOT NULL DEFAULT '[]',
+    position INTEGER NOT NULL DEFAULT 0
+);
+"""
 YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
 
 
@@ -466,6 +484,7 @@ class Database:
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
+        self.conn.executescript(SCHEMA_CATERING)   # 0.3.17
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
 
@@ -783,6 +802,13 @@ class Database:
 
     def set_restaurant_name(self, name):
         self.set_setting("restaurant_name", (name or "").strip())
+
+    def business_contact(self):
+        """0.3.17: phone and email (one line) printed under the name on catering printouts."""
+        return (self.get_setting("business_contact", "") or "").strip()
+
+    def set_business_contact(self, text):
+        self.set_setting("business_contact", (text or "").strip())
 
     def display_system(self):
         """0.3.15: 'Metric' (default) or 'U.S.'. Chosen in Settings. It sets which units the
@@ -1462,3 +1488,100 @@ class Database:
 
     def set_active_sales_period(self, period_id):
         self.set_setting("sales_period_id", "" if not period_id else str(int(period_id)))
+
+    # ---- 0.3.17: catering events and checklists ---------------------------
+    def save_event(self, data, event_id=None, is_template=None):
+        """Insert or update one catering event (data is the event dict). Returns its id."""
+        import datetime
+        import json
+        name = (data.get("event_name") or "").strip() or "Untitled event"
+        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        blob = json.dumps(data, ensure_ascii=False)
+        if event_id and self.get_event(event_id):
+            if is_template is None:
+                self.conn.execute("UPDATE catering_events SET name=?, data=?, updated=? "
+                                  "WHERE id=?", (name, blob, now, event_id))
+            else:
+                self.conn.execute("UPDATE catering_events SET name=?, data=?, updated=?, "
+                                  "is_template=? WHERE id=?",
+                                  (name, blob, now, 1 if is_template else 0, event_id))
+            self.conn.commit()
+            return event_id
+        cur = self.conn.execute(
+            "INSERT INTO catering_events(name, is_template, data, updated) VALUES(?,?,?,?)",
+            (name, 1 if is_template else 0, blob, now))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def get_event(self, event_id):
+        import json
+        row = self.conn.execute("SELECT * FROM catering_events WHERE id=?",
+                                (event_id,)).fetchone()
+        if not row:
+            return None
+        out = dict(row)
+        try:
+            out["data"] = json.loads(row["data"] or "{}")
+        except ValueError:
+            out["data"] = {}
+        return out
+
+    def list_events(self, templates=None):
+        """Saved events, newest change first. templates=True/False narrows the list."""
+        sql = "SELECT id FROM catering_events"
+        args = ()
+        if templates is not None:
+            sql += " WHERE is_template=?"
+            args = (1 if templates else 0,)
+        sql += " ORDER BY updated DESC, id DESC"
+        return [self.get_event(r["id"]) for r in self.conn.execute(sql, args)]
+
+    def delete_event(self, event_id):
+        self.conn.execute("DELETE FROM catering_events WHERE id=?", (event_id,))
+        self.conn.commit()
+
+    def add_checklist(self, name, rows=None):
+        import json
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Give the checklist a name, like Drop-off or Full Service.")
+        pos = self.conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM "
+                                "catering_checklists").fetchone()[0]
+        cur = self.conn.execute("INSERT INTO catering_checklists(name, rows, position) "
+                                "VALUES(?,?,?)", (name, json.dumps(rows or []), pos))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def get_checklist(self, checklist_id):
+        import json
+        row = self.conn.execute("SELECT * FROM catering_checklists WHERE id=?",
+                                (checklist_id,)).fetchone()
+        if not row:
+            return None
+        out = dict(row)
+        try:
+            out["rows"] = json.loads(row["rows"] or "[]")
+        except ValueError:
+            out["rows"] = []
+        return out
+
+    def list_checklists(self):
+        return [self.get_checklist(r["id"]) for r in self.conn.execute(
+            "SELECT id FROM catering_checklists ORDER BY position, id")]
+
+    def update_checklist(self, checklist_id, name=None, rows=None):
+        import json
+        if name is not None:
+            name = name.strip()
+            if not name:
+                raise ValueError("Give the checklist a name, like Drop-off or Full Service.")
+            self.conn.execute("UPDATE catering_checklists SET name=? WHERE id=?",
+                              (name, checklist_id))
+        if rows is not None:
+            self.conn.execute("UPDATE catering_checklists SET rows=? WHERE id=?",
+                              (json.dumps(rows, ensure_ascii=False), checklist_id))
+        self.conn.commit()
+
+    def delete_checklist(self, checklist_id):
+        self.conn.execute("DELETE FROM catering_checklists WHERE id=?", (checklist_id,))
+        self.conn.commit()

@@ -117,7 +117,8 @@ class App(tk.Tk):
         st.configure("TLabel", background=BG)
         # 0.3.12: a little less padding so all 9 buttons, the name and the backup reminder
         # fit a 1024x768 window without cutting off the top of the wordmark
-        st.configure("Menu.TButton", font=(f, 14), padding=(18, 7), anchor="w",
+        # 0.3.17: 5 (was 7) so the 11th button (Catering) fits with the name and reminder
+        st.configure("Menu.TButton", font=(f, 14), padding=(18, 5), anchor="w",
                      background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
                      relief="solid", bordercolor="#C9CDD2")
         st.map("Menu.TButton",
@@ -268,6 +269,9 @@ class HomeScreen(tk.Frame):
         elif label == "Recipe Book":
             from .ui_recipes import RecipeBookScreen
             self.app.show(RecipeBookScreen)
+        elif label == "Catering":
+            from .ui_catering import CateringScreen
+            self.app.show(CateringScreen)
         elif label == "Settings & Backup":
             self.app.show(self.settings_cls())
         elif label == "How to Use BrigadeOS":

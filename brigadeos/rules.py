@@ -116,6 +116,7 @@ MENU = [
     ("Order Sheet", True),
     ("Baker's Percentage", True),
     ("Recipe Book", True),
+    ("Catering", True),             # 0.3.17: Event | Cost Card | Checklist
     ("Settings & Backup", True),
     ("How to Use BrigadeOS", True),
 ]

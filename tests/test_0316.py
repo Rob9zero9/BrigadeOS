@@ -767,12 +767,13 @@ class HelpAndVersion(unittest.TestCase):
             self.assertIn(word, text, word)
 
     def test_version_changelog_readme_install(self):
-        self.assertEqual(__version__, "0.3.16.1-beta")
+        self.assertEqual(__version__, "0.3.17-beta")
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
+        self.assertLess(log.index("## 0.3.17-beta"), log.index("## 0.3.16.1-beta"))
         self.assertLess(log.index("## 0.3.16.1-beta"), log.index("## 0.3.16-beta"))
         for name in ("README.md", "INSTALL.md"):
             text = open(os.path.join(ROOT, name), encoding="utf-8").read()
-            self.assertIn("0.3.16.1-beta", text, name)
+            self.assertIn("0.3.17-beta", text, name)
             self.assertNotIn("0.3.15-beta", text, name)
         self.assertIn("Recipe Book", open(os.path.join(ROOT, "README.md"),
                                           encoding="utf-8").read())
@@ -781,7 +782,7 @@ class HelpAndVersion(unittest.TestCase):
     def test_window_title(self):
         app, db = make_app()
         try:
-            self.assertIn("0.3.16.1-beta", app.title())
+            self.assertIn("0.3.17-beta", app.title())
         finally:
             app.destroy()
 

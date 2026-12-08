@@ -16,7 +16,7 @@ EDIT_ITEM_IMAGE = os.path.join(ASSETS, "help_edit_item.png")
 INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
          "computer only. Nothing goes on the internet and nothing is sent anywhere. "
          "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Menu, Inventory "
-         "Count, Order Sheet, Baker's Percentage, Recipe Book, Settings & Backup, How to Use BrigadeOS. "
+         "Count, Order Sheet, Baker's Percentage, Recipe Book, Catering, Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
 SETUP = [
@@ -236,6 +236,25 @@ KEYS_HELP = [
      "lines. Enter saves a popup (except in a multi-line box, where it starts a new line) "
      "and Escape closes it."),
 ]
+
+# 0.3.17: the Catering page (its own part of the How-To page, after House-Made items)
+CATERING_INTRO = ("Cost an event and print the customer quote and a packing checklist. Event tab: "
+     "customer, event name, date, address, final count due, dietary notes, bar times, service "
+     "style (buffet, plated or reception), the client's budget and the deposit paid. Cost Card "
+     "tab: type the Headcount, the event Q-factor %, your target Food cost %, a Prep buffer % "
+     "and the step the price rounds UP to ($0.50, or 1000 for won). Add a line for each dish: "
+     "a recipe (its Food Total ÷ portions, before Q, so Q is added once for the whole event), "
+     "an inventory item (a bought cake or a can of soda), or a manual line with a typed cost. "
+     "Each line is Per guest (decimals allowed, 1.5 lemonade) or a Fixed quantity (2 sheet "
+     "cakes), and Included in the price per person or Charged separately (a suggested price "
+     "you can type over; 0 prints as Complimentary, and separate items are billed on "
+     "consumption, not in the quote total). Charges (Labor, Delivery / fuel, Rentals, or your "
+     "own) are a flat amount or a % of the subtotal, with an optional markup % on one line. "
+     "The prep buffer only changes how much to make. Open… lists saved events and templates; "
+     "everything saves as you type. Checklist tab: your own lists (Drop-off, Full Service, "
+     "Bar) with section headings, printed two lists side by side with Packed, Loaded and "
+     "Returned boxes.")
+
 
 SCALE_INTRO = ("Open a dish and press Scale…. Pick the main item (the ingredient you size the "
                "batch on), type how much of it you want now, and pick its unit. The new amount "
@@ -511,6 +530,9 @@ class HowToScreen(tk.Frame):
         para(HOUSE_INTRO)
         for line in HOUSE_STEPS:
             para("•  " + line, indent=8)
+
+        heading("Catering: event costing, quote and packing checklist")
+        para(CATERING_INTRO)
 
         heading("Example: green beans, from the shelf to the Order Sheet")
         para(EXAMPLE_INTRO)

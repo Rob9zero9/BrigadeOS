@@ -293,7 +293,8 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
     def test_home_menu_order_and_the_how_to_page(self):
         self.assertEqual([l for l, _ in rules.MENU],
                          ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count",
-                          "Order Sheet", "Baker's Percentage", "Recipe Book", "Settings & Backup",
+                          "Order Sheet", "Baker's Percentage", "Recipe Book", "Catering",
+                          "Settings & Backup",
                           "How to Use BrigadeOS"])
         self.assertTrue(all(b for _, b in rules.MENU))
 
@@ -913,7 +914,8 @@ class SettingsCurrencyAndHome(unittest.TestCase):
                    if w.winfo_class() == "TButton"]
         self.assertEqual([b.cget("text") for b in buttons],
                          ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count",
-                          "Order Sheet", "Baker's Percentage", "Recipe Book", "Settings & Backup",
+                          "Order Sheet", "Baker's Percentage", "Recipe Book", "Catering",
+                          "Settings & Backup",
                           "How to Use BrigadeOS"])
         buttons[-1].invoke(); app.update()
         self.assertIsInstance(app.current, HowToScreen)

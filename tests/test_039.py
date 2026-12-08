@@ -118,7 +118,7 @@ class PackSizeOnScreen(unittest.TestCase):
 # ======================================================================
 class HomeMenuOrder(unittest.TestCase):
     ORDER = ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count", "Order Sheet",
-             "Baker's Percentage", "Recipe Book", "Settings & Backup",
+             "Baker's Percentage", "Recipe Book", "Catering", "Settings & Backup",
              "How to Use BrigadeOS"]
 
     def test_menu_order(self):

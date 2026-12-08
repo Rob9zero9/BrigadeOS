@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.16.1-beta
+# BrigadeOS 0.3.17-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.16.1 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.17 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.16.1-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.17-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -81,7 +81,8 @@ handled in **Settings & Backup**. To use a different file, set the
 ## What it does
 
 **Home menu.** Inventory, Recipe Manager, Cost Cards, Menu, Inventory Count, Order
-Sheet, Baker's Percentage, Recipe Book, Settings & Backup, How to Use BrigadeOS.
+Sheet, Baker's Percentage, Recipe Book, Catering, Settings & Backup, How to Use
+BrigadeOS.
 
 **Recipe tabs, Category and Section.** Recipe Manager and Cost Cards have tabs like
 Inventory: Mains, Appetizers, Sides, Desserts, Beverages, Batch / Catering, Prep and
@@ -96,6 +97,20 @@ Recipe Book, Inventory and Menu is only the row's place in the list.
 menu, under Baker's Percentage): the same tabs, Search, # and Category, and a recipe page
 like the Recipe view with typed ingredients (amount, unit, name). Scale…, Print and
 Save PDF… work. Its recipes stay out of Recipe Manager, Cost Cards, Menu and the Order Sheet.
+
+**Catering (0.3.17).** One page with three tabs. **Event**: customer, event name, date,
+address, final count due, dietary notes, bar times, service style (buffet, plated,
+reception), client budget, deposit paid, an over/under range and a Client provides / Notes
+box. **Cost Card**: headcount, event Q%, target food cost %, prep buffer % and the round-up
+step ($0.50 by default, 1000 for won). Lines are recipes (cost per portion before Q, so Q is
+added once), inventory items or typed manual lines; per guest or a fixed quantity; Included
+in the price per person or Charged separately (suggested price, 0 = Complimentary, billed on
+consumption). Charges are a flat amount or a % of the subtotal, with an optional markup on
+one line. The prep buffer changes only how much to make. **Quote PDF…** lists every item
+with one price per person; costs, Q and food cost % never print. **Checklist**: saved
+packing lists with your own section headings, printed two lists side by side with Packed,
+Loaded and Returned boxes, Packed by / Checked by lines and a Notes space. Events save as
+you type and can be saved as templates.
 
 **Labels.** Every label and column header is in Title Case, and every list
 column is wide enough to show its whole header.

@@ -44,6 +44,13 @@ class SettingsScreen(tk.Frame):
                  wraplength=420, justify="left").pack(anchor="w", pady=(2, 12))
         name.bind("<FocusOut>", self.save_name)
         name.bind("<Return>", self.save_name)
+        # 0.3.17: phone and email under the name on catering quotes and checklists
+        self.row_label(left, "Phone and email for catering printouts (optional)")
+        self.contact_var = tk.StringVar(value=self.db.business_contact())
+        contact = ttk.Entry(left, textvariable=self.contact_var, width=38)
+        contact.pack(anchor="w", pady=(2, 10))
+        contact.bind("<FocusOut>", self.save_contact)
+        contact.bind("<Return>", self.save_contact)
 
         self.row_label(left, "Currency")
         # 0.3.9: the list shows the sign AND the code (USD, CAD, AUD, NZD all use $)
@@ -177,6 +184,11 @@ class SettingsScreen(tk.Frame):
         if self.name_var.get().strip() != self.db.restaurant_name():
             self.db.set_restaurant_name(self.name_var.get())
             self.say("Restaurant name saved.")
+
+    def save_contact(self, _e=None):
+        if self.contact_var.get().strip() != self.db.business_contact():
+            self.db.set_business_contact(self.contact_var.get())
+            self.say("Phone and email saved.")
 
     def show_currency_name(self):
         """'Canadian dollar (CAD)   e.g. $1,394.20' next to the list."""

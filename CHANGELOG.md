@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.3.17-beta (2026-12-08) - Catering: event costing, quote and packing checklist
+
+New **Catering** page on the Home menu (under Recipe Book), with three tabs.
+
+**Event**
+- Customer, event name, date, address, final count due, dietary notes, bar times, service
+  style (Buffet / Plated / Reception), client budget (for you only, never printed) and
+  deposit paid. Over/under ±% and a Client provides / Notes box print on the quote.
+- Events save as you type. **Open…** lists saved events and templates; **Save as
+  Template…** keeps a reusable copy. Opening a template starts a new event with the same
+  menu, numbers and charges, and blank customer, date, address, final count, budget and
+  deposit.
+
+**Cost Card**
+- Top bar: Headcount, event Q-factor %, target Food cost %, Prep buffer % and the round-up
+  step (default $0.50; 1000 for won).
+- Lines: a recipe (Food Total ÷ portions, BEFORE the recipe's Q, so the event Q is added
+  once), an inventory item (its cost per unit), or a manual line (typed name and cost).
+  Each is Per guest (decimals allowed) or a Fixed quantity, and Included or Charged
+  separately. Add Line, Insert Above, Edit, Remove, Up, Down.
+- Price per person = (per-guest lines + fixed lines ÷ headcount) × (1 + Q) ÷ food cost %,
+  always rounded UP to the step, with the markup multiplier shown next to it.
+- Charged separately: suggested price = cost × (1 + Q) ÷ food cost %, rounded up; type over
+  it, or 0 = Complimentary. These print as "billed on consumption" and are not in the total.
+- Charges: Labor, Delivery / fuel and Rentals to start; add your own. Each is a flat amount
+  or a % of the subtotal, with an optional markup % on that line (DJ $300 + 10%). No gratuity
+  unless you add one.
+- Totals in invoice order: cost per person (before Q), price per person, × guests,
+  charges, subtotal, tax % (default 0.0), total, deposit paid, balance due.
+- Prep: make = headcount × per guest × (1 + buffer), rounded up, and batches per recipe
+  (make ÷ recipe portions). The buffer never changes the bill.
+- **Quote PDF…**: business name and phone / email (Settings), event details, every item by
+  name, one price per person ("Show per-item prices on the quote" is off by default),
+  charges, items billed on consumption, subtotal / tax / total / deposit / balance, the
+  over/under range and the Client provides / Notes box. Costs, Q and food cost % never print.
+
+**Checklist**
+- Several saved checklists (for example Drop-off, Full Service, Bar): pick, add, insert
+  above, edit, remove and move rows; section headings are your own words.
+- Print / PDF…: business header plus the event's customer, event, date and address; two
+  lists side by side with Item, Qty and Packed / Loaded / Returned boxes; Packed by and
+  Checked by lines with a date; a blank Notes space. Ticks are made on paper.
+
+**Settings**
+- New optional "Phone and email for catering printouts" line under the restaurant name.
+
+**Home**
+- Catering sits under Recipe Book. The Home buttons are a little shorter so all 11, the
+  restaurant name and the backup reminder still fit a 1024x768 window.
+
+Cooked up by Robert & Grok Bot
+
 ## 0.3.16.1-beta (2026-12-08) - Number entry, Category list and Insert Above fixes
 
 Fixes and small additions after stress-testing 0.3.16-beta.

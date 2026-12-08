@@ -1,0 +1,1216 @@
+# BrigadeOS - free chef recipe and costing app.
+# Copyright (C) 2026 Brigade Open Source contributors.
+# Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+"""0.3.17: the Catering page. Tabs: Event | Cost Card | Checklist."""
+import copy
+import tkinter as tk
+from tkinter import ttk
+
+from . import catering, rules, units
+from .ui_common import (BG, CHARCOAL, LOW_FG, STEEL, StripedTreeview, confirm, modal,
+                        parse_number, searchable_combo, set_heading)
+
+# What the name prompts answer while ui_common.HEADLESS_DIALOGS is on (tests and screenshots).
+ASK_ANSWERS = []
+
+WHITE = "#FFFFFF"
+
+
+def ask_text(parent, title, prompt, initial=""):
+    from . import ui_common
+    if ui_common.HEADLESS_DIALOGS:
+        return ASK_ANSWERS.pop(0) if ASK_ANSWERS else (initial or None)
+    from tkinter import simpledialog
+    return simpledialog.askstring(title, prompt, initialvalue=initial, parent=parent)
+
+
+def num_text(v):
+    if v in (None, ""):
+        return ""
+    v = float(v)
+    return str(int(v)) if v == int(v) else f"{v:.6f}".rstrip("0").rstrip(".")
+
+
+def parse_box(text, what, allow_blank=True, minimum=None, maximum=None, whole=False):
+    """A number typed in a Catering box. Blank is 0 (or None when allow_blank is 'none')."""
+    t = (text or "").strip()
+    for sign in ("$", "£", "€", "₩", "%", "±", "+/-"):
+        t = t.replace(sign, "")
+    t = t.strip()
+    if not t:
+        if allow_blank == "none":
+            return None
+        if allow_blank:
+            return 0.0
+        raise ValueError(f"{what} needs a number.")
+    try:
+        v = parse_number(t)
+    except ValueError:
+        raise ValueError(f"{what} must be a number. You typed '{text.strip()}'.") from None
+    if minimum is not None and v < minimum:
+        raise ValueError(f"{what} can't be below {num_text(minimum)}.")
+    if maximum is not None and v > maximum:
+        raise ValueError(f"{what} can't be above {num_text(maximum)}.")
+    if whole and v != int(v):
+        raise ValueError(f"{what} must be a whole number.")
+    return v
+
+
+class CateringScreen(tk.Frame):
+    def __init__(self, parent, app, event_id=None):
+        super().__init__(parent, bg=BG, padx=16, pady=10)
+        self.app = app
+        self.db = app.db
+        self.cur = self.db.currency() or "$"
+        self._loading = False
+        self._save_job = None
+        self.event_id = None
+        self.ev = catering.new_event(self.cur)
+        f = app.family
+        from .ui import HomeScreen
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
+        tk.Label(top, text="Catering", font=(f, 18, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=(12, 8))
+        for text, cmd in (("New Event", self.new_event), ("Open…", self.open_list),
+                          ("Save as Template…", self.save_template),
+                          ("Quote PDF…", self.quote_pdf)):
+            b = ttk.Button(top, text=text, style="Small.TButton", command=cmd)
+            b.pack(side="left", padx=(0, 5))
+        self.title_lab = tk.Label(top, text="", font=(f, 11, "bold"), fg=STEEL, bg=BG,
+                                  anchor="e")
+        self.title_lab.pack(side="right")
+
+        self.status = tk.Label(self, text="All changes save as you make them.", bg=BG,
+                               fg=STEEL, font=(f, 10), anchor="w")
+        self.status.pack(fill="x", side="bottom")
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, pady=(8, 4))
+        self.event_tab = tk.Frame(self.nb, bg=BG)
+        self.card_tab = tk.Frame(self.nb, bg=BG)
+        self.check_tab = tk.Frame(self.nb, bg=BG)
+        self.nb.add(self.event_tab, text="Event")
+        self.nb.add(self.card_tab, text="Cost Card")
+        self.nb.add(self.check_tab, text="Checklist")
+        self.build_event_tab()
+        self.build_card_tab()
+        self.build_checklist_tab()
+        if event_id is None:
+            events = self.db.list_events(templates=False)
+            event_id = events[0]["id"] if events else None
+        if event_id is not None:
+            self.load_event(event_id)
+        else:
+            self.load_data(catering.new_event(self.cur), None)
+        self.load_checklists()
+
+    # ---- saving ----------------------------------------------------------------------
+    def say(self, text, bad=False):
+        self.status.config(text=text, fg=LOW_FG if bad else STEEL)
+
+    def changed(self):
+        if self._loading:
+            return
+        if self._save_job is not None:
+            try:
+                self.after_cancel(self._save_job)
+            except tk.TclError:
+                pass
+        self._save_job = self.after(400, self.save_now)
+
+    def save_now(self):
+        self._save_job = None
+        self.event_id = self.db.save_event(self.ev, self.event_id)
+        self.show_title()
+        return self.event_id
+
+    def flush(self):
+        if self._save_job is not None:
+            try:
+                self.after_cancel(self._save_job)
+            except tk.TclError:
+                pass
+            self.save_now()
+
+    def destroy(self):
+        try:
+            self.flush()
+        except Exception:
+            pass
+        super().destroy()
+
+    def show_title(self):
+        name = (self.ev.get("event_name") or "").strip() or "New event"
+        self.title_lab.config(text=name if self.event_id else name + " (not saved yet)")
+
+    def load_event(self, event_id):
+        row = self.db.get_event(event_id)
+        if not row:
+            return
+        if row["is_template"]:
+            self.load_data(catering.from_template(row["data"]), None)
+            self.say(f"New event from the template '{row['name']}'. It saves as a new event "
+                     "when you change something.")
+        else:
+            self.load_data(row["data"], event_id)
+
+    def load_data(self, data, event_id):
+        self.flush()
+        ev = catering.new_event(self.cur)
+        ev.update(copy.deepcopy(data or {}))
+        self.ev = ev
+        self.event_id = event_id
+        self._loading = True
+        try:
+            for key, var in self.event_vars.items():
+                v = ev.get(key)
+                if key in ("deposit", "over_under_pct"):
+                    var.set(num_text(v) if v else "")
+                else:
+                    var.set(v or "")
+            for key, txt in self.event_texts.items():
+                txt.delete("1.0", "end")
+                txt.insert("1.0", ev.get(key) or "")
+            for key, var in self.top_vars.items():
+                var.set(num_text(ev.get(key)))
+            self.tax_var.set(num_text(ev.get("tax_pct")))
+            self.show_each.set(bool(ev.get("show_item_prices")))
+        finally:
+            self._loading = False
+        self.show_title()
+        self.refresh_card()
+
+    def new_event(self):
+        self.load_data(catering.new_event(self.cur), None)
+        self.nb.select(self.event_tab)
+        self.say("New event. It saves as soon as you type something.")
+
+    def open_list(self):
+        self.flush()
+        EventListDialog(self)
+
+    def save_template(self, name=None):
+        self.flush()
+        default = (self.ev.get("event_name") or "").strip() or "Template"
+        name = name or ask_text(self, "Save as Template", "Template name:", default)
+        if not name or not name.strip():
+            return None
+        data = copy.deepcopy(self.ev)
+        data["event_name"] = name.strip()
+        tid = self.db.save_event(data, None, is_template=True)
+        self.say(f"Saved the template '{name.strip()}'. Open… lists it; opening it starts a "
+                 "new event with the same menu and charges.")
+        return tid
+
+    def quote_pdf(self, path=None):
+        from pathlib import Path
+        from tkinter import filedialog, messagebox
+        from . import pdf
+        self.flush()
+        if path is None:
+            downloads = Path.home() / "Downloads"
+            name = (self.ev.get("event_name") or "Catering").strip() or "Catering"
+            path = filedialog.asksaveasfilename(
+                parent=self, title="Save the Quote", defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf")],
+                initialdir=str(downloads if downloads.is_dir() else Path.home()),
+                initialfile=f"{name} Quote.pdf")
+        if not path:
+            return None
+        try:
+            pdf.quote_pdf(self.db, self.ev, path)
+        except OSError as e:
+            messagebox.showerror("Quote PDF", "Could not save the PDF there "
+                                 f"({e.strerror or 'the file cannot be written'}). "
+                                 "Pick another folder.", parent=self)
+            return None
+        self.say(f"Quote saved: {path}")
+        return path
+
+    # ---- Event tab -------------------------------------------------------------------
+    def build_event_tab(self):
+        f = self.app.family
+        card = tk.Frame(self.event_tab, bg=WHITE, padx=16, pady=12, highlightthickness=1,
+                        highlightbackground="#D5D9DD")
+        card.pack(fill="both", expand=True, pady=(6, 0))
+        card.columnconfigure(1, weight=1)
+        card.columnconfigure(3, weight=1)
+        self.event_vars, self.event_texts, self.event_entries = {}, {}, {}
+
+        def lab(r, c, text):
+            tk.Label(card, text=text, bg=WHITE, fg=CHARCOAL, font=(f, 10, "bold"),
+                     anchor="w").grid(row=r, column=c, sticky="nw", padx=(0, 8), pady=4)
+
+        def entry(r, c, key, text, width=30, number=False):
+            lab(r, c, text)
+            var = tk.StringVar()
+            e = ttk.Entry(card, textvariable=var, width=width)
+            e.grid(row=r, column=c + 1, sticky="w", pady=4, padx=(0, 18))
+            self.event_vars[key] = var
+            self.event_entries[key] = e
+            var.trace_add("write", lambda *_a, k=key, n=number: self.event_field(k, n))
+            return e
+
+        entry(0, 0, "customer", "Customer")
+        entry(1, 0, "event_name", "Event name")
+        entry(2, 0, "date", "Date")
+        entry(3, 0, "address", "Address")
+        entry(4, 0, "final_count_due", "Final count due")
+        lab(5, 0, "Service style")
+        var = tk.StringVar()
+        cb = ttk.Combobox(card, textvariable=var, values=("",) + catering.SERVICE_STYLES,
+                          width=14, state="readonly")
+        cb.grid(row=5, column=1, sticky="w", pady=4)
+        self.event_vars["service_style"] = var
+        self.event_entries["service_style"] = cb
+        var.trace_add("write", lambda *_a: self.event_field("service_style"))
+        entry(6, 0, "client_budget", "Client budget", width=30)
+        tk.Label(card, text="Their budget: per person or overall, a range or a not-to-exceed. "
+                 "For you only; it never prints.", bg=WHITE, fg=STEEL, font=(f, 9),
+                 wraplength=330, justify="left").grid(row=7, column=1, sticky="w")
+        entry(8, 0, "deposit", "Deposit paid", width=14, number=True)
+
+        entry(0, 2, "bar_times", "Bar times", width=26)
+        lab(1, 2, "Dietary notes")
+        t = tk.Text(card, height=3, width=34, wrap="word", font=(f, 10), relief="solid", bd=1)
+        t.grid(row=1, column=3, rowspan=2, sticky="nw", pady=4)
+        self.event_texts["dietary"] = t
+        entry(3, 2, "over_under_pct", "Over/under ±%", width=8, number=True)
+        tk.Label(card, text="Prints on the quote, e.g. 5 = the bill may move ±5% for small "
+                 "changes without a new approval.", bg=WHITE, fg=STEEL, font=(f, 9),
+                 wraplength=300, justify="left").grid(row=4, column=3, sticky="w")
+        lab(5, 2, "Client provides /\nNotes")
+        t2 = tk.Text(card, height=5, width=34, wrap="word", font=(f, 10), relief="solid", bd=1)
+        t2.grid(row=5, column=3, rowspan=3, sticky="nw", pady=4)
+        self.event_texts["client_provides"] = t2
+        tk.Label(card, text="Prints in a box on the quote (e.g. client brings centerpieces). "
+                 "A reminder, not contract wording.", bg=WHITE, fg=STEEL, font=(f, 9),
+                 wraplength=300, justify="left").grid(row=8, column=3, sticky="nw")
+        for key, txt in self.event_texts.items():
+            txt.bind("<KeyRelease>", lambda _e, k=key: self.text_field(k), add="+")
+            txt.bind("<FocusOut>", lambda _e, k=key: self.text_field(k), add="+")
+        tk.Label(card, text="Headcount, Q%, food cost % and the menu are on the Cost Card tab.",
+                 bg=WHITE, fg=STEEL, font=(f, 9, "italic")).grid(
+            row=9, column=0, columnspan=4, sticky="w", pady=(10, 0))
+
+    def event_field(self, key, number=False):
+        if self._loading:
+            return
+        raw = self.event_vars[key].get()
+        if number:
+            names = {"deposit": "Deposit paid", "over_under_pct": "Over/under %"}
+            try:
+                v = parse_box(raw, names[key], allow_blank="none" if key == "over_under_pct"
+                              else True, minimum=0)
+            except ValueError as e:
+                self.say(str(e), bad=True)
+                return
+            self.ev[key] = v
+            self.say("All changes save as you make them.")
+        else:
+            self.ev[key] = raw.strip() if key != "address" else raw
+        if key == "event_name":
+            self.show_title()
+        self.changed()
+        if key == "deposit":
+            self.refresh_totals()
+
+    def text_field(self, key):
+        if self._loading:
+            return
+        v = self.event_texts[key].get("1.0", "end-1c")
+        if v != (self.ev.get(key) or ""):
+            self.ev[key] = v
+            self.changed()
+
+    def set_event_fields(self, **fields):
+        """Fill Event tab boxes (tests and screenshots)."""
+        for k, v in fields.items():
+            if k in self.event_texts:
+                self.event_texts[k].delete("1.0", "end")
+                self.event_texts[k].insert("1.0", v)
+                self.text_field(k)
+            else:
+                self.event_vars[k].set(v)
+
+    # ---- Cost Card tab ---------------------------------------------------------------
+    TOP_FIELDS = (("headcount", "Headcount", 6), ("q_pct", "Q-factor %", 6),
+                  ("fc_pct", "Food cost %", 6), ("buffer_pct", "Prep buffer %", 6),
+                  ("step", "Round up to", 8))
+    LINE_COLS = [("n", "#", 28, "e"), ("item", "Item", 140, "w"), ("type", "Type", 76, "w"),
+                 ("per", "Per", 82, "w"), ("qty", "Qty", 38, "e"),
+                 ("cost", "Cost each", 108, "e"), ("bill", "Billing", 76, "w"),
+                 ("price", "Price", 112, "e"), ("make", "Prep: make", 196, "w")]
+    CHARGE_COLS = [("name", "Charge", 140, "w"), ("how", "How", 104, "w"),
+                   ("amount", "Amount", 76, "e"), ("markup", "Markup", 58, "e"),
+                   ("total", "Total", 80, "e")]
+
+    def build_card_tab(self):
+        f = self.app.family
+        bar = tk.Frame(self.card_tab, bg=BG)
+        bar.pack(fill="x", pady=(6, 4))
+        self.top_vars, self.top_entries = {}, {}
+        for key, text, w in self.TOP_FIELDS:
+            tk.Label(bar, text=text, bg=BG, fg=CHARCOAL, font=(f, 10, "bold")).pack(
+                side="left", padx=(0, 4))
+            if key == "step":
+                tk.Label(bar, text=self.cur, bg=BG, fg=CHARCOAL, font=(f, 10)).pack(side="left")
+            var = tk.StringVar()
+            e = ttk.Entry(bar, textvariable=var, width=w, justify="right")
+            e.pack(side="left", padx=(0, 12))
+            self.top_vars[key] = var
+            self.top_entries[key] = e
+            var.trace_add("write", lambda *_a, k=key: self.top_field(k))
+
+        mid = tk.Frame(self.card_tab, bg=BG)
+        mid.pack(fill="x")
+        self.lines = StripedTreeview(mid, columns=[c[0] for c in self.LINE_COLS],
+                                     show="headings", selectmode="browse", height=8)
+        for key, title, width, anchor in self.LINE_COLS:
+            set_heading(self.lines, key, title, width, anchor, stretch=(key == "item"), pad=14)
+        self.lines.tag_configure("problem", foreground=LOW_FG)
+        sb = ttk.Scrollbar(mid, orient="vertical", command=self.lines.yview)
+        self.lines.configure(yscrollcommand=sb.set)
+        self.lines.pack(side="left", fill="x", expand=True, anchor="n")
+        sb.pack(side="left", fill="y")
+        self.lines.bind("<Double-1>", lambda e: self.edit_line())
+
+        btns = tk.Frame(self.card_tab, bg=BG)
+        btns.pack(fill="x", pady=(4, 4))
+        for text, cmd in (("Add Line…", self.add_line), ("Insert Above…", self.insert_line),
+                          ("Edit…", self.edit_line), ("Remove", self.remove_line),
+                          ("Up", lambda: self.move_line(-1)), ("Down", lambda: self.move_line(1))):
+            ttk.Button(btns, text=text, style="Small.TButton", command=cmd).pack(
+                side="left", padx=(0, 4))
+        self.show_each = tk.BooleanVar(value=False)
+        ttk.Checkbutton(btns, text="Show Per-Item Prices on the Quote", variable=self.show_each,
+                        command=self.toggle_each).pack(side="right")
+        self.problem_lab = tk.Label(self.card_tab, text="", bg=BG, fg=LOW_FG, font=(f, 9),
+                                    anchor="w", justify="left", wraplength=960)
+        self.problem_lab.pack(fill="x")
+
+        low = tk.Frame(self.card_tab, bg=BG)
+        low.pack(fill="both", expand=True, pady=(2, 0))
+        box = tk.Frame(low, bg=WHITE, padx=12, pady=6, highlightthickness=1,
+                       highlightbackground="#D5D9DD")
+        box.pack(side="right", fill="y", padx=(10, 0), anchor="n")
+        left = tk.Frame(low, bg=BG)
+        left.pack(side="left", fill="both", expand=True)
+        tk.Label(left, text="Charges", bg=BG, fg=CHARCOAL, font=(f, 12, "bold")).pack(anchor="w")
+        cwrap = tk.Frame(left, bg=BG)
+        cwrap.pack(fill="x")
+        self.charges = StripedTreeview(cwrap, columns=[c[0] for c in self.CHARGE_COLS],
+                                       show="headings", selectmode="browse", height=4)
+        for key, title, width, anchor in self.CHARGE_COLS:
+            set_heading(self.charges, key, title, width, anchor, stretch=(key == "name"), pad=14)
+        self.charges.pack(side="left", fill="x", expand=True)
+        self.charges.bind("<Double-1>", lambda e: self.edit_charge())
+        cb = tk.Frame(left, bg=BG)
+        cb.pack(fill="x", pady=(4, 0))
+        for text, cmd in (("Add Charge…", self.add_charge), ("Edit…", self.edit_charge),
+                          ("Remove", self.remove_charge)):
+            ttk.Button(cb, text=text, style="Small.TButton", command=cmd).pack(
+                side="left", padx=(0, 4))
+        self.math_lab = tk.Label(left, text="", bg=BG, fg=STEEL, font=(f, 9), anchor="w",
+                                 justify="left", wraplength=540)
+        self.math_lab.pack(fill="x", pady=(4, 0))
+        self.tot = {}
+        rows = (("cost_pp", "Cost per person (before Q)"), ("price_pp", "Price per person"),
+                ("food_total", "× guests"), ("charges", "Charges"), ("subtotal", "Subtotal"),
+                ("tax", "Tax %"), ("total", "Total"), ("deposit", "Deposit paid"),
+                ("balance", "Balance due"))
+        for r, (key, text) in enumerate(rows):
+            bold = key in ("price_pp", "subtotal", "total", "balance")
+            lab = tk.Label(box, text=text, bg=WHITE, fg=CHARCOAL,
+                           font=(f, 10, "bold" if bold else "normal"), anchor="w")
+            lab.grid(row=r, column=0, sticky="w")
+            if key == "tax":
+                self.tax_var = tk.StringVar()
+                te = ttk.Entry(box, textvariable=self.tax_var, width=5, justify="right")
+                te.grid(row=r, column=1, sticky="w", padx=(6, 0))
+                self.tax_entry = te
+                self.tax_var.trace_add("write", lambda *_a: self.top_field("tax_pct"))
+            val = tk.Label(box, text="", bg=WHITE, fg=CHARCOAL,
+                           font=(f, 10, "bold" if bold else "normal"), anchor="e")
+            val.grid(row=r, column=2, sticky="e", padx=(10, 0))
+            self.tot[key] = val
+            if key == "food_total":
+                self.guests_lab = lab
+            if key == "price_pp":
+                self.mult_lab = tk.Label(box, text="", bg=WHITE, fg=STEEL, font=(f, 9))
+                self.mult_lab.grid(row=r, column=1, sticky="w", padx=(6, 0))
+
+    def top_field(self, key):
+        if self._loading:
+            return
+        var = self.tax_var if key == "tax_pct" else self.top_vars[key]
+        names = {"headcount": "Headcount", "q_pct": "Q-factor %", "fc_pct": "Food cost %",
+                 "buffer_pct": "Prep buffer %", "step": "Round up to", "tax_pct": "Tax %"}
+        try:
+            v = parse_box(var.get(), names[key], minimum=0, whole=(key == "headcount"),
+                          maximum=100 if key == "fc_pct" else None)
+            if key == "fc_pct" and v <= 0:
+                raise ValueError("Food cost % has to be above 0 (for example 32).")
+        except ValueError as e:
+            self.say(str(e), bad=True)
+            return
+        self.ev[key] = int(v) if key == "headcount" else v
+        self.say("All changes save as you make them.")
+        self.changed()
+        self.refresh_card()
+
+    def set_top(self, **fields):
+        """Type into the Cost Card top bar (tests and screenshots)."""
+        for k, v in fields.items():
+            (self.tax_var if k == "tax_pct" else self.top_vars[k]).set(str(v))
+
+    def toggle_each(self):
+        self.ev["show_item_prices"] = bool(self.show_each.get())
+        self.changed()
+
+    def money(self, v):
+        return rules.format_money(v, self.cur) if v is not None else "—"
+
+    def cost4(self, v):
+        if v is None:
+            return "—"
+        if self.cur in rules.WHOLE_CURRENCIES:
+            return f"{self.cur}{v:,.2f}"
+        return f"{self.cur}{v:,.4f}"
+
+    def refresh_card(self):
+        if not hasattr(self, "lines"):
+            return
+        calc = catering.compute(self.db, self.ev)
+        self.calc = calc
+        sel = self.lines.selection()
+        self.lines.delete(*self.lines.get_children())
+        for row in calc["rows"]:
+            per = catering.MODE_LABELS[row["mode"]]
+            if row["billing"] == "separate":
+                if row["waived"]:
+                    price = "Complimentary"
+                elif row["price"] is None:
+                    price = "—"
+                else:
+                    tag = "" if row["line"].get("price") not in (None, "") else " (suggested)"
+                    price = self.money(row["price"]) + tag.replace("suggested", "sugg.")
+            else:
+                price = "in price"
+            if row["type"] == "recipe" and row["batches"] is not None:
+                make = (f"{row['make']} portions · {row['batches']:.2f} batch"
+                        f"{'' if abs(row['batches'] - 1) < 1e-9 else 'es'}")
+            else:
+                make = f"{row['make']} {row['unit'] or ''}".strip()
+            cost = self.cost4(row["cost"])
+            if row["unit"] and row["cost"] is not None and row["type"] == "item":
+                cost += f" / {row['unit']}"
+            self.lines.insert("", "end", iid=str(row["index"]), values=(
+                row["index"] + 1, row["name"] or "(no name)",
+                catering.TYPE_LABELS.get(row["type"], ""), per, units.fmt(row["qty"]),
+                cost, "Included" if row["billing"] == "included" else "Separate", price, make),
+                tags=("problem",) if row["error"] else ())
+        for s in sel:
+            if self.lines.exists(s):
+                self.lines.selection_set(s)
+        self.problem_lab.config(text="  ".join("⚠ " + p for p in calc["problems"]))
+        csel = self.charges.selection()
+        self.charges.delete(*self.charges.get_children())
+        for i, c in enumerate(calc["charge_rows"]):
+            ch = c["charge"]
+            amt = float(ch.get("amount") or 0)
+            self.charges.insert("", "end", iid=str(i), values=(
+                c["name"], catering.CHARGE_MODES.get(ch.get("mode"), ""),
+                f"{units.fmt(amt)}%" if ch.get("mode") == "pct" else self.money(amt),
+                f"+{units.fmt(float(ch.get('markup_pct') or 0))}%"
+                if ch.get("markup_pct") else "", self.money(c["total"])))
+        for s in csel:
+            if self.charges.exists(s):
+                self.charges.selection_set(s)
+        self.refresh_totals()
+
+    def refresh_totals(self):
+        calc = catering.compute(self.db, self.ev)
+        self.calc = calc
+        t = self.tot
+        t["cost_pp"].config(text=self.cost4(calc["cost_pp"]))
+        t["price_pp"].config(text=self.money(calc["price_pp"]))
+        self.mult_lab.config(text=f"{calc['multiplier']:.2f}× cost" if calc["multiplier"]
+                             else "")
+        self.guests_lab.config(text=f"× {calc['headcount']} guests")
+        t["food_total"].config(text=self.money(calc["food_total"]))
+        t["charges"].config(text=self.money(calc["charges"]))
+        t["subtotal"].config(text=self.money(calc["subtotal"]))
+        t["tax"].config(text=self.money(calc["tax"]))
+        t["total"].config(text=self.money(calc["total"]))
+        t["deposit"].config(text=("-" + self.money(calc["deposit"])) if calc["deposit"]
+                            else self.money(0))
+        t["balance"].config(text=self.money(calc["balance"]))
+        if calc["cost_pp"]:
+            self.math_lab.config(text=(
+                f"Math: {calc['cost_pp']:.4f} × {1 + calc['q_pct'] / 100:.2f} (Q "
+                f"{units.fmt(calc['q_pct'])}%) = {calc['after_q']:.4f} ÷ "
+                f"{units.fmt(calc['fc_pct'])}% = {calc['raw_price']:.4f} → rounded up to "
+                f"{self.money(calc['price_pp'])}. The prep buffer "
+                f"({units.fmt(calc['buffer_pct'])}%) changes Prep: make only, never the bill."))
+        else:
+            self.math_lab.config(text="Add lines to see the price per person.")
+
+    # ---- cost card lines ---------------------------------------------------------------
+    def selected_line(self):
+        sel = self.lines.selection()
+        return int(sel[0]) if sel else None
+
+    def add_line(self):
+        LineDialog(self, None)
+
+    def insert_line(self):
+        LineDialog(self, None, above=self.selected_line())
+
+    def edit_line(self):
+        i = self.selected_line()
+        if i is not None:
+            LineDialog(self, i)
+
+    def put_line(self, line, index=None, above=None):
+        """Save a line from the dialog (or a test): replace index, insert above, or append."""
+        lines = self.ev.setdefault("lines", [])
+        if index is not None:
+            lines[index] = line
+            pos = index
+        elif above is not None:
+            lines.insert(above, line)
+            pos = above
+        else:
+            lines.append(line)
+            pos = len(lines) - 1
+        self.changed()
+        self.refresh_card()
+        self.lines.selection_set(str(pos))
+        return pos
+
+    def remove_line(self):
+        i = self.selected_line()
+        if i is None:
+            return
+        name = self.calc["rows"][i]["name"] if i < len(self.calc["rows"]) else "this line"
+        if not confirm(self, "Remove Line", f"Remove {name} from this event?"):
+            return
+        del self.ev["lines"][i]
+        self.changed()
+        self.refresh_card()
+
+    def move_line(self, delta):
+        i = self.selected_line()
+        lines = self.ev.get("lines") or []
+        if i is None or not 0 <= i + delta < len(lines):
+            return
+        lines[i], lines[i + delta] = lines[i + delta], lines[i]
+        self.changed()
+        self.refresh_card()
+        self.lines.selection_set(str(i + delta))
+
+    # ---- charges -----------------------------------------------------------------------
+    def selected_charge(self):
+        sel = self.charges.selection()
+        return int(sel[0]) if sel else None
+
+    def add_charge(self):
+        ChargeDialog(self, None)
+
+    def edit_charge(self):
+        i = self.selected_charge()
+        if i is not None:
+            ChargeDialog(self, i)
+
+    def put_charge(self, charge, index=None):
+        ch = self.ev.setdefault("charges", [])
+        if index is None:
+            ch.append(charge)
+            index = len(ch) - 1
+        else:
+            ch[index] = charge
+        self.changed()
+        self.refresh_card()
+        self.charges.selection_set(str(index))
+        return index
+
+    def remove_charge(self):
+        i = self.selected_charge()
+        if i is None:
+            return
+        name = self.ev["charges"][i].get("name") or "this charge"
+        if not confirm(self, "Remove Charge", f"Remove {name} from this event?"):
+            return
+        del self.ev["charges"][i]
+        self.changed()
+        self.refresh_card()
+
+    # ---- Checklist tab -----------------------------------------------------------------
+    def build_checklist_tab(self):
+        f = self.app.family
+        bar = tk.Frame(self.check_tab, bg=BG)
+        bar.pack(fill="x", pady=(6, 4))
+        tk.Label(bar, text="Checklist", bg=BG, fg=CHARCOAL, font=(f, 10, "bold")).pack(
+            side="left", padx=(0, 6))
+        self.check_var = tk.StringVar()
+        self.check_cb = ttk.Combobox(bar, textvariable=self.check_var, width=24,
+                                     state="readonly")
+        self.check_cb.pack(side="left", padx=(0, 8))
+        self.check_cb.bind("<<ComboboxSelected>>", lambda e: self.pick_checklist())
+        for text, cmd in (("New List…", self.new_checklist), ("Rename…", self.rename_checklist),
+                          ("Delete List", self.delete_checklist)):
+            ttk.Button(bar, text=text, style="Small.TButton", command=cmd).pack(
+                side="left", padx=(0, 4))
+        ttk.Button(bar, text="Print / PDF…", command=self.print_checklist).pack(side="right")
+        mid = tk.Frame(self.check_tab, bg=BG)
+        mid.pack(fill="both", expand=True)
+        self.check_tree = StripedTreeview(mid, columns=("n", "item", "qty"), show="headings",
+                                          selectmode="browse")
+        set_heading(self.check_tree, "n", "#", 34, "e", pad=14)
+        set_heading(self.check_tree, "item", "Item", 420, "w", stretch=True, pad=14)
+        set_heading(self.check_tree, "qty", "Qty", 80, "e", pad=14)
+        self.check_tree.tag_configure("section", font=(f, 11, "bold"), foreground=CHARCOAL)
+        sb = ttk.Scrollbar(mid, orient="vertical", command=self.check_tree.yview)
+        self.check_tree.configure(yscrollcommand=sb.set)
+        self.check_tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        self.check_tree.bind("<Double-1>", lambda e: self.edit_row())
+        btns = tk.Frame(self.check_tab, bg=BG)
+        btns.pack(fill="x", pady=(4, 2))
+        for text, cmd in (("Add…", self.add_row), ("Insert Above…", self.insert_row),
+                          ("Edit…", self.edit_row), ("Remove", self.remove_row),
+                          ("Up", lambda: self.move_row(-1)), ("Down", lambda: self.move_row(1))):
+            ttk.Button(btns, text=text, style="Small.TButton", command=cmd).pack(
+                side="left", padx=(0, 4))
+        tk.Label(self.check_tab, text="Section headings (Food, Dining Ware …) are your own. The "
+                 "printout has Packed, Loaded and Returned boxes to tick on paper, Packed by and "
+                 "Checked by lines, and a Notes space. It prints this event's customer, event, "
+                 "date and address.", bg=BG, fg=STEEL, font=(f, 9), wraplength=960,
+                 justify="left", anchor="w").pack(fill="x")
+        self.checklist_id = None
+
+    def load_checklists(self, select_id=None):
+        lists = self.db.list_checklists()
+        self._lists = lists
+        self.check_cb.configure(values=[c["name"] for c in lists])
+        if select_id is None:
+            select_id = self.checklist_id
+        ids = [c["id"] for c in lists]
+        if select_id not in ids:
+            select_id = ids[0] if ids else None
+        self.checklist_id = select_id
+        cl = self.db.get_checklist(select_id) if select_id else None
+        self.check_var.set(cl["name"] if cl else "")
+        self.refresh_rows()
+
+    def pick_checklist(self):
+        i = self.check_cb.current()
+        if 0 <= i < len(self._lists):
+            self.checklist_id = self._lists[i]["id"]
+            self.refresh_rows()
+
+    def rows(self):
+        cl = self.db.get_checklist(self.checklist_id) if self.checklist_id else None
+        return cl["rows"] if cl else []
+
+    def refresh_rows(self):
+        t = self.check_tree
+        sel = t.selection()
+        t.delete(*t.get_children())
+        n = 0
+        for i, r in enumerate(self.rows()):
+            if r.get("kind") == "section":
+                t.insert("", "end", iid=str(i), values=("", (r.get("name") or "").upper(), ""),
+                         tags=("section",))
+            else:
+                n += 1
+                q = r.get("qty")
+                t.insert("", "end", iid=str(i), values=(
+                    n, r.get("name") or "", "" if q in (None, "") else units.fmt(float(q))))
+        for s in sel:
+            if t.exists(s):
+                t.selection_set(s)
+
+    def new_checklist(self, name=None):
+        name = name or ask_text(self, "New Checklist", "Name (e.g. Drop-off, Full Service, Bar):")
+        if not name or not name.strip():
+            return None
+        cid = self.db.add_checklist(name)
+        self.load_checklists(cid)
+        return cid
+
+    def rename_checklist(self, name=None):
+        if not self.checklist_id:
+            return
+        cl = self.db.get_checklist(self.checklist_id)
+        name = name or ask_text(self, "Rename Checklist", "New name:", cl["name"])
+        if name and name.strip():
+            self.db.update_checklist(self.checklist_id, name=name)
+            self.load_checklists(self.checklist_id)
+
+    def delete_checklist(self):
+        if not self.checklist_id:
+            return
+        cl = self.db.get_checklist(self.checklist_id)
+        if confirm(self, "Delete Checklist", f"Delete the checklist '{cl['name']}'?"):
+            self.db.delete_checklist(self.checklist_id)
+            self.checklist_id = None
+            self.load_checklists()
+
+    def selected_row(self):
+        sel = self.check_tree.selection()
+        return int(sel[0]) if sel else None
+
+    def put_row(self, row, index=None, above=None):
+        if not self.checklist_id:
+            self.new_checklist("Checklist")
+        rows = self.rows()
+        if index is not None:
+            rows[index] = row
+            pos = index
+        elif above is not None:
+            rows.insert(above, row)
+            pos = above
+        else:
+            rows.append(row)
+            pos = len(rows) - 1
+        self.db.update_checklist(self.checklist_id, rows=rows)
+        self.refresh_rows()
+        self.check_tree.selection_set(str(pos))
+        return pos
+
+    def add_row(self):
+        RowDialog(self, None)
+
+    def insert_row(self):
+        RowDialog(self, None, above=self.selected_row())
+
+    def edit_row(self):
+        i = self.selected_row()
+        if i is not None:
+            RowDialog(self, i)
+
+    def remove_row(self):
+        i = self.selected_row()
+        if i is None:
+            return
+        rows = self.rows()
+        del rows[i]
+        self.db.update_checklist(self.checklist_id, rows=rows)
+        self.refresh_rows()
+
+    def move_row(self, delta):
+        i = self.selected_row()
+        rows = self.rows()
+        if i is None or not 0 <= i + delta < len(rows):
+            return
+        rows[i], rows[i + delta] = rows[i + delta], rows[i]
+        self.db.update_checklist(self.checklist_id, rows=rows)
+        self.refresh_rows()
+        self.check_tree.selection_set(str(i + delta))
+
+    def print_checklist(self, path=None):
+        from pathlib import Path
+        from tkinter import filedialog, messagebox
+        from . import pdf
+        if not self.checklist_id:
+            self.say("Make a checklist first (New List…).", bad=True)
+            return None
+        cl = self.db.get_checklist(self.checklist_id)
+        if path is None:
+            downloads = Path.home() / "Downloads"
+            path = filedialog.asksaveasfilename(
+                parent=self, title="Save the Checklist", defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf")],
+                initialdir=str(downloads if downloads.is_dir() else Path.home()),
+                initialfile=f"{cl['name']} Checklist.pdf")
+        if not path:
+            return None
+        try:
+            pdf.checklist_pdf(self.db, cl, self.ev, path)
+        except OSError as e:
+            messagebox.showerror("Checklist", "Could not save the PDF there "
+                                 f"({e.strerror or 'the file cannot be written'}). "
+                                 "Pick another folder.", parent=self)
+            return None
+        self.say(f"Checklist saved: {path}")
+        return path
+
+
+# ======================================================================================
+class _Dialog(tk.Toplevel):
+    def __init__(self, scr, title):
+        super().__init__(scr)
+        self.scr = scr
+        self.app = scr.app
+        self.title(title)
+        self.configure(bg=BG, padx=18, pady=14)
+        self.resizable(False, False)
+        self.err = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(self.app.family, 10),
+                            wraplength=440, justify="left", anchor="w")
+
+    def finish(self, row):
+        self.err.grid(row=row, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        b = tk.Frame(self, bg=BG)
+        b.grid(row=row + 1, column=0, columnspan=4, sticky="e", pady=(10, 0))
+        ttk.Button(b, text="Save", command=self.save).pack(side="left", padx=(0, 6))
+        ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left")
+        self.bind("<Escape>", lambda e: self.destroy())
+        modal(self, self.app)
+
+    def lab(self, r, text, c=0):
+        tk.Label(self, text=text, bg=BG, fg=CHARCOAL, font=(self.app.family, 10, "bold"),
+                 anchor="w").grid(row=r, column=c, sticky="w", padx=(0, 8), pady=4)
+
+
+class LineDialog(_Dialog):
+    """One cost card line: a recipe, an inventory item or a manual line."""
+    def __init__(self, scr, index, above=None):
+        super().__init__(scr, "Edit Line" if index is not None else "Add Line")
+        self.index, self.above = index, above
+        db = scr.db
+        line = copy.deepcopy(scr.ev["lines"][index]) if index is not None else \
+            catering.new_line("recipe")
+        self.recipes = [r for r in db.list_recipes() if not r.get("is_uncosted")]
+        self.items = db.list_items()
+        self.recipe_labels = self._labels([(r["id"], r["name"]) for r in self.recipes])
+        self.item_labels = self._labels([(i["id"], i["description"]) for i in self.items])
+        self.kind = tk.StringVar(value=line.get("type") or "recipe")
+        self.lab(0, "Type")
+        rb = tk.Frame(self, bg=BG)
+        rb.grid(row=0, column=1, columnspan=3, sticky="w")
+        for k in catering.LINE_TYPES:
+            ttk.Radiobutton(rb, text={"recipe": "Recipe", "item": "Inventory Item",
+                                      "manual": "Manual (Typed)"}[k], value=k,
+                            variable=self.kind, command=self.kind_changed).pack(
+                side="left", padx=(0, 10))
+        self.src_lab = tk.Label(self, text="Recipe", bg=BG, fg=CHARCOAL,
+                                font=(self.app.family, 10, "bold"), anchor="w")
+        self.src_lab.grid(row=1, column=0, sticky="w", pady=4)
+        self.src = tk.StringVar()
+        self.src_cb = searchable_combo(self, self.src, self.recipe_labels.keys(), width=36)
+        self.src_cb.grid(row=1, column=1, columnspan=3, sticky="w", pady=4)
+        self.src_cb.bind("<<ComboboxSelected>>", lambda e: self.src_changed(), add="+")
+        self.lab(2, "Unit")
+        self.unit = tk.StringVar(value=line.get("unit") or "")
+        self.unit_cb = ttk.Combobox(self, textvariable=self.unit, width=10, state="readonly")
+        self.unit_cb.grid(row=2, column=1, sticky="w")
+        self.unit_cb.bind("<<ComboboxSelected>>", lambda e: self.preview(), add="+")
+        self.lab(3, "Name")
+        self.name = tk.StringVar(value=line.get("name") or "")
+        self.name_e = ttk.Entry(self, textvariable=self.name, width=30)
+        self.name_e.grid(row=3, column=1, columnspan=3, sticky="w")
+        self.lab(4, "Cost each")
+        self.cost = tk.StringVar(value=num_text(line.get("cost")))
+        self.cost_e = ttk.Entry(self, textvariable=self.cost, width=10)
+        self.cost_e.grid(row=4, column=1, sticky="w")
+        self.lab(5, "Per")
+        self.mode = tk.StringVar(value=line.get("mode") or "per_guest")
+        mf = tk.Frame(self, bg=BG)
+        mf.grid(row=5, column=1, columnspan=3, sticky="w")
+        ttk.Radiobutton(mf, text="Per Guest", value="per_guest", variable=self.mode).pack(
+            side="left", padx=(0, 10))
+        ttk.Radiobutton(mf, text="Fixed Quantity", value="fixed", variable=self.mode).pack(
+            side="left")
+        self.lab(6, "Qty")
+        self.qty = tk.StringVar(value=num_text(line.get("qty") if line.get("qty") is not None
+                                               else 1))
+        ttk.Entry(self, textvariable=self.qty, width=8).grid(row=6, column=1, sticky="w")
+        tk.Label(self, text="Per guest can be a decimal (0.5, 1.5).", bg=BG, fg=STEEL,
+                 font=(self.app.family, 9)).grid(row=6, column=2, columnspan=2, sticky="w")
+        self.lab(7, "Billing")
+        self.billing = tk.StringVar(value=line.get("billing") or "included")
+        bf = tk.Frame(self, bg=BG)
+        bf.grid(row=7, column=1, columnspan=3, sticky="w")
+        ttk.Radiobutton(bf, text="Included in the Price per Person", value="included",
+                        variable=self.billing, command=self.preview).pack(side="left",
+                                                                          padx=(0, 10))
+        ttk.Radiobutton(bf, text="Charged Separately", value="separate",
+                        variable=self.billing, command=self.preview).pack(side="left")
+        self.lab(8, "Price each")
+        self.price = tk.StringVar(value=num_text(line.get("price")))
+        self.price_e = ttk.Entry(self, textvariable=self.price, width=10)
+        self.price_e.grid(row=8, column=1, sticky="w")
+        tk.Label(self, text="Charged separately only. Blank = suggested, 0 = Complimentary.",
+                 bg=BG, fg=STEEL, font=(self.app.family, 9)).grid(row=8, column=2, columnspan=2,
+                                                                  sticky="w")
+        self.info = tk.Label(self, text="", bg=BG, fg=STEEL, font=(self.app.family, 10),
+                             anchor="w", justify="left", wraplength=460)
+        self.info.grid(row=9, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        for v in (self.cost, self.qty, self.price, self.src):
+            v.trace_add("write", lambda *_a: self.preview())
+        if line.get("ref_id"):
+            labels = self.recipe_labels if line["type"] == "recipe" else self.item_labels
+            for lab, rid in labels.items():
+                if rid == line["ref_id"]:
+                    self.src.set(lab)
+        self.kind_changed(keep=True)
+        self.finish(10)
+
+    @staticmethod
+    def _labels(pairs):
+        out, seen = {}, {}
+        for rid, name in pairs:
+            lab = name
+            if lab in out:
+                lab = f"{name} (#{rid})"
+            out[lab] = rid
+            seen[name] = rid
+        return out
+
+    def kind_changed(self, keep=False):
+        k = self.kind.get()
+        if not keep:
+            self.src.set("")
+            self.unit.set("")
+        if k == "manual":
+            self.src_cb.configure(state="disabled")
+            self.name_e.configure(state="normal")
+            self.cost_e.configure(state="normal")
+            self.unit_cb.configure(state="disabled")
+        else:
+            labels = self.recipe_labels if k == "recipe" else self.item_labels
+            self.src_cb.configure(state="normal", values=list(labels.keys()))
+            self.src_cb._all_labels = list(labels.keys())
+            self.src_lab.config(text="Recipe" if k == "recipe" else "Inventory item")
+            self.name_e.configure(state="disabled")
+            self.cost_e.configure(state="disabled")
+            self.unit_cb.configure(state="readonly" if k == "item" else "disabled")
+        self.src_changed(keep=keep)
+
+    def src_changed(self, keep=True):
+        if self.kind.get() == "item":
+            rid = self.item_labels.get(self.src.get())
+            it = self.scr.db.get_item(rid) if rid else None
+            if it:
+                from . import costing
+                choices = costing.line_unit_choices(self.scr.db, it)
+                if it.get("unit") and it["unit"] not in choices:
+                    choices = [it["unit"]] + choices
+                self.unit_cb.configure(values=choices)
+                if self.unit.get() not in choices:
+                    self.unit.set(it.get("unit") or (choices[0] if choices else ""))
+        self.preview()
+
+    def build(self):
+        """The line from the boxes. Raises ValueError with a plain message."""
+        k = self.kind.get()
+        line = catering.new_line(k)
+        if k == "manual":
+            name = self.name.get().strip()
+            if not name:
+                raise ValueError("Type a name for the manual line (e.g. Sheet cake).")
+            line["name"] = name
+            line["cost"] = parse_box(self.cost.get(), "Cost each", allow_blank=False,
+                                     minimum=0)
+            line["unit"] = "ea"
+        else:
+            labels = self.recipe_labels if k == "recipe" else self.item_labels
+            rid = labels.get(self.src.get())
+            if not rid:
+                raise ValueError("Pick a " + ("recipe" if k == "recipe" else "inventory item")
+                                 + " from the list.")
+            line["ref_id"] = rid
+            line["name"] = self.src.get()
+            if k == "item":
+                line["unit"] = self.unit.get() or None
+        line["mode"] = self.mode.get()
+        line["qty"] = parse_box(self.qty.get(), "Qty", allow_blank=False, minimum=0)
+        line["billing"] = self.billing.get()
+        line["price"] = (parse_box(self.price.get(), "Price each", allow_blank="none",
+                                   minimum=0) if line["billing"] == "separate" else None)
+        return line
+
+    def preview(self):
+        try:
+            line = self.build()
+        except ValueError:
+            self.info.config(text="")
+            return
+        info = catering.line_info(self.scr.db, line)
+        if info["error"]:
+            self.info.config(text=info["error"], fg=LOW_FG)
+            return
+        ev = self.scr.ev
+        text = f"Cost each before Q: {self.scr.cost4(info['cost'])}"
+        if line["type"] == "recipe":
+            text += f" (Food Total ÷ {units.fmt(info['portions'])} portions; Q is added once " \
+                    "for the whole event)"
+        if line["billing"] == "separate":
+            sug = catering.suggested_price(info["cost"], float(ev.get("q_pct") or 0),
+                                           float(ev.get("fc_pct") or 0), float(ev.get("step") or 0))
+            text += f".  Suggested price: {self.scr.money(sug)}"
+        self.info.config(text=text, fg=STEEL)
+
+    def save(self):
+        try:
+            line = self.build()
+        except ValueError as e:
+            self.err.config(text=str(e))
+            return None
+        self.destroy()
+        return self.scr.put_line(line, self.index, self.above)
+
+
+class ChargeDialog(_Dialog):
+    def __init__(self, scr, index):
+        super().__init__(scr, "Edit Charge" if index is not None else "Add Charge")
+        self.index = index
+        ch = scr.ev["charges"][index] if index is not None else catering.new_charge("")
+        self.lab(0, "Name")
+        self.name = tk.StringVar(value=ch.get("name") or "")
+        ttk.Entry(self, textvariable=self.name, width=32).grid(row=0, column=1, columnspan=3,
+                                                                sticky="w")
+        self.lab(1, "How")
+        self.mode = tk.StringVar(value=ch.get("mode") or "flat")
+        mf = tk.Frame(self, bg=BG)
+        mf.grid(row=1, column=1, columnspan=3, sticky="w")
+        for k, t in catering.CHARGE_MODES.items():
+            ttk.Radiobutton(mf, text=t, value=k, variable=self.mode).pack(side="left",
+                                                                         padx=(0, 10))
+        self.lab(2, "Amount")
+        self.amount = tk.StringVar(value=num_text(ch.get("amount")))
+        ttk.Entry(self, textvariable=self.amount, width=10).grid(row=2, column=1, sticky="w")
+        tk.Label(self, text=f"{scr.cur} for a flat amount, or the % (10 = 10%).", bg=BG,
+                 fg=STEEL, font=(self.app.family, 9)).grid(row=2, column=2, columnspan=2,
+                                                          sticky="w")
+        self.lab(3, "Markup %")
+        self.markup = tk.StringVar(value=num_text(ch.get("markup_pct")) if ch.get("markup_pct")
+                                   else "")
+        ttk.Entry(self, textvariable=self.markup, width=6).grid(row=3, column=1, sticky="w")
+        tk.Label(self, text="Optional, on this line only: a $300 DJ + 10% = $330.", bg=BG,
+                 fg=STEEL, font=(self.app.family, 9)).grid(row=3, column=2, columnspan=2,
+                                                          sticky="w")
+        self.finish(4)
+
+    def build(self):
+        name = self.name.get().strip()
+        if not name:
+            raise ValueError("Type a name for the charge (e.g. Labor, DJ).")
+        return catering.new_charge(
+            name, self.mode.get(),
+            parse_box(self.amount.get(), "Amount", minimum=0),
+            parse_box(self.markup.get(), "Markup %", minimum=0))
+
+    def save(self):
+        try:
+            ch = self.build()
+        except ValueError as e:
+            self.err.config(text=str(e))
+            return None
+        self.destroy()
+        return self.scr.put_charge(ch, self.index)
+
+
+class RowDialog(_Dialog):
+    """One checklist row: an item with a quantity, or a section heading."""
+    def __init__(self, scr, index, above=None):
+        super().__init__(scr, "Edit Row" if index is not None else "Add Row")
+        self.index, self.above = index, above
+        row = scr.rows()[index] if index is not None else {"kind": "item", "name": "",
+                                                            "qty": None}
+        self.lab(0, "Kind")
+        self.kind = tk.StringVar(value=row.get("kind") or "item")
+        kf = tk.Frame(self, bg=BG)
+        kf.grid(row=0, column=1, columnspan=3, sticky="w")
+        ttk.Radiobutton(kf, text="Item", value="item", variable=self.kind).pack(side="left",
+                                                                                padx=(0, 10))
+        ttk.Radiobutton(kf, text="Section Heading", value="section",
+                        variable=self.kind).pack(side="left")
+        self.lab(1, "Name")
+        self.name = tk.StringVar(value=row.get("name") or "")
+        ttk.Entry(self, textvariable=self.name, width=32).grid(row=1, column=1, columnspan=3,
+                                                                sticky="w")
+        self.lab(2, "Qty")
+        self.qty = tk.StringVar(value=num_text(row.get("qty")))
+        ttk.Entry(self, textvariable=self.qty, width=8).grid(row=2, column=1, sticky="w")
+        self.finish(3)
+
+    def build(self):
+        name = self.name.get().strip()
+        if not name:
+            raise ValueError("Type a name (an item like Chafing dish, or a heading like Food).")
+        if self.kind.get() == "section":
+            return {"kind": "section", "name": name, "qty": None}
+        return {"kind": "item", "name": name,
+                "qty": parse_box(self.qty.get(), "Qty", allow_blank="none", minimum=0)}
+
+    def save(self):
+        try:
+            row = self.build()
+        except ValueError as e:
+            self.err.config(text=str(e))
+            return None
+        self.destroy()
+        return self.scr.put_row(row, self.index, self.above)
+
+
+class EventListDialog(tk.Toplevel):
+    """Saved events and templates: open one, start a new event from a template, or delete."""
+    COLS = [("kind", "Type", 80, "w"), ("name", "Event", 200, "w"),
+            ("customer", "Customer", 160, "w"), ("date", "Date", 100, "w"),
+            ("guests", "Guests", 60, "e"), ("saved", "Last saved", 130, "w")]
+
+    def __init__(self, scr):
+        super().__init__(scr)
+        self.scr = scr
+        self.app = scr.app
+        self.title("Saved Events")
+        self.configure(bg=BG, padx=16, pady=12)
+        tk.Label(self, text="Saved events and templates", bg=BG, fg=CHARCOAL,
+                 font=(self.app.family, 13, "bold")).pack(anchor="w")
+        tk.Label(self, text="Open an event to change it. Opening a template starts a new event "
+                 "with its menu, numbers and charges (customer details start blank).", bg=BG,
+                 fg=STEEL, font=(self.app.family, 9), wraplength=720, justify="left").pack(
+            anchor="w", pady=(0, 6))
+        self.tree = StripedTreeview(self, columns=[c[0] for c in self.COLS], show="headings",
+                                    selectmode="browse", height=10)
+        for key, title, width, anchor in self.COLS:
+            set_heading(self.tree, key, title, width, anchor, stretch=(key == "name"), pad=14)
+        self.tree.pack(fill="both", expand=True)
+        self.tree.bind("<Double-1>", lambda e: self.open_selected())
+        self.tree.bind("<Return>", lambda e: self.open_selected())
+        b = tk.Frame(self, bg=BG)
+        b.pack(fill="x", pady=(8, 0))
+        ttk.Button(b, text="Open", command=self.open_selected).pack(side="left")
+        ttk.Button(b, text="Delete", command=self.delete_selected).pack(side="left", padx=6)
+        ttk.Button(b, text="Close", command=self.destroy).pack(side="right")
+        self.refresh()
+        modal(self, self.app)
+
+    def refresh(self):
+        self.tree.delete(*self.tree.get_children())
+        rows = self.scr.db.list_events(False) + self.scr.db.list_events(True)
+        for ev in rows:
+            d = ev["data"]
+            self.tree.insert("", "end", iid=str(ev["id"]), values=(
+                "Template" if ev["is_template"] else "Event", ev["name"],
+                d.get("customer") or "", d.get("date") or "",
+                d.get("headcount") or "", ev.get("updated") or ""))
+        kids = self.tree.get_children()
+        if kids:
+            self.tree.selection_set(kids[0])
+            self.tree.focus(kids[0])
+
+    def open_selected(self):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        self.destroy()
+        self.scr.load_event(int(sel[0]))
+
+    def delete_selected(self):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        ev = self.scr.db.get_event(int(sel[0]))
+        word = "template" if ev["is_template"] else "event"
+        if not confirm(self, "Delete", f"Delete the {word} '{ev['name']}'? This can't be undone "
+                       "(a backup or restore point still has it)."):
+            return
+        self.scr.db.delete_event(ev["id"])
+        if self.scr.event_id == ev["id"]:
+            self.scr.load_data(catering.new_event(self.scr.cur), None)
+        self.refresh()
