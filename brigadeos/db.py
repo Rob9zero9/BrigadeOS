@@ -10,12 +10,13 @@ import sys
 from . import rules
 from . import units as _unitsmod
 
-SCHEMA_VERSION = 14       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
+SCHEMA_VERSION = 15       # 0.3.7: "ml" saved as "mL"; 0.3.8: "btl" saved as "bottle";
                           # 0.3.9: item allergens, recipe cross-contact note;
                           # 0.3.11: portions automatic vs typed, prep / sub-recipe flag;
                           # 0.3.12: batch / catering flag, menu items, sales periods
                           # 0.3.14: Case Ct (items.case_count / case_unit, the middle
                           #   tier of Bought As) and short kitchen units (cs, ea, btl ...)
+                          # 0.3.16: recipes.section / category / is_uncosted (Recipe Book)
 
 def items_sql(name="items"):
     """The items table. (0.3.2: the unit list is checked in code, not by the file, so the one
@@ -86,7 +87,10 @@ CREATE TABLE IF NOT EXISTS recipes (
     cross_contact TEXT,
     portions_is_manual INTEGER NOT NULL DEFAULT 1,
     is_prep INTEGER NOT NULL DEFAULT 0,
-    is_batch INTEGER NOT NULL DEFAULT 0
+    is_batch INTEGER NOT NULL DEFAULT 0,
+    section TEXT NOT NULL DEFAULT 'Other',
+    category TEXT,
+    is_uncosted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS recipe_lines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -457,6 +461,7 @@ class Database:
         self.add_prep_columns()
         self.add_menu_columns()
         self.add_case_columns()
+        self.add_section_columns()
         self.rebuild_items_if_old()
         self.write_unit_names()
         self.seed_yields_once()
@@ -607,6 +612,34 @@ class Database:
                                   "NOT NULL DEFAULT 1")
             if "is_prep" not in rcols:
                 self.conn.execute("ALTER TABLE recipes ADD COLUMN is_prep INTEGER "
+                                  "NOT NULL DEFAULT 0")
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        return True
+
+    def add_section_columns(self):
+        """0.3.16: recipes.section (Mains ... Other), recipes.category (free text) and
+        recipes.is_uncosted (Recipe Book). Every existing recipe gets Section Other, a blank
+        Category and is_uncosted 0, so nothing moves or is lost (a ticked Prep / Batch box
+        already decides its tab). A safety copy is saved first when the file has data."""
+        rcols = {r["name"] for r in self.conn.execute("PRAGMA table_info(recipes)")}
+        if {"section", "category", "is_uncosted"} <= rcols:
+            return False
+        self.conn.commit()
+        if self.has_data():
+            self.safety_copy()
+        try:
+            self.conn.execute("BEGIN")
+            if "section" not in rcols:
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN section TEXT NOT NULL "
+                                  "DEFAULT 'Other'")
+            if "category" not in rcols:
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN category TEXT")
+            if "is_uncosted" not in rcols:
+                self.conn.execute("ALTER TABLE recipes ADD COLUMN is_uncosted INTEGER "
                                   "NOT NULL DEFAULT 0")
             self.conn.commit()
         except Exception:
@@ -860,7 +893,7 @@ class Database:
                      "prepared_by", "q_factor_pct", "cogs_pct", "menu_price", "yield_amount",
                      "yield_unit", "yield_is_manual", "holding_temp", "holding_temp_unit",
                      "main_line_id", "cross_contact", "portions_is_manual", "is_prep",
-                     "is_batch"]
+                     "is_batch", "section", "category", "is_uncosted"]
 
     def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
@@ -900,12 +933,22 @@ class Database:
                     raise ValueError("Please enter a dish name.")
             elif k in ("station", "notes", "prepared_by"):
                 v = v if (v or "").strip() else None
+            elif k == "category":                       # 0.3.16: free text, any case
+                v = (v or "").strip() or None
+            elif k == "section":                        # 0.3.16: one of the Section names
+                v = (v or "").strip() or "Other"
+                match = [x for x in rules.RECIPE_SECTIONS if x.casefold() == v.casefold()]
+                if not match:
+                    raise ValueError("Pick a Section from the list: "
+                                     + ", ".join(rules.RECIPE_SECTIONS) + ".")
+                v = match[0]
             elif k in ("serving_unit", "yield_unit"):
                 from . import units as _units
                 v = None if _units.blank_unit(v) else _units.normalize(v)
                 if v is not None and v not in rules.LINE_UNITS:
                     raise ValueError("Pick a unit from the list.")
-            elif k in ("yield_is_manual", "portions_is_manual", "is_prep", "is_batch"):
+            elif k in ("yield_is_manual", "portions_is_manual", "is_prep", "is_batch",
+                       "is_uncosted"):
                 v = 1 if v else 0
             clean[k] = v
         if not clean:
@@ -955,8 +998,15 @@ class Database:
         return dict(row) if row else None
 
     def list_recipes(self):
+        """The costed recipes (Recipe Manager, Cost Cards, Menu). 0.3.16: Recipe Book
+        (uncosted) recipes are never in this list; see list_book_recipes."""
         return [dict(r) for r in self.conn.execute(
-            "SELECT * FROM recipes ORDER BY name COLLATE NOCASE, id")]
+            "SELECT * FROM recipes WHERE is_uncosted=0 ORDER BY name COLLATE NOCASE, id")]
+
+    def list_book_recipes(self):
+        """0.3.16: the Recipe Book (uncosted) recipes."""
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM recipes WHERE is_uncosted=1 ORDER BY name COLLATE NOCASE, id")]
 
     def delete_recipe(self, recipe_id):
         self.conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))

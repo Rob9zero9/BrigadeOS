@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.3.16-beta (2026-12-08) - Recipe Manager tabs, Recipe Book, # column
+
+**Recipe Manager and Cost Cards**
+- The list has tabs, like Inventory's storage areas: Mains, Appetizers, Sides, Desserts,
+  Beverages, Batch / Catering, Prep and Other. Search still looks at every tab (it also finds
+  a Category) and jumps to the match, changing tab if it has to. Cost Cards ›, Recipes › and the
+  italics for Prep / House-Made work as before.
+- New **Category** column, and a click on any heading sorts the list (click again to reverse).
+- On the Recipe page, Station / Portions / Batch Yield / Hold At moved up into the row with
+  Show units (which stays on the right). Under them: **Category** (under Station; pick one or
+  type your own: Beef, Chicken, Pork, Lamb, Seafood, Vegetable, Starch, Soup, Salad, Bread,
+  Holiday, Vegetarian, Vegan) and **Section** (under Portions; Mains, Appetizers, Sides,
+  Desserts, Beverages, Other). Section picks the tab. The Prep / Sub-Recipe and Batch /
+  Catering boxes stay on the row below and win: ticked Prep goes to the Prep tab, ticked
+  Batch / Catering to the Batch / Catering tab, and unticking returns the recipe to its
+  Section's tab. The two boxes cannot both be ticked; if they ever were, Prep would win.
+  A short gray note says when a box is deciding the tab. The Cost Card header is unchanged.
+- A New Recipe made on a tab starts in that tab (Mains tab = Section Mains; Prep tab = Prep
+  ticked).
+- Older files upgrade by themselves (data file 14 to 15, after a safety snapshot when the file
+  has data): every recipe gets Section Other and no Category. Nothing is moved or lost; recipes
+  already ticked Prep show on the Prep tab, and Batch / Catering ones on that tab.
+
+**Recipe Book (new, Home menu under Baker's Percentage)**
+- A recipe database that is not costed and not tied to Inventory. Its own list with the same
+  tabs (one per Section), Search, # and Category columns, plus New Recipe, Open and Delete.
+- The recipe page is the Recipe view: name, Station, Portions (with ↺ Auto), Batch Yield,
+  Hold At, Category, Section, Ingredients, Method with temperature and time, Cross-contact,
+  Notes, Scale…, Print, Save PDF… and Show units. It has no Cost Card, Inventory ›, Menu ›,
+  Add Uncosted Line, Prep / Batch boxes or Contains bar (put allergens in Notes).
+- Every ingredient is typed: amount, unit and name (no Inventory item). They scale with
+  Scale… and print in the PDF. A line with no amount ("salt to taste") prints as it is.
+- Recipe Book recipes never show in Recipe Manager, Cost Cards, Menu, the Order Sheet or
+  House-Made, and are never converted to costed recipes for you.
+
+**Row numbers**
+- A narrow **#** column (1, 2, 3 ...) on the left of Recipe Manager, Cost Cards, Recipe Book,
+  Inventory and Menu. It is only the row's place in the list; it renumbers when you sort,
+  change tab or search. It is not an ID and is never printed. On Inventory the width came
+  from Vendor sells by, Price / unit and Unit Cost, not from Description.
+
+**How to Use** describes the tabs, Category, Section, # and the Recipe Book.
+
+**Kitchen volume on recipe lines**
+- With Show units on U.S., a recipe's volume lines read in
+  tsp, tbsp, cup, qt and gal (3 tsp = 1 tbsp, 16 tbsp = 1 cup, 4 cup = 1 qt, 4 qt = 1 gal)
+  instead of fl oz: 12 tsp shows 4 tbsp, 48 tsp shows 1 cup, 1000 mL shows 4.23 cup. Scaled lines
+  step the same way in the Scale dialog and the scaled recipe, Cost Card and Recipe Book PDFs
+  (3 tsp x 4 shows 4 tbsp). Metric keeps mL / L and weight is unchanged. Display only: stored
+  amounts, Inventory, purchase, the Edit Item Total line and every price per unit keep the 0.3.15
+  gal / fl oz. One switch (units.KITCHEN_MIDDLE, "cup" or "fl oz") picks cups or fl oz for the middle
+  range.
+- **Kitchen fractions and rounding on recipe lines** (Derrek, 3:46 PM). Only where the kitchen
+  display is used: recipe page, Recipe Book, Cost Card amount column, Scale dialog and the PDFs.
+  U.S.: tsp rounds to eighths (1/8, 1/4, 3/8, 1/2, 5/8, 3/4, 7/8); tbsp to 1/4, 1/3, 1/2, 2/3, 3/4;
+  cup to 1/4, 1/3, 1/2, 2/3, 3/4; oz and fl oz to 1/4 from 1 oz up and to 1/8 below 1 oz; lb, qt
+  and gal to 1/4. Metric: g is whole from 10 g up and one decimal below 10 g; mL is whole; kg and
+  L have up to 2 decimals. Ties round up, and a nonzero amount never shows 0 (it shows the smallest
+  step). Written in ASCII, like "1 1/2 cup". Display only: stored amounts, the edit dialogs (they
+  prefill the exact stored amount), costing, scaling math, Inventory, purchase, the Edit Item Total
+  line, price columns and Baker's % are unchanged.
+
 ## 0.3.15-beta (2026-12-08) - Baker's % redesign, Set Main Item toggle, fixes
 
 **Baker's Percentage**

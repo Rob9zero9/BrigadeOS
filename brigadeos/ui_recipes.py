@@ -51,17 +51,37 @@ def open_file(path):
 
 # ----------------------------------------------------------------------
 class RecipeListScreen(tk.Frame):
-    def __init__(self, parent, app, view):
-        super().__init__(parent, bg=BG, padx=20, pady=14)
-        self.app, self.view = app, view
-        from .ui import HomeScreen
-        top = tk.Frame(self, bg=BG)
-        top.pack(fill="x")
-        ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
-        # Cost Cards talk about dishes; the Recipe Manager talks about recipes.
-        self.noun = "dish" if view == "cost" else "recipe"
-        tk.Label(top, text="Cost Cards" if view == "cost" else "Recipe Manager",
-                 font=(app.family, 20, "bold"), fg=CHARCOAL, bg=BG).pack(side="left", padx=8)
+    """Recipe Manager (view "recipe") and Cost Cards (view "cost"): one tab per Section, like
+    Inventory's storage areas (0.3.16). Search jumps across every tab."""
+    TABS = rules.RECIPE_TABS
+    MEMORY = "recipe_tab"            # app attribute that remembers the tab you were on
+
+    # -- what a list needs to say about itself (the Recipe Book overrides these) --------
+    def screen_title(self):
+        return "Cost Cards" if self.view == "cost" else "Recipe Manager"
+
+    def source(self):
+        return self.app.db.list_recipes()
+
+    def columns(self):
+        c = [("n", "#", 38, "e"), ("name", self.noun.capitalize(), 200, "w"),
+             ("category", "Category", 100, "w"), ("station", "Station", 100, "w"),
+             ("portions", "Portions", 70, "e")]
+        if self.view == "cost":
+            c += [("portion", "Portion cost", 104, "e"), ("sell", "Selling price", 104, "e"),
+                  ("flag", "Allergens", 150, "w")]
+        else:
+            c += [("portion", "Portion cost", 104, "e"), ("sell", "Selling price", 104, "e"),
+                  ("flag", "Allergens", 150, "w")]
+        return c
+
+    def tab_of(self, r):
+        return rules.recipe_tab(r)
+
+    def build_top(self, top):
+        app, view = self.app, self.view
+        tk.Label(top, text=self.screen_title(), font=(app.family, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=8)
         ttk.Button(top, text="Inventory ›", command=self.show_inventory).pack(side="left")
         # 0.3.12: toggle between the two list views, next to Inventory ›
         # 0.3.13: and Menu › after it, so every main screen can hop to the others
@@ -70,49 +90,124 @@ class RecipeListScreen(tk.Frame):
         self.hop_btn.pack(side="left", padx=(8, 0))
         self.menu_btn = hop_button(top, app, "menu")
         self.menu_btn.pack(side="left", padx=(8, 0))
+
+    SIDE_NOTE = "Each dish is one record: a Cost Card and a Recipe."
+    LEGEND = "Italics = Prep / House-Made"
+
+    def row_info(self, r):
+        """(values by column key, sort values by column key, tags) for one recipe."""
+        card = costing.cost_card(self.app.db, r["id"])
+        flag = ", ".join(card["contains"])          # 0.3.9: "Milk, Wheat"
+        tags = (("allergen",) if flag else ()) + \
+            (("prep",) if r.get("is_prep") or r["id"] in self._house else ())
+        vals = dict(name=r["name"], category=r.get("category") or "",
+                    station=r["station"] or "", portions=units.fmt(r["portions"]),
+                    portion=money(self.app, card["portion_cost"]),
+                    sell=money(self.app, card["selling_price"]), flag=flag)
+        sort = dict(portions=r["portions"], portion=card["portion_cost"],
+                    sell=card["selling_price"])
+        return vals, sort, tags
+
+    def open_recipe(self, rid):
+        self.app.show(DishScreen, rid, self.view)
+
+    def new_fields(self, tab):
+        """Fields a New recipe gets from the tab you are on."""
+        if tab == rules.TAB_PREP:
+            return {"is_prep": 1}
+        if tab == rules.TAB_BATCH:
+            return {"is_batch": 1}
+        return {"section": tab} if tab in rules.RECIPE_SECTIONS else {}
+
+    # -- screen -------------------------------------------------------------------------
+    def __init__(self, parent, app, view):
+        super().__init__(parent, bg=BG, padx=20, pady=14)
+        self.app, self.view = app, view
+        from .ui import HomeScreen
+        self.noun = "dish" if view == "cost" else "recipe"
+        self.sort_col, self.sort_rev, self.sorted_by_click = "name", False, False
+        top = tk.Frame(self, bg=BG)
+        top.pack(fill="x")
+        ttk.Button(top, text="‹ Home", command=lambda: app.show(HomeScreen)).pack(side="left")
+        self.build_top(top)
         # 0.3.13: quick search. The whole list stays; the blue highlight jumps to the match.
+        # 0.3.16: it looks at every tab, and at the Category too.
         srow = tk.Frame(self, bg=BG)
         srow.pack(fill="x", pady=(10, 0))
         tk.Label(srow, text="Search:", font=(app.family, 11), fg=CHARCOAL, bg=BG).pack(side="left")
         self.search_var = tk.StringVar()
         self.search_entry = ttk.Entry(srow, textvariable=self.search_var, width=32)
         self.search_entry.pack(side="left", padx=(8, 8))
-        tk.Label(srow, text="Type a name; press Enter to open it.", font=(app.family, 10),
-                 fg=STEEL, bg=BG).pack(side="left")
+        tk.Label(srow, text="Name or category; Enter opens it.",
+                 font=(app.family, 10), fg=STEEL, bg=BG).pack(side="left")
         # 0.3.13: the helper line moved down here so the header never clips it at 1024 wide
-        tk.Label(srow, text="Each dish is one record: a Cost Card and a Recipe.",
-                 font=(app.family, 10), fg=STEEL, bg=BG).pack(side="right")
+        tk.Label(srow, text=self.SIDE_NOTE, font=(app.family, 10), fg=STEEL,
+                 bg=BG).pack(side="right")
         self.search_var.trace_add("write", lambda *a: self.jump_to_match())
         self.search_entry.bind("<Return>", self.open_match)
         self.search_entry.bind("<Down>", lambda e: (self.focus_list(), "break")[1])
-        cols = [("name", self.noun.capitalize(), 240, "w"), ("station", "Station", 140, "w"),
-                ("portions", "Portions", 80, "e"), ("portion", "Portion cost", 110, "e"),
-                ("sell", "Selling price", 110, "e"), ("flag", "Allergens", 250, "w")]
-        self.tree = StripedTreeview(self, columns=[c[0] for c in cols], show="headings",
-                                 selectmode="browse")
-        for k, t, w, a in cols:
-            set_heading(self.tree, k, t, w, a, stretch=(k == "name"))
-        self.tree.tag_configure("allergen", foreground=ALLERGEN_FG)
-        # 0.3.14: Prep / Sub-Recipe and House-Made (linked to an inventory item) rows are in
-        # italics; with an allergen they are amber italics.
-        self.tree.tag_configure("prep", font=(app.family, 10, "italic"))
-        self.tree.pack(fill="both", expand=True, pady=(8, 12))
-        self.tree.bind("<Double-1>", lambda e: self.open())
-        self.tree.bind("<Return>", lambda e: self.tree.selection() and self.open())
-        row_menu(self.tree, lambda iid: (
-            [("Edit", self.open), ("Delete", self.delete), None,
-             (title_case(f"New {self.noun}"), self.new)] if iid else
-            [(title_case(f"New {self.noun}"), self.new)]))
+        self.cols = self.columns()
+        # the button bar is packed first (to the bottom) so a tall list never hides it
         bar = tk.Frame(self, bg=BG)
-        bar.pack(fill="x")
+        bar.pack(side="bottom", fill="x")
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, pady=(8, 12))
+        self.trees = {}
+        for tab in self.TABS:
+            page = tk.Frame(self.nb, bg=BG)
+            self.nb.add(page, text=tab)
+            self.trees[tab] = self.make_list_tree(page)
+        self.where, self.index, self._house = {}, [], set()
+        self.nb.bind("<<NotebookTabChanged>>", self.on_tab)
+        self.nb.bind("<Down>", lambda e: (self.focus_list(), "break")[1])
         ttk.Button(bar, text=title_case(f"New {self.noun}"), command=self.new).pack(side="left")
         ttk.Button(bar, text="Open", command=self.open).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
-        self.legend = tk.Label(bar, text="Italics = Prep / House-Made",
-                               font=(app.family, 10, "italic"), fg=STEEL, bg=BG)
+        self.legend = tk.Label(bar, text=self.LEGEND, font=(app.family, 10, "italic"),
+                               fg=STEEL, bg=BG)
         self.legend.pack(side="right")
-        self.refresh()
+        self._loading = True
+        self.refresh(first=True)
+        self._loading = False
         self.after_idle(self._focus_search)
+
+    def make_list_tree(self, page):
+        app = self.app
+        tree = StripedTreeview(page, columns=[c[0] for c in self.cols], show="headings",
+                               selectmode="browse")
+        for k, t, w, a in self.cols:
+            set_heading(tree, k, t, w, a, stretch=(k == "name"), pad=20)
+            tree.heading(k, command=lambda c=k: self.sort_by(c))
+        tree.tag_configure("allergen", foreground=ALLERGEN_FG)
+        # 0.3.14: Prep / Sub-Recipe and House-Made (linked to an inventory item) rows are in
+        # italics; with an allergen they are amber italics.
+        tree.tag_configure("prep", font=(app.family, 10, "italic"))
+        tree.pack(fill="both", expand=True, pady=(4, 0))
+        tree.bind("<Double-1>", lambda e: self.open())
+        tree.bind("<Return>", lambda e: e.widget.selection() and self.open())
+        row_menu(tree, lambda iid: (
+            [("Edit", self.open), ("Delete", self.delete), None,
+             (title_case(f"New {self.noun}"), self.new)] if iid else
+            [(title_case(f"New {self.noun}"), self.new)]))
+        return tree
+
+    @property
+    def tree(self):
+        """The list on the tab you are looking at."""
+        return self.trees[self.current_tab()]
+
+    def current_tab(self):
+        return self.TABS[self.nb.index(self.nb.select())]
+
+    def on_tab(self, _e=None):
+        if getattr(self, "_loading", False):
+            return
+        setattr(self.app, self.MEMORY, self.current_tab())
+        tree = self.tree
+        kids = tree.get_children()
+        if kids and not tree.selection():
+            tree.selection_set(kids[0])
+            tree.focus(kids[0])
 
     def _focus_search(self):
         try:
@@ -120,36 +215,93 @@ class RecipeListScreen(tk.Frame):
         except tk.TclError:
             pass
 
+    # -- sorting and numbering ----------------------------------------------------------
+    def sort_by(self, col):
+        """Click a heading: sort every tab by it (click again: the other way). # goes back to
+        name order."""
+        self.sorted_by_click = col != "n"
+        if col == "n":
+            self.sort_col, self.sort_rev = "name", False
+        elif col == self.sort_col:
+            self.sort_rev = not self.sort_rev
+        else:
+            self.sort_col, self.sort_rev = col, False
+        self.refresh()
+
+    def _sorted(self, entries):
+        """Entries in the chosen order. Blanks (no Category, no Station) go last either way."""
+        col = self.sort_col
+
+        def value(e):
+            r, vals, sort, _t = e
+            return sort[col] if col in sort else (vals.get(col) or "").casefold()
+
+        full = [e for e in entries if value(e) not in ("", None)]
+        blank = [e for e in entries if value(e) in ("", None)]
+        full.sort(key=lambda e: (value(e), e[1]["name"].casefold()), reverse=self.sort_rev)
+        blank.sort(key=lambda e: e[1]["name"].casefold())
+        return full + blank
+
+    def renumber(self):
+        """The # column: row position only (1, 2, 3 ...), fresh after every sort, tab or search."""
+        for tree in self.trees.values():
+            for i, iid in enumerate(tree.get_children(), 1):
+                tree.set(iid, "n", i)
+
+    def show_sort_marks(self):
+        for tree in self.trees.values():
+            for k, t, w, a in self.cols:
+                mark = (" ▲" if not self.sort_rev else " ▼") \
+                    if (self.sorted_by_click and k == self.sort_col and k != "n") else ""
+                tree.heading(k, text=title_case(t) + mark)
+
+    # -- search (every tab) -------------------------------------------------------------
     def find_match(self, query):
         """The row id of the first recipe whose name starts with the typed text, else the
-        first that contains it (any case). None for a blank box or no match."""
+        first whose name contains it, else the first whose Category does (any case, any
+        tab). None for a blank box or no match."""
         q = (query or "").strip().casefold()
         if not q:
             return None
-        rows = [(iid, (self.tree.set(iid, "name") or "").casefold())
-                for iid in self.tree.get_children()]
-        for iid, name in rows:
+        for iid, name, cat in self.index:
             if name.startswith(q):
                 return iid
-        for iid, name in rows:
+        for iid, name, cat in self.index:
             if q in name:
+                return iid
+        for iid, name, cat in self.index:
+            if q in cat:
                 return iid
         return None
 
+    def go_to(self, iid):
+        """Show the tab a row lives on and select the row there."""
+        tab = self.where.get(iid)
+        if tab is None:
+            return False
+        if tab != self.current_tab():
+            self.nb.select(self.TABS.index(tab))
+            self.update_idletasks()
+        tree = self.trees[tab]
+        tree.selection_set(iid)
+        tree.focus(iid)
+        tree.see(iid)
+        return True
+
     def jump_to_match(self):
-        """Move the blue highlight to the match. The list is never filtered."""
+        """Move the blue highlight to the match (changing tab if it is on another). The list
+        is never filtered."""
         iid = self.find_match(self.search_var.get())
         if iid is None:
-            self.tree.selection_remove(*self.tree.selection())
-            kids = self.tree.get_children()
+            tree = self.tree
+            tree.selection_remove(*tree.selection())
+            kids = tree.get_children()
             if kids and not (self.search_var.get() or "").strip():
-                self.tree.selection_set(kids[0])          # a cleared box: back to the top row
-                self.tree.focus(kids[0])
-                self.tree.see(kids[0])
+                tree.selection_set(kids[0])          # a cleared box: back to the top row
+                tree.focus(kids[0])
+                tree.see(kids[0])
             return None
-        self.tree.selection_set(iid)
-        self.tree.focus(iid)
-        self.tree.see(iid)
+        self.go_to(iid)
         return iid
 
     def open_match(self, _e=None):
@@ -160,11 +312,12 @@ class RecipeListScreen(tk.Frame):
         return "break"
 
     def focus_list(self):
-        sel = self.tree.selection()
-        if not sel and self.tree.get_children():
-            self.tree.selection_set(self.tree.get_children()[0])
-            self.tree.focus(self.tree.get_children()[0])
-        self.tree.focus_set()
+        tree = self.tree
+        sel = tree.selection()
+        if not sel and tree.get_children():
+            tree.selection_set(tree.get_children()[0])
+            tree.focus(tree.get_children()[0])
+        tree.focus_set()
 
     def show_inventory(self):
         """Jump to Inventory (the same screen Home > Inventory opens)."""
@@ -176,23 +329,51 @@ class RecipeListScreen(tk.Frame):
         other = "cost" if self.view == "recipe" else "recipe"
         self.app.show(RecipeListScreen, other)
 
-    def refresh(self):
-        self.tree.delete(*self.tree.get_children())
-        house = {i["recipe_id"] for i in self.app.db.list_items() if i.get("recipe_id")}
-        for r in self.app.db.list_recipes():
-            card = costing.cost_card(self.app.db, r["id"])
-            flag = ", ".join(card["contains"])          # 0.3.9: "Milk, Wheat"
-            tags = (("allergen",) if flag else ()) + \
-                (("prep",) if r.get("is_prep") or r["id"] in house else ())
-            self.tree.insert("", "end", iid=str(r["id"]), tags=tags,
-                             values=(r["name"], r["station"] or "", units.fmt(r["portions"]),
-                                     money(self.app, card["portion_cost"]),
-                                     money(self.app, card["selling_price"]), flag))
+    def refresh(self, first=False):
+        kept = None
+        sel = self.tree.selection() if not first else ()
+        if sel:
+            kept = sel[0]
+        for tree in self.trees.values():
+            tree.delete(*tree.get_children())
+        self._house = {i["recipe_id"] for i in self.app.db.list_items() if i.get("recipe_id")}
+        entries = []
+        for r in self.source():
+            vals, sort, tags = self.row_info(r)
+            entries.append((r, vals, sort, tags))
+        entries = self._sorted(entries)
+        self.where, self.index = {}, []
+        for r, vals, sort, tags in entries:
+            tab = self.tab_of(r)
+            iid = str(r["id"])
+            self.trees[tab].insert("", "end", iid=iid, tags=tags,
+                                   values=[vals.get(c[0], "") for c in self.cols])
+            self.where[iid] = tab
+        self.index = sorted(((str(r["id"]), vals["name"].casefold(),
+                              vals["category"].casefold()) for r, vals, s, t in entries),
+                            key=lambda x: x[1])
+        self.renumber()
+        self.show_sort_marks()
         # 0.3.15: coming back from a dish with its ‹ button, that dish's row is selected
         last = getattr(self.app, "last_recipe_id", None)
         self.app.last_recipe_id = None
-        if last is not None and self.tree.exists(str(last)):
-            restore_selection({"list": self.tree}, {"list": str(last)})
+        if last is not None and str(last) in self.where:
+            kept = str(last)
+        if first:
+            self._loading = True
+            mem = getattr(self.app, self.MEMORY, None)
+            if kept is not None and kept in self.where:
+                tab = self.where[kept]
+            elif mem in self.TABS:
+                tab = mem
+            else:
+                tab = next((t for t in self.TABS if self.trees[t].get_children()),
+                           self.TABS[0])
+            self.nb.select(self.TABS.index(tab))
+            self.update_idletasks()
+            self._loading = False
+        if kept is not None and kept in self.where:
+            self.go_to(kept)
         focus_list(self.tree)
         if hasattr(self, "search_var") and self.search_var.get().strip():
             self.jump_to_match()
@@ -203,11 +384,12 @@ class RecipeListScreen(tk.Frame):
         if name is None:
             return
         try:
-            rid = self.app.db.add_recipe(name, default=f"New {self.noun}")
+            rid = self.app.db.add_recipe(name, default=f"New {self.noun}",
+                                         **self.new_fields(self.current_tab()))
         except ValueError as e:
             messagebox.showerror("Cannot save", str(e), parent=self)
             return
-        self.app.show(DishScreen, rid, self.view)
+        self.open_recipe(rid)
 
     def selected(self):
         sel = self.tree.selection()
@@ -220,13 +402,16 @@ class RecipeListScreen(tk.Frame):
     def open(self):
         rid = self.selected()
         if rid:
-            self.app.show(DishScreen, rid, self.view)
+            self.open_recipe(rid)
 
     def delete(self):
         rid = self.selected()
         if not rid:
             return
         r = self.app.db.get_recipe(rid)
+        self.confirm_delete(rid, r)
+
+    def confirm_delete(self, rid, r):
         linked = self.app.db.house_item_for_recipe(rid)
         extra = (f"\n\nThe House-Made item '{linked['description']}' is linked to it. It will "
                  "lose its recipe cost until you type a cost or link another recipe."
@@ -238,7 +423,60 @@ class RecipeListScreen(tk.Frame):
 
 
 # ----------------------------------------------------------------------
+class RecipeBookScreen(RecipeListScreen):
+    """0.3.16 Recipe Book: its own list of uncosted recipes (typed lines, no Inventory, no
+    costs). Same tabs (Section only), search, # and Category columns."""
+    TABS = rules.RECIPE_SECTIONS
+    MEMORY = "book_tab"
+    SIDE_NOTE = "Recipes here are not costed or linked to Inventory."
+    LEGEND = ""
+
+    def __init__(self, parent, app):
+        super().__init__(parent, app, "recipe")
+
+    def screen_title(self):
+        return "Recipe Book"
+
+    def source(self):
+        return self.app.db.list_book_recipes()
+
+    def columns(self):
+        return [("n", "#", 38, "e"), ("name", "Recipe", 300, "w"),
+                ("category", "Category", 140, "w"), ("station", "Station", 140, "w"),
+                ("portions", "Portions", 80, "e")]
+
+    def build_top(self, top):
+        tk.Label(top, text="Recipe Book", font=(self.app.family, 20, "bold"), fg=CHARCOAL,
+                 bg=BG).pack(side="left", padx=8)
+
+    def row_info(self, r):
+        vals = dict(name=r["name"], category=r.get("category") or "",
+                    station=r["station"] or "", portions=units.fmt(r["portions"]))
+        return vals, dict(portions=r["portions"]), ()
+
+    def tab_of(self, r):
+        return rules.recipe_tab(dict(r, is_uncosted=1))
+
+    def new_fields(self, tab):
+        f = {"is_uncosted": 1}
+        if tab in rules.RECIPE_SECTIONS:
+            f["section"] = tab
+        return f
+
+    def open_recipe(self, rid):
+        self.app.show(BookScreen, rid, "recipe")
+
+    def confirm_delete(self, rid, r):
+        if confirm(self, "Delete recipe", f"Delete '{r['name']}'?\nThis cannot be undone."):
+            self.app.db.delete_recipe(rid)
+            self.refresh()
+
+
+# ----------------------------------------------------------------------
 class DishScreen(tk.Frame):
+    BOOK = False                   # True on a Recipe Book recipe (BookScreen)
+    BACK_TEXT = "‹ Recipes"
+
     def __init__(self, parent, app, recipe_id, view="recipe"):
         super().__init__(parent, bg=BG, padx=12, pady=12)
         self.app, self.rid, self.view = app, recipe_id, view
@@ -246,9 +484,9 @@ class DishScreen(tk.Frame):
         f = app.family
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x")
-        self.back_btn = ttk.Button(top, text="‹ Recipes",
+        self.back_btn = ttk.Button(top, text=self.BACK_TEXT,
                                    command=self.go_back,
-                                   width=button_width("‹ Recipes"), style="Small.TButton")
+                                   width=button_width(self.BACK_TEXT), style="Small.TButton")
         self.back_btn.pack(side="left")
         # 0.3.8: the right-hand buttons are packed first so a narrow window or a wide font
         # squeezes the name box, never "Scale…" or "Save PDF…"
@@ -261,17 +499,19 @@ class DishScreen(tk.Frame):
         # 0.3.11: jump to Inventory to fix an ingredient price, packed left of Scale
         # so it stays next to Recipe and is never hidden by a long title.
         # 0.3.13: Menu › sits right of Inventory ›, packed first so Inventory stays next to Recipe
-        self.menu_btn = hop_button(top, app, "menu", style="Small.TButton",
-                                   width=0)
-        self.menu_btn.pack(side="right", padx=(0, 4))
-        self.inv_btn = ttk.Button(top, text="Inventory ›", command=self.show_inventory,
-                                  style="Small.TButton", width=0)
-        self.inv_btn.pack(side="right", padx=(0, 4))
+        self.menu_btn = self.inv_btn = None
+        if not self.BOOK:        # 0.3.16: a Recipe Book recipe has no Inventory ›, Menu › or Cost Card
+            self.menu_btn = hop_button(top, app, "menu", style="Small.TButton",
+                                       width=0)
+            self.menu_btn.pack(side="right", padx=(0, 4))
+            self.inv_btn = ttk.Button(top, text="Inventory ›", command=self.show_inventory,
+                                      style="Small.TButton", width=0)
+            self.inv_btn.pack(side="right", padx=(0, 4))
         self.name_var = tk.StringVar(value=self.recipe["name"])
         self.view_btns = {}
         # Pack the view buttons on the right, just left of Inventory / Scale / Print /
         # Save PDF, so a long name never hides them.
-        for key, label in (("recipe", "Recipe"), ("cost", "Cost Card")):
+        for key, label in ((() if self.BOOK else (("recipe", "Recipe"), ("cost", "Cost Card")))):
             b = ttk.Button(top, text=label, command=lambda k=key: self.switch(k),
                            width=0, style="Small.TButton")
             b.pack(side="right", padx=(6, 0) if key == "cost" else (0, 4))
@@ -286,12 +526,14 @@ class DishScreen(tk.Frame):
         self.bind_save(name, "name", self.name_var)
         tools = tk.Frame(self, bg=BG)
         tools.pack(fill="x", pady=(6, 0))
+        self.tools = tools
         cb = ttk.Combobox(tools, textvariable=self.system, values=units.DISPLAY_SYSTEMS,
                           width=7, state="readonly")
-        cb.pack(side="right")
+        cb.pack(side="right", anchor="n")
         cb.bind("<<ComboboxSelected>>", lambda e: self.refresh())
         tk.Label(tools, text="Show units (display only):", bg=BG, fg=STEEL,
-                 font=(f, 10)).pack(side="right", padx=6)
+                 font=(f, 10)).pack(side="right", padx=6, anchor="n")
+        self.header_fields = None
 
         self.status = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(f, 10), anchor="w")
         self.body = tk.Frame(self, bg=BG)
@@ -557,6 +799,52 @@ class DishScreen(tk.Frame):
         self.status.config(text="")
         self.refresh()
 
+    def category_row(self, parent, row, col):
+        """0.3.16: Category, an editable drop-down (pick one or type your own)."""
+        from .ui_common import _bind_combo_grab
+        tk.Label(parent, text=title_case("Category"), bg=BG, fg=CHARCOAL,
+                 font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
+                                                  padx=(0, 4), pady=2)
+        self.category_var = tk.StringVar(value=self.recipe.get("category") or "")
+        mine = sorted({r.get("category") for r in (self.app.db.list_recipes()
+                                                    + self.app.db.list_book_recipes())
+                       if r.get("category")} - set(rules.RECIPE_CATEGORIES), key=str.casefold)
+        cb = ttk.Combobox(parent, textvariable=self.category_var, state="normal", width=12,
+                          values=list(rules.RECIPE_CATEGORIES) + mine,
+                          height=min(len(rules.RECIPE_CATEGORIES) + len(mine), 14))
+        _bind_combo_grab(cb)
+        cb.grid(row=row, column=col + 1, sticky="w", padx=(0, 14), pady=2)
+        self.category_cb = cb
+        self.bind_save(cb, "category", self.category_var)
+
+    def section_row(self, parent, row, col):
+        """0.3.16: Section, a one-pick drop-down that picks the Recipe Manager / Recipe Book tab."""
+        tk.Label(parent, text=title_case("Section"), bg=BG, fg=CHARCOAL,
+                 font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
+                                                  padx=(0, 4), pady=2)
+        self.section_var = tk.StringVar(value=self.recipe.get("section") or "Other")
+        cb = unit_combo(parent, self.section_var, rules.RECIPE_SECTIONS, width=11)
+        cb.grid(row=row, column=col + 1, sticky="w", padx=(0, 14), pady=2)
+        self.section_cb = cb
+        self.bind_save(cb, "section", self.section_var)
+
+    def refresh_tab_note(self):
+        """Say so when a tick box (not Section) decides which tab the recipe is on."""
+        note = getattr(self, "tab_note", None)
+        if note is None:
+            return
+        r = self.recipe
+        if r.get("is_prep"):
+            text = "Shown on the Prep tab while this is ticked."
+        elif r.get("is_batch"):
+            text = "Shown on the Batch / Catering tab while this is ticked."
+        else:
+            text = ""
+        try:
+            note.config(text=text)
+        except tk.TclError:
+            pass
+
     def flags_row(self, parent, row=2):
         """Prep and Batch / Catering are mutually exclusive checkboxes."""
         fr = tk.Frame(parent, bg=BG)
@@ -605,12 +893,15 @@ class DishScreen(tk.Frame):
 
     def switch(self, view):
         self.view = view
-        self.back_btn.configure(text="‹ Recipes")
+        self.back_btn.configure(text=self.BACK_TEXT)
         for k, b in self.view_btns.items():
             b.state(["pressed"] if k == view else ["!pressed"])
             b.configure(text=("● " if k == view else "") + ("Cost Card" if k == "cost" else "Recipe"))
         for w in self.body.winfo_children():
             w.destroy()
+        if self.header_fields is not None:      # 0.3.16: the Recipe header lives in the tools row
+            self.header_fields.destroy()
+            self.header_fields = None
         (self.build_cost if view == "cost" else self.build_recipe)()
         self.refresh()
         focus_list(self.lines)
@@ -739,18 +1030,28 @@ class DishScreen(tk.Frame):
 
     def build_recipe(self):
         f = self.app.family
-        fields = tk.Frame(self.body, bg=BG)
-        fields.pack(fill="x")
-        self.entry(fields, "Station", "station", width=16, numeric=False, row=0, col=0)
+        # 0.3.16: Station / Portions / Batch Yield / Hold At moved up into the row with
+        # Show units (which stays on the right). Under them: Category (under Station) and
+        # Section (under Portions), then the Prep and Batch / Catering tick boxes.
+        fields = tk.Frame(self.tools, bg=BG)
+        fields.pack(side="left", anchor="n")
+        self.header_fields = fields
+        self.entry(fields, "Station", "station", width=12, numeric=False, row=0, col=0)
         self.portions_row(fields, row=0, col=2)
         self.yield_row(fields, row=0, col=4)
-        self.entry(fields, "Hold at", "holding_temp", row=0, col=7)
+        self.entry(fields, "Hold at", "holding_temp", width=6, row=0, col=7)
         self.combo(fields, "holding_temp_unit", units.TEMP_UNITS, 0, 9, "°C")
-        self.flags_row(fields, row=1)
+        self.category_row(fields, row=1, col=0)
+        self.section_row(fields, row=1, col=2)
+        if not self.BOOK:
+            self.flags_row(fields, row=2)
+            self.tab_note = tk.Label(fields, text="", bg=BG, fg=STEEL, font=(f, 9))
+            self.tab_note.grid(row=1, column=4, columnspan=5, sticky="w")
 
         notes_box = tk.Frame(self.body, bg=BG)
         notes_box.pack(side="bottom", fill="x", pady=(8, 0))
-        tk.Label(notes_box, text="Notes (allergen details, label or shelf-life notes)", bg=BG,
+        tk.Label(notes_box, text=("Notes (allergens, shelf life, anything else)" if self.BOOK
+                                  else "Notes (allergen details, label or shelf-life notes)"), bg=BG,
                  fg=CHARCOAL, font=(f, 11, "bold")).pack(anchor="w", pady=(0, 2))
         self.notes = tk.Text(notes_box, height=4, font=(f, 11), wrap="word", relief="solid",
                              bd=1, highlightthickness=0)
@@ -775,7 +1076,7 @@ class DishScreen(tk.Frame):
         bar.pack(side="bottom", fill="x", pady=(6, 0))
         self.lines = self.make_tree(left, [("amt", "Amount", 100, "e"),
                                            ("name", "Ingredient", 200, "w")], height=4)
-        self.lines.tag_configure("text", foreground=STEEL)
+        self.lines.tag_configure("text", foreground=CHARCOAL if self.BOOK else STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
         row_menu(self.lines, self.line_menu_entries)
@@ -788,6 +1089,8 @@ class DishScreen(tk.Frame):
                                (bar2, "Edit", self.edit_line), (bar2, "Remove", self.remove_line),
                                (bar2, "Up", lambda: self.move_line(-1)),
                                (bar2, "Down", lambda: self.move_line(1))):
+            if self.BOOK and text == "Add Uncosted Line":   # 0.3.16: every Recipe Book line is typed
+                continue
             ttk.Button(row, text=text, command=cmd, style="Small.TButton", width=button_width(text)).pack(side="left", padx=(0, 4))
 
         right = tk.Frame(mid, bg=BG)
@@ -881,6 +1184,11 @@ class DishScreen(tk.Frame):
         v, u = units.display_safe(amount, unit, self.system.get(), pack_count)
         return v, u
 
+    def kshown(self, amount, unit, pack_count=None):
+        """0.3.16: a recipe line's amount in kitchen measures (tsp, tbsp, cup, qt, gal) when
+        Show units is U.S. Display only; costs and price-per-unit still use shown()."""
+        return units.kitchen_display(amount, unit, self.system.get(), pack_count)
+
     def refresh(self):
         db = self.app.db
         purchase.sync_auto_portions(db, self.rid)
@@ -895,8 +1203,8 @@ class DishScreen(tk.Frame):
             for c in card["lines"]:
                 if not c.get("costed", True):
                     if c["amount"] is not None and c["unit"]:
-                        v, u = self.shown(c["amount"], c["unit"])
-                        qty, size = units.fmt(v), u
+                        v, u = self.kshown(c["amount"], c["unit"])
+                        qty, size = units.kitchen_amount(v, u), u
                     else:
                         qty, size = "", ""
                     amt = f"{qty} {size}".strip()
@@ -908,8 +1216,9 @@ class DishScreen(tk.Frame):
                 v, u = self.shown(c["amount"], c["unit"], c["pack_count"])
                 uc = (None if c["unit_cost"] is None else
                       c["unit_cost"] * units.convert(1.0, u, c["unit"], c["pack_count"]))
+                kv, ku = self.kshown(c["amount"], c["unit"], c["pack_count"])
                 self.lines.insert("", "end", iid=str(c["line"]["id"]), values=(
-                    c["name"], f"{units.fmt(v)} {u}".strip(),
+                    c["name"], f"{units.kitchen_amount(kv, ku)} {ku}".strip(),
                     "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
                     rules.unit_cost_text(uc, u, self.app.db.currency()),
                     money(self.app, c["total"]), "★" if c["main"] else ""))
@@ -941,16 +1250,17 @@ class DishScreen(tk.Frame):
             for ln in db.list_lines(self.rid):
                 if ln["kind"] == "costed":
                     c = costed[ln["id"]]
-                    v, u = self.shown(c["amount"], c["unit"], c["pack_count"])
+                    v, u = self.kshown(c["amount"], c["unit"], c["pack_count"])
                     self.lines.insert("", "end", iid=str(ln["id"]),
-                                      values=(f"{units.fmt(v)} {u}", c["name"]))
+                                      values=(f"{units.kitchen_amount(v, u)} {u}", c["name"]))
                 else:
                     amt = ""
                     if ln.get("amount") and ln.get("unit"):
-                        v, u = self.shown(ln["amount"], ln["unit"])
-                        amt = f"{units.fmt(v)} {u}"
+                        v, u = self.kshown(ln["amount"], ln["unit"])
+                        amt = f"{units.kitchen_amount(v, u)} {u}"
                     self.lines.insert("", "end", iid=str(ln["id"]), tags=("text",),
-                                      values=(amt, ln["text"] + "   (not costed)"))
+                                      values=(amt, ln["text"] + ("" if self.BOOK
+                                                                 else "   (not costed)")))
             ssel = self.steps.selection()
             self.steps.delete(*self.steps.get_children())
             wrap_w = max(int(self.steps.column("text", "width") or 200) - 12, 160)
@@ -970,6 +1280,7 @@ class DishScreen(tk.Frame):
         self.reselect(self.lines, sel)
         self.refresh_yield()
         self.refresh_portions()
+        self.refresh_tab_note()
         self.apply_serving_lock()
 
     def serving_locked(self):
@@ -1536,10 +1847,14 @@ class StepDialog(tk.Toplevel):
 class UncostedDialog(tk.Toplevel):
     """An uncosted line: the ingredient as text, with an optional amount and unit
     (for example 750 mL  Water). It is not costed, but it scales with the dish."""
+    TITLES = ("Add Uncosted Line", "Edit Uncosted Line")
+    LINE_LABEL = "Line (for example: Water, or salt and pepper to taste)"
+    HINT = "An amount lets this line scale with the dish. It is never costed."
+
     def __init__(self, screen, line):
         super().__init__(screen.app)
         self.screen, self.line, self.db = screen, line, screen.app.db
-        self.title("Edit Uncosted Line" if line else "Add Uncosted Line")
+        self.title(self.TITLES[1] if line else self.TITLES[0])
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         f = screen.app.family
@@ -1547,7 +1862,7 @@ class UncostedDialog(tk.Toplevel):
         self.amount = tk.StringVar(value=units.fmt(line["amount"]).replace(",", "")
                                    if line and line.get("amount") else "")
         self.unit = tk.StringVar(value=(line.get("unit") or "") if line else "")
-        tk.Label(self, text="Line (for example: Water, or salt and pepper to taste)",
+        tk.Label(self, text=self.LINE_LABEL,
                  bg=BG, font=(f, 11)).grid(row=0, column=0, columnspan=3, sticky="w")
         e = ttk.Entry(self, textvariable=self.text, width=46)
         e.grid(row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
@@ -1556,7 +1871,7 @@ class UncostedDialog(tk.Toplevel):
         ttk.Entry(self, textvariable=self.amount, width=10).grid(row=2, column=1, sticky="w")
         self.unit_cb = unit_combo(self, self.unit, [""] + list(units.MASTER_UNITS), width=7)
         self.unit_cb.grid(row=2, column=2, sticky="w", padx=8)
-        tk.Label(self, text="An amount lets this line scale with the dish. It is never costed.",
+        tk.Label(self, text=self.HINT,
                  bg=BG, fg=STEEL, font=(f, 10)).grid(row=3, column=0, columnspan=3, sticky="w",
                                                      pady=(6, 0))
         bar = tk.Frame(self, bg=BG)
@@ -1581,6 +1896,73 @@ class UncostedDialog(tk.Toplevel):
             return
         self.destroy()
         self.screen.refresh()
+
+
+class BookLineDialog(UncostedDialog):
+    """0.3.16 Recipe Book: an ingredient is typed (amount + unit + name), never linked to
+    Inventory. The amount and unit make it scale and print."""
+    TITLES = ("Add Ingredient", "Edit Ingredient")
+    LINE_LABEL = "Ingredient (for example: Green beans, trimmed)"
+    HINT = ("Type the amount and unit so the line scales with Scale… and prints.\n"
+            "Leave the amount blank for a line like 'salt to taste'.")
+
+
+class BookScreen(DishScreen):
+    """0.3.16 Recipe Book recipe page: the Recipe view of a dish with typed ingredients only.
+    No Cost Card, Inventory ›, Menu ›, Add Uncosted Line, Prep / Batch tick boxes or Contains bar
+    (allergens go in Notes)."""
+    BOOK = True
+    BACK_TEXT = "‹ Recipe Book"
+
+    def __init__(self, parent, app, recipe_id, view="recipe"):
+        super().__init__(parent, app, recipe_id, "recipe")
+
+    def go_back(self):
+        self.app.last_recipe_id = self.rid
+        self.app.show(RecipeBookScreen)
+
+    def make_contains(self, parent):
+        box = tk.Frame(parent, bg=BG)          # no Contains bar here
+        self.contains = tk.Label(box, text="", bg=BG)
+        return box
+
+    def show_contains(self, names):
+        pass
+
+    def add_costed(self):
+        BookLineDialog(self, None)
+
+    add_text = add_costed
+
+    def edit_line(self):
+        lid = self.selected(self.lines)
+        if lid is not None:
+            BookLineDialog(self, self.app.db.get_line(lid))
+
+    def insert_line(self, where):
+        ref = self.selected(self.lines)
+        if ref is None:
+            return None
+        before = {ln["id"] for ln in self.app.db.list_lines(self.rid)}
+        dlg = BookLineDialog(self, None)
+
+        def placed(e):
+            if e.widget is not dlg:
+                return
+            new = [ln["id"] for ln in self.app.db.list_lines(self.rid) if ln["id"] not in before]
+            if new and self.winfo_exists():
+                self.app.db.place_line(new[0], ref, where)
+                self.refresh()
+                if self.lines.exists(str(new[0])):
+                    self.lines.selection_set(str(new[0]))
+        dlg.bind("<Destroy>", placed, add="+")
+        return dlg
+
+    def line_menu_entries(self, iid):
+        if not iid:
+            return [("Add Ingredient", self.add_costed)]
+        return order_entries(list(self.lines.get_children()), iid, self.edit_line,
+                             self.remove_line, self.insert_line, self.move_line, [])
 
 
 class ScaleDialog(tk.Toplevel):
@@ -1633,9 +2015,11 @@ class ScaleDialog(tk.Toplevel):
         bar.grid(row=7, column=0, columnspan=3, sticky="w", pady=(12, 0))
         ttk.Button(bar, text="Save Scaled Recipe PDF…",
                    command=lambda: self.out("recipe")).pack(side="left")
-        ttk.Button(bar, text="Save Scaled Cost Card PDF…",
-                   command=lambda: self.out("cost")).pack(side="left", padx=8)
-        ttk.Button(bar, text="Close", command=self.destroy).pack(side="left")
+        if not screen.BOOK:          # 0.3.16: a Recipe Book recipe has no Cost Card
+            ttk.Button(bar, text="Save Scaled Cost Card PDF…",
+                       command=lambda: self.out("cost")).pack(side="left", padx=8)
+        ttk.Button(bar, text="Close", command=self.destroy).pack(
+            side="left", padx=(8, 0) if screen.BOOK else 0)
         self.bind("<Escape>", lambda e: self.destroy())
         self.amount.trace_add("write", lambda *a: self.update_math())
         self.unit.trace_add("write", lambda *a: self.update_math())
@@ -1700,16 +2084,21 @@ class ScaleDialog(tk.Toplevel):
             + ("" if same else f" ({units.fmt(new_in_orig)} {m['unit']})")
             + f" ÷ {units.fmt(m['amount'])} {m['unit']} = {units.fmt(k)}"))
         for ln in costing.scaled_lines(self.db, self.screen.rid, k):
+            # 0.3.16: a tsp / tbsp / cup line steps up or down (3 tsp x 4 = 12 tsp -> 4 tbsp);
+            # every other unit stays as typed. Display only.
+            ov, ou = units.kitchen_display(ln["amount"], ln["unit"])
+            nv, nu = units.kitchen_display(ln["scaled"], ln["unit"])
             self.prev.insert("", "end", values=(
-                ln["name"] + ("" if ln["costed"] else "  (not costed)"),
-                f"{units.fmt(ln['amount'])} {ln['unit']}",
-                f"{units.fmt_amount(ln['scaled'])} {ln['unit']}"))
+                ln["name"] + ("" if ln["costed"] or self.screen.BOOK else "  (not costed)"),
+                f"{units.kitchen_amount(ov, ou)} {ou}",
+                f"{units.kitchen_amount(nv, nu, scaled=True)} {nu}"))
         card = costing.cost_card(self.db, self.screen.rid, k)
         extra = ""
         if card["yield_amount"]:
             extra = f"   ·   Batch yield: {units.fmt_amount(card['yield_amount'])} {card['yield_unit']}"
-        self.totals.config(text=f"Portions: {units.fmt_amount(card['portions'])}{extra}"
-                           f"   ·   Food total: {money(self.screen.app, card['food_total'])}")
+        food = ("" if self.screen.BOOK else
+                f"   ·   Food total: {money(self.screen.app, card['food_total'])}")
+        self.totals.config(text=f"Portions: {units.fmt_amount(card['portions'])}{extra}{food}")
 
     def out(self, view):
         try:

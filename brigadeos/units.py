@@ -158,6 +158,141 @@ def display_safe(amount, unit, system="Metric", pack_count=None):
         return amount, normalize(unit)
 
 
+# 0.3.16: kitchen measures for RECIPE LINES only. In U.S., a volume reads in the unit a cook
+# would pick up: tsp, tbsp, cup, qt, gal (3 tsp = 1 tbsp, 16 tbsp = 1 cup, 4 cup = 1 qt,
+# 4 qt = 1 gal). display() is NOT changed; Inventory, purchase, Edit Item Total and every
+# price-per-unit still use it (gal / fl oz). Display only: stored amounts never change.
+KITCHEN_UNITS = ("tsp", "tbsp", "cup")
+# The middle range (from 1/3 cup up to the quart) reads in cups or in fl oz. ONE switch:
+# set KITCHEN_MIDDLE to "cup" (default) or "fl oz". tsp / tbsp below it and qt / gal above it
+# are the same either way.
+KITCHEN_MIDDLE = "cup"
+
+
+def _kitchen_steps(own_unit=False):
+    """Where each step up begins, counted in tsp (1 tbsp = 3, 1/3 cup = 16, 1 qt = 192,
+    2 qt = 384, 1 gal = 768). Cups start at 1/3 cup, so 4 tbsp stays 4 tbsp and 1/4 cup is
+    not shown as 0.25 cup. With cups, quarts start at 2 qt (8 cup), so 1000 mL reads
+    4.23 cup, not 1.06 qt. With fl oz, quarts start at 1 qt (32 fl oz)."""
+    if own_unit:        # a line kept in its own unit (Scale dialog): tsp, tbsp and cup only
+        return ((16.0, "cup"), (3.0, "tbsp"))
+    qt = 192.0 if KITCHEN_MIDDLE == "fl oz" else 384.0
+    return ((768.0, "gal"), (qt, "qt"), (16.0, KITCHEN_MIDDLE), (3.0, "tbsp"))
+
+
+def kitchen_display(amount, unit, system=None, pack_count=None):
+    """Display-only, for recipe lines. Like display_safe(), but a volume steps to the most
+    readable kitchen unit. system "U.S.": any volume (mL, fl oz, qt ...). system None: the line
+    stays in its own unit, except tsp / tbsp / cup, which step up or down (never past cup) (3 tsp x 4 = 12 tsp
+    shows 4 tbsp). Metric is unchanged (mL / L), weight and counts are unchanged, and weight
+    and volume never mix."""
+    if amount is None or blank_unit(unit):
+        return display_safe(amount, unit, system or "Metric", pack_count)
+    u = normalize(unit)
+    if u in MILLILITERS and (system == "U.S." or (system is None and u in KITCHEN_UNITS)):
+        tsp = amount * MILLILITERS[u] / MILLILITERS["tsp"]
+        for start, name in _kitchen_steps(own_unit=system is None):
+            if abs(tsp) + 1e-9 >= start:
+                return tsp * MILLILITERS["tsp"] / MILLILITERS[name], name
+        return tsp, "tsp"
+    if system is None:
+        return amount, u
+    return display_safe(amount, unit, system, pack_count)
+
+
+# 0.3.16 (Derrek, 3:46 PM): recipe ingredient lines are rounded the way a cook measures.
+# Display only, and only where kitchen_display() is used. units.display() is not touched.
+from fractions import Fraction as _F
+_TSP_FRACS = (_F(1, 8), _F(1, 4), _F(3, 8), _F(1, 2), _F(5, 8), _F(3, 4), _F(7, 8))
+_TBSP_FRACS = (_F(1, 4), _F(1, 3), _F(1, 2), _F(2, 3), _F(3, 4))
+_CUP_FRACS = (_F(1, 4), _F(1, 3), _F(1, 2), _F(2, 3), _F(3, 4))
+
+
+
+def _nearest_multiple(v, step):
+    """v rounded to the nearest multiple of step, half rounding up."""
+    import math
+    return math.floor(v / step + 0.5) * step
+
+
+def _fraction_text(v, fractions, step=None):
+    """'1 1/2', '2/3', '2'. The nearest whole number plus one of the given fractions (or a
+    whole number). step: a fixed grid instead (1/4 for oz, lb, qt, gal). Ties round up.
+    A nonzero amount never reads 0: it reads the smallest fraction. ASCII only, normal space."""
+    from fractions import Fraction
+    a = abs(v)
+    whole = int(a)
+    cands = {Fraction(whole), Fraction(whole + 1)}
+    if step:
+        k = 1
+        while k * step < 1:
+            cands.add(Fraction(whole) + k * step)
+            k += 1
+    else:
+        for f in fractions:
+            cands.add(Fraction(whole) + f)
+    best = min(sorted(cands), key=lambda c: (abs(float(c) - a), -c))
+    if best == 0 and a > 0:
+        best = min(c for c in cands if c > 0)
+    sign = "-" if v < 0 else ""
+    w = int(best)
+    rem = best - w
+    if rem == 0:
+        return f"{sign}{w}"
+    part = f"{rem.numerator}/{rem.denominator}"
+    return f"{sign}{w} {part}" if w else f"{sign}{part}"
+
+
+def _round_half_up(v, places):
+    from decimal import Decimal, ROUND_HALF_UP
+    q = Decimal(1).scaleb(-places)
+    return float(Decimal(repr(v)).quantize(q, rounding=ROUND_HALF_UP))
+
+
+def kitchen_amount(v, unit, scaled=False):
+    """The number part of a recipe line as shown (see kitchen_display). U.S.: tsp in eighths,
+    tbsp and cup in thirds / quarters, oz and fl oz to 1/4 from 1 up and 1/8 below 1, lb / qt /
+    gal to 1/4. Metric: g whole from 10 g up, one decimal below 10 g; kg and L up to 2 decimals;
+    mL whole. Counts keep the earlier fmt / fmt_amount rounding. Never 0 for a nonzero amount."""
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return v
+    u = normalize(unit)
+    if u == "tsp":
+        return _fraction_text(v, _TSP_FRACS)
+    if u in ("tbsp", "cup"):
+        return _fraction_text(v, _TBSP_FRACS if u == "tbsp" else _CUP_FRACS)
+    if u in ("oz", "fl oz"):
+        if abs(v) >= 1 or v == 0:
+            return _fraction_text(v, None, step=_F(1, 4))      # 1/4 from 1 oz up
+        return _fraction_text(v, None, step=_F(1, 8))   # eighths below 1 oz, never 0
+    if u in ("lb", "qt", "gal"):
+        return _fraction_text(v, None, step=_F(1, 4))
+    if u == "g":
+        places = 0 if abs(v) >= 10 else 1
+        r = _round_half_up(v, places)
+        if r == 0 and v != 0:
+            r = 0.1 if v > 0 else -0.1
+        return _plain(r)
+    if u == "mL":
+        r = _round_half_up(v, 0)
+        if r == 0 and v != 0:
+            r = 1.0 if v > 0 else -1.0
+        return _plain(r)
+    if u in ("kg", "L", "cL"):
+        r = _round_half_up(v, 2)
+        if r == 0 and v != 0:
+            r = 0.01 if v > 0 else -0.01
+        return _plain(r)
+    return (fmt_amount if scaled else fmt)(v)
+
+
+def _plain(r):
+    s = f"{r:,.2f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
 def display(amount, unit, system="Metric", pack_count=None):
     """Display-only conversion. Never changes stored numbers."""
     if amount is None:

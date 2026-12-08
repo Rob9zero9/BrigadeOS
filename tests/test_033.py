@@ -250,8 +250,8 @@ class ScaleBoxCiabatta(unittest.TestCase):
         rows = {dlg.prev.item(i, "values")[0].replace("  (not costed)", ""):
                 dlg.prev.item(i, "values") for i in dlg.prev.get_children()}
         self.assertIn("750 g", rows["Water"][2])
-        self.assertIn("6.67 g", rows["Yeast"][2])
-        self.assertIn("41.7 g", rows["Olive Oil"][2])
+        self.assertIn("6.7 g", rows["Yeast"][2])    # 0.3.16: Scale dialog rounds g under 10 to 1 decimal
+        self.assertIn("42 g", rows["Olive Oil"][2])    # 0.3.16: Scale dialog rounds g from 10 g up to whole grams
         self.assertIn("10 g", rows["Sea Salt"][2])
         tot = dlg.totals.cget("text")
         self.assertIn("1,808 g", tot)

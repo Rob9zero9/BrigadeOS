@@ -16,7 +16,7 @@ EDIT_ITEM_IMAGE = os.path.join(ASSETS, "help_edit_item.png")
 INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
          "computer only. Nothing goes on the internet and nothing is sent anywhere. "
          "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Menu, Inventory "
-         "Count, Order Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS. "
+         "Count, Order Sheet, Baker's Percentage, Recipe Book, Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
 SETUP = [
@@ -44,7 +44,17 @@ SETUP = [
      "cross-contact note (shared fryer, shared grill) above Step 1 if you need one. "
      "Double-click a step to edit it, or right-click a step to edit, delete, insert a step "
      "above or below, or move it. In the list, Italics = Prep / House-Made: a recipe ticked "
-     "Prep / Sub-Recipe, or one that makes a House-Made inventory item, is shown in italics."),
+     "Prep / Sub-Recipe, or one that makes a House-Made inventory item, is shown in italics. "
+     "The list has tabs like Inventory: Mains, Appetizers, Sides, Desserts, Beverages, "
+     "Batch / Catering, Prep and Other. On the Recipe page, Section (under Portions) picks "
+     "the tab, and Category (under Station) is a drop-down you can also type in (Beef, "
+     "Chicken, Soup, Holiday ...). Category shows as a column, and the Search box finds it too. "
+     "Click a column heading to sort by it. The narrow # column is only the row's place in "
+     "the list; it changes when you sort, change tab or search. A ticked Prep / Sub-Recipe box "
+     "puts the recipe on the Prep tab and a ticked Batch / Catering box puts it on the Batch / "
+     "Catering tab, whatever its Section is. Untick it and it goes back to its Section's tab. "
+     "(They cannot both be ticked; if an older file had both, Prep wins.) Older recipes start "
+     "in Other with no Category."),
     ("Cost Cards",
      "The same dish, shown as a cost card. It is one record, so changing an amount on the "
      "recipe changes the cost card too. The back button says ‹ Recipes on both the Cost Card "
@@ -162,6 +172,17 @@ NEW_036 = [
     "Right-click any typing box (Description, Vendor, SDS, Notes ...) for Cut, Copy, Paste "
     "and Select All. In a unit list, type a letter to jump to it (c for cs, fl for fl oz). "
     "Numbers can have thousands commas: 2,890 is read as 2890.",
+    "Recipe Book (home menu, under Baker's Percentage): a recipe database that is not "
+    "costed and not tied to Inventory, for recipes you only want to keep, scale and print. "
+    "It has the same tabs (one per Section), Search, # and Category columns as Recipe "
+    "Manager, with New Recipe, Open and Delete. Its recipe page looks like the Recipe page "
+    "(Station, Portions, Batch Yield, Hold At, Category, Section, Ingredients, Method with "
+    "temperature and time, Cross-contact, Notes) but has no Cost Card, Inventory ›, Menu ›, "
+    "Prep or Batch tick boxes. Every ingredient is typed: amount, unit and name, so Scale… "
+    "and Print / Save PDF… work. Put allergens in Notes. Recipe Book recipes never appear in "
+    "Recipe Manager, Cost Cards, Menu or the Order Sheet and are never turned into costed "
+    "recipes for you; to cost one, add its ingredients to Inventory and type it again in "
+    "Recipe Manager.",
     "Baker's Percentage (home menu): type the weights and the % works out as you type. "
     "Flour is 100%; every other ingredient is its weight ÷ the flour weight × 100.",
     "Korean won: pick ₩ in Settings. Prices show in whole won, like ₩1,395, always "
@@ -177,6 +198,15 @@ UNITS_HELP = [
      "(block), chb (chub), #10 cn, plus half cs, keg and half keg. Older files with the long "
      "names (case, each, bottle ...) are switched over by themselves when they open. Recipe "
      "lines also have tsp, tbsp, cup and pt. "
+     "With Show units on U.S., a recipe's volume lines (and scaled lines, on screen and in "
+     "the PDFs) read in kitchen measures: tsp, tbsp, cup, qt, gal. 12 tsp shows 4 tbsp, 48 "
+     "tsp shows 1 cup, and 3 tsp x 4 shows 4 tbsp. Metric keeps mL and L, weight is "
+     "unchanged, and Inventory, prices and the Total line under Bought As still use fl oz and "
+     "gal. Only the display changes; the amount you typed is kept, and Edit shows it exactly. "
+     "Recipe lines are rounded the way a cook measures: tsp in eighths, tbsp and cup in "
+     "quarters and thirds (0.507 cup shows 1/2 cup, 6.34 cup shows 6 1/3 cup), oz to 1/4 "
+     "from 1 oz up, lb, qt and gal to 1/4. In Metric, g is whole from 10 g and one decimal "
+     "below 10 g, mL is whole, and kg and L have up to 2 decimals. "
      "If you pick a unit that cannot be costed (cups of flour, or ea without a pack or "
      "label weight), you can still choose it; a plain message explains what is needed."),
     ("Weight and volume do not mix.",

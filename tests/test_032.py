@@ -453,7 +453,8 @@ class Scaling(unittest.TestCase):
         pdf.recipe_pdf(db, r, path, "U.S.", k)
         data = open(path, "rb").read()
         self.assertTrue(data.startswith(b"%PDF"))
-        for want in (b"(5 lb)", b"(7.5 ea)", b"(1.98 qt)"):   # 2.5 x 2 lb / 3 each / 750 ml
+        # 2.5 x 2 lb / 3 each / 750 ml; 0.3.16: U.S. volume on a recipe line reads in cups
+        for want in (b"(5 lb)", b"(7.5 ea)", b"(8 cup)"):
             self.assertIn(want, data)
         pdf.cost_card_pdf(db, r, path, "U.S.", k)
         self.assertTrue(open(path, "rb").read().startswith(b"%PDF"))

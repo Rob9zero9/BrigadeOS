@@ -270,7 +270,7 @@ class HomeAndToggles(unittest.TestCase):
             labels = [b.cget("text") for b in app.current.menu_buttons]
             self.assertEqual(labels[2], "Cost Cards")
             self.assertEqual(labels[3], "Menu")
-            self.assertEqual(len(labels), 9)
+            self.assertEqual(len(labels), 10)       # 0.3.16: Recipe Book under Baker's %
             for b in app.current.menu_buttons:
                 self.assertTrue(fully_visible(app, b), b.cget("text"))
             _button(app.current, "Menu").invoke()
@@ -436,7 +436,7 @@ class MenuScreenTests(unittest.TestCase):
                              "Dec 2026")
             self.assertIn("Sales period: Dec 2026", texts(app.current))
             tree = app.current.trees["Mains"]
-            classes = {tree.item(i, "values")[0]: tree.item(i, "values")[-1]
+            classes = {tree.set(i, "name"): tree.item(i, "values")[-1]       # 0.3.16: # is first
                        for i in tree.get_children()}
             self.assertEqual(classes["Steak Frites"], "Star")
             self.assertEqual(classes["House Salad"], "Dog")

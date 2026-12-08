@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.15-beta
+# BrigadeOS 0.3.16-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.13 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.16 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.15-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.16-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -81,7 +81,21 @@ handled in **Settings & Backup**. To use a different file, set the
 ## What it does
 
 **Home menu.** Inventory, Recipe Manager, Cost Cards, Menu, Inventory Count, Order
-Sheet, Baker's Percentage, Settings & Backup, How to Use BrigadeOS.
+Sheet, Baker's Percentage, Recipe Book, Settings & Backup, How to Use BrigadeOS.
+
+**Recipe tabs, Category and Section.** Recipe Manager and Cost Cards have tabs like
+Inventory: Mains, Appetizers, Sides, Desserts, Beverages, Batch / Catering, Prep and
+Other. On a recipe's page, **Section** picks the tab and **Category** (Beef, Chicken,
+Soup, Holiday ... or your own word) is shown as a column; Search finds both, across all
+tabs. A ticked Prep / Sub-Recipe box puts the recipe on the Prep tab and a ticked
+Batch / Catering box on the Batch / Catering tab; unticked, it goes back to its Section's
+tab. Click a heading to sort. The narrow **#** column on Recipe Manager, Cost Cards,
+Recipe Book, Inventory and Menu is only the row's place in the list.
+
+**Recipe Book.** A recipe database that is not costed and not linked to Inventory (home
+menu, under Baker's Percentage): the same tabs, Search, # and Category, and a recipe page
+like the Recipe view with typed ingredients (amount, unit, name). Scale…, Print and
+Save PDF… work. Its recipes stay out of Recipe Manager, Cost Cards, Menu and the Order Sheet.
 
 **Labels.** Every label and column header is in Title Case, and every list
 column is wide enough to show its whole header.

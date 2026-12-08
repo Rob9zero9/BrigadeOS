@@ -144,8 +144,9 @@ class Migration(unittest.TestCase):
                 before[row["id"]] = dict(row)
             con.close()
             db = Database(path)
-            self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 14)
-            self.assertEqual(SCHEMA_VERSION, 14)
+            self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0],
+                             SCHEMA_VERSION)                    # 0.3.16: now 15
+            self.assertGreaterEqual(SCHEMA_VERSION, 14)
             cols = {r_["name"] for r_ in db.conn.execute("PRAGMA table_info(items)")}
             self.assertIn("case_count", cols)
             self.assertIn("case_unit", cols)
@@ -832,10 +833,14 @@ class Polish(unittest.TestCase):
         self.assertEqual(scr.legend.cget("text"), "Italics = Prep / House-Made")
         self.assertTrue(fully_visible(self.app, scr.legend))
         self.assertIn("italic", str(scr.tree.tag_configure("prep", "font")))
-        tags = {scr.tree.item(i, "values")[0] if scr.tree.item(i, "values") else i:
-                scr.tree.item(i, "tags") for i in scr.tree.get_children()}
-        by_id = {str(r_): scr.tree.item(str(r_), "tags") for r_ in (p, h, d)
-                 if scr.tree.exists(str(r_))}
+        # 0.3.16: the list has tabs: Salsa Verde is on Prep, the others on Other
+        trees = list(scr.trees.values())
+        by_id = {}
+        for r_ in (p, h, d):
+            for tr in trees:
+                if tr.exists(str(r_)):
+                    by_id[str(r_)] = tr.item(str(r_), "tags")
+        tags = {}
         if len(by_id) == 3:
             self.assertIn("prep", by_id[str(p)])
             self.assertIn("prep", by_id[str(h)])
@@ -929,7 +934,7 @@ class Version(unittest.TestCase):
         from brigadeos import __version__
         self.assertGreaterEqual(tuple(int(x) for x in __version__.split("-")[0].split(".")),
                                 (0, 3, 14))
-        self.assertEqual(SCHEMA_VERSION, 14)
+        self.assertGreaterEqual(SCHEMA_VERSION, 14)
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
         self.assertLess(log.index("## 0.3.14-beta"), log.index("## 0.3.13-beta"))
         for name in ("README.md", "INSTALL.md"):

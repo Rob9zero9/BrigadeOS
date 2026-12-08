@@ -246,9 +246,14 @@ def _scaled_note(card):
             f"printed {datetime.date.today().isoformat()}  ·  the saved dish is unchanged")
 
 
-def _shown(amount, unit, system, pack_count=None, scaled=False):
+def _shown(amount, unit, system, pack_count=None, scaled=False, kitchen=False):
     """'250 g'. A serving size or yield saved without a unit prints as just the number
-    (Fix after 0.3.9: it used to stop the whole printout with "Unknown unit 'None'")."""
+    (Fix after 0.3.9: it used to stop the whole printout with "Unknown unit 'None'").
+    0.3.16: kitchen=True is for a recipe's ingredient lines only: U.S. volume prints in
+    tsp / tbsp / cup / qt / gal."""
+    if kitchen:
+        v, u = units.kitchen_display(amount, unit, system, pack_count)
+        return f"{units.kitchen_amount(v, u, scaled)} {u}".rstrip()
     v, u = units.display_safe(amount, unit, system, pack_count)
     return f"{(units.fmt_amount if scaled else units.fmt)(v)} {u}".rstrip()
 
@@ -264,6 +269,8 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     pdf = PDF(size or db.page_size())
     W = pdf.size[0]
     sub = ["Recipe"]
+    if r.get("category"):                       # 0.3.16
+        sub.append(f"Category: {r['category']}")
     if r.get("station"):
         sub.append(f"Station: {r['station']}")
     if card["yield_amount"]:
@@ -286,12 +293,12 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             c = costed[ln["id"]]
             pdf.text(MARGIN + 110, pdf.y, c["name"], 10.5)
             pdf.text(MARGIN + 95, pdf.y, _shown(c["amount"], c["unit"], system, c["pack_count"],
-                                                scaled=factor != 1),
+                                                scaled=factor != 1, kitchen=True),
                      10.5, bold=True, align="right")
         else:
             if ln.get("amount") and ln.get("unit"):     # an uncosted line with an amount
                 pdf.text(MARGIN + 95, pdf.y, _shown(ln["amount"] * factor, ln["unit"], system,
-                                                    None, scaled=factor != 1),
+                                                    None, scaled=factor != 1, kitchen=True),
                          10.5, bold=True, align="right")
             pdf.text(MARGIN + 110, pdf.y, ln["text"], 10.5, color=STEEL)
         pdf.y -= 15
@@ -376,12 +383,13 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
         if not c.get("costed", True):
             name = c["name"] + "  (covered by Q-factor)"
             if c["amount"] is not None and c["unit"]:
-                v, u = units.display_safe(c["amount"], c["unit"], system)
-                qty = (units.fmt_amount if card["factor"] != 1 else units.fmt)(v)
+                v, u = units.display_safe(c["amount"], c["unit"], system)   # price-per-unit unit
+                kv, ku = units.kitchen_display(c["amount"], c["unit"], system)
+                qty = units.kitchen_amount(kv, ku, scaled=card["factor"] != 1)
             else:
-                v, u, qty = None, "", ""
+                v, u, qty, ku = None, "", "", ""
             pdf.text(MARGIN, pdf.y, name, 10, color=STEEL)
-            pdf.text(AX, pdf.y, (f"{qty} {u}".strip() if qty or u else ""), 10, align="right")
+            pdf.text(AX, pdf.y, (f"{qty} {ku}".strip() if qty or ku else ""), 10, align="right")
             pdf.text(UX, pdf.y, _money(cur, 0) + (f"/{u}" if u else ""), 10,
                      align="right")
             pdf.text(W - MARGIN, pdf.y, _money(cur, 0), 10, align="right")
@@ -395,7 +403,8 @@ def cost_card_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
             except units.UnitError:
                 uc = c["unit_cost"] if u == units.normalize(c["unit"]) else None
         pdf.text(MARGIN, pdf.y, name, 10)
-        amt = f"{(units.fmt_amount if card['factor'] != 1 else units.fmt)(v)} {u}".strip()
+        kv, ku = units.kitchen_display(c["amount"], c["unit"], system, c["pack_count"])
+        amt = f"{units.kitchen_amount(kv, ku, scaled=card['factor'] != 1)} {ku}".strip()
         pdf.text(AX, pdf.y, amt, 10, align="right")
         pdf.text(YX, pdf.y, "—" if c.get("yield_pct") is None else units.fmt(c["yield_pct"]),
                  10, align="right")

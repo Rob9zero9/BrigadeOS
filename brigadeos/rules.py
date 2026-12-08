@@ -115,6 +115,7 @@ MENU = [
     ("Inventory Count", True),
     ("Order Sheet", True),
     ("Baker's Percentage", True),
+    ("Recipe Book", True),
     ("Settings & Backup", True),
     ("How to Use BrigadeOS", True),
 ]
@@ -423,3 +424,29 @@ def join_allergens(names):
     big = [a for a in BIG_9 if a in names]
     own = sorted((a for a in names if a not in BIG_9), key=str.lower)
     return ", ".join(big + own)
+
+
+# ---- 0.3.16: Recipe Manager / Recipe Book tabs --------------------------------------
+# Section is a one-pick dropdown (Menu page names). Prep / Sub-Recipe and Batch / Catering are
+# the existing tick boxes; a ticked box wins over Section (Prep first if somehow both).
+RECIPE_SECTIONS = ["Mains", "Appetizers", "Sides", "Desserts", "Beverages", "Other"]
+TAB_BATCH = "Batch / Catering"
+TAB_PREP = "Prep"
+RECIPE_TABS = ["Mains", "Appetizers", "Sides", "Desserts", "Beverages", TAB_BATCH, TAB_PREP,
+               "Other"]
+RECIPE_CATEGORIES = ["Beef", "Chicken", "Pork", "Lamb", "Seafood", "Vegetable", "Starch",
+                     "Soup", "Salad", "Bread", "Holiday", "Vegetarian", "Vegan"]
+
+
+def recipe_tab(recipe):
+    """The Recipe Manager / Cost Cards tab a recipe sits on. A Recipe Book (uncosted) recipe
+    has no tick boxes: its Section decides. Otherwise Prep wins, then Batch / Catering, then
+    Section (a blank or unknown Section counts as Other)."""
+    if recipe.get("is_uncosted"):
+        pass
+    elif recipe.get("is_prep"):
+        return TAB_PREP
+    elif recipe.get("is_batch"):
+        return TAB_BATCH
+    sec = (recipe.get("section") or "").strip()
+    return sec if sec in RECIPE_SECTIONS else "Other"

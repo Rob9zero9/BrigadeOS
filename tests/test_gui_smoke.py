@@ -126,7 +126,7 @@ class CountAndOrderScreens(unittest.TestCase):
     def test_home_menu_has_every_section_on(self):
         from brigadeos import rules
         built = {l: b for l, b in rules.MENU}
-        self.assertEqual(len(built), 9)  # 0.3.12: Menu under Cost Cards
+        self.assertEqual(len(built), 10)  # 0.3.12: Menu under Cost Cards; 0.3.16: Recipe Book
         self.assertTrue(all(built.values()))
 
     def test_typing_a_count_updates_item_and_order_sheet(self):

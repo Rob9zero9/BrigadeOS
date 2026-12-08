@@ -97,7 +97,8 @@ class MenuScreen(tk.Frame):
         self.nb.bind("<Map>", _place_period, add="+")
         self.bind("<Map>", _place_period, add="+")
         self.trees = {}
-        ala = [("name", "Description", 200, "w"),
+        ala = [("n", "#", 38, "e"),          # 0.3.16: row position only
+               ("name", "Description", 200, "w"),
                ("allergens", "Allergens", 160, "w"),
                ("ep", "EP Cost", 86, "e"),
                ("price", "Menu Price", 90, "e"),
@@ -105,7 +106,8 @@ class MenuScreen(tk.Frame):
                ("margin", "Margin ($)", 86, "e"),
                ("sold", "Units Sold", 80, "e"),
                ("klass", "Class", 110, "w")]
-        batch = [("name", "Description", 220, "w"),
+        batch = [("n", "#", 38, "e"),
+                 ("name", "Description", 220, "w"),
                  ("allergens", "Allergens", 180, "w"),
                  ("portions", "Portions", 80, "e"),
                  ("ep", "Batch Cost", 100, "e"),
@@ -176,7 +178,7 @@ class MenuScreen(tk.Frame):
                 rows = menu.classify_category(rows)
             tree = self.trees[section]
             tree.delete(*tree.get_children())
-            for r in rows:
+            for n, r in enumerate(rows, 1):
                 flag = ", ".join(r["allergens"])
                 tags = []
                 if r.get("class"):
@@ -184,12 +186,12 @@ class MenuScreen(tk.Frame):
                 elif flag:
                     tags.append("allergen")
                 if section == menu.SECTION_BATCH:
-                    values = (r["name"], flag, units.fmt(r["portions"]) if r["portions"] else "",
+                    values = (n, r["name"], flag, units.fmt(r["portions"]) if r["portions"] else "",
                               money(self.app, r["ep"]), money(self.app, r["price"]),
                               pct_text(r["food_cost_pct"]), money(self.app, r["margin"]))
                 else:
                     sold = "" if r["units_sold"] is None else units.fmt(r["units_sold"])
-                    values = (r["name"], flag, money(self.app, r["ep"]),
+                    values = (n, r["name"], flag, money(self.app, r["ep"]),
                               money(self.app, r["price"]), pct_text(r["food_cost_pct"]),
                               money(self.app, r["margin"]), sold, r["class"] or "")
                 tree.insert("", "end", iid=str(r["id"]), tags=tuple(tags), values=values)

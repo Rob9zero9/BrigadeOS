@@ -262,6 +262,9 @@ class HomeScreen(tk.Frame):
         elif label == "Baker's Percentage":
             from .ui_bakers import BakersScreen
             self.app.show(BakersScreen)
+        elif label == "Recipe Book":
+            from .ui_recipes import RecipeBookScreen
+            self.app.show(RecipeBookScreen)
         elif label == "Settings & Backup":
             self.app.show(self.settings_cls())
         elif label == "How to Use BrigadeOS":
@@ -271,16 +274,17 @@ class HomeScreen(tk.Frame):
 
 # ----------------------------------------------------------------------
 COLUMNS = [            # 0.3.14: sized so nothing in a cell is cut off; on a 1024 px
+    ("n", "#", 34, "e"),                       # 0.3.16: row position only (1, 2, 3 ...), not an ID
     ("description", "Description", 150, "w"),  # window the table scrolls sideways (as in 0.3.13)
     ("allergens", "Allergens", 86, "w"),       # 0.3.9: short list, e.g. "Milk, Wheat"
     ("vendor", "Vendor", 86, "w"),
     ("on_hand", "On hand", 70, "e"),
     ("unit", "Unit", 60, "w"),
     ("par", "Par", 40, "e"),
-    ("case", "Vendor sells by", 192, "e"),     # 1 cs (6 #10 cn × 2,890 g)
+    ("case", "Vendor sells by", 174, "e"),     # 1 cs (6 #10 cn × 2,890 g); 0.3.16: 18 px to the #
     ("cost", "Price / cost", 90, "e"),
-    ("per_unit", "Price / unit", 100, "e"),    # 0.3.14: shorter header (was Price per unit)
-    ("unit_cost", "Unit Cost", 112, "e"),       # 0.3.14: EP cost per g / mL / oz / ea / slc
+    ("per_unit", "Price / unit", 92, "e"),     # 0.3.14: shorter header (was Price per unit)
+    ("unit_cost", "Unit Cost", 104, "e"),       # 0.3.14: EP cost per g / mL / oz / ea / slc
     ("pour", "Cost per Pour", 200, "e"),       # Bar tab only (0.3.6; 0.3.14 wider)
     ("sds", "SDS", 50, "center"),               # Chemical tab only (0.3.6)
     ("yield", "Yield %", 70, "e"),              # 0.3.14: where Status was (low rows stay red)
@@ -430,8 +434,10 @@ class InventoryScreen(tk.Frame):
         for tree in self.trees.values():
             tree.delete(*tree.get_children())
         self.rows = {}
+        counts = {}
         for item in db.list_items():
             tree = self.trees[item["area"]]
+            counts[item["area"]] = n = counts.get(item["area"], 0) + 1     # 0.3.16: the # column
             tags = []
             if rules.is_house_made(item["area"]):
                 c, b, linked = costing.effective_house_cost(db, item)
@@ -464,7 +470,7 @@ class InventoryScreen(tk.Frame):
                     status = "LOW"              # 0.3.14: no Status column; the row is red
                     tags.append("low")
             iid = tree.insert("", "end", iid=str(item["id"]), tags=tags, values=(
-                item["description"], item.get("allergens") or "", vendor, fmt_num(item["on_hand"]), item["unit"],
+                n, item["description"], item.get("allergens") or "", vendor, fmt_num(item["on_hand"]), item["unit"],
                 par, case, cost, per_unit, unit_cost, pour, sds_txt, yld))
             self.rows[item["id"]] = item
         restore_selection(self.trees, kept)
