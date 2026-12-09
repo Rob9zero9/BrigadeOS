@@ -663,6 +663,61 @@ def _jump_allowed(cb):
     return bool(getattr(cb, "_jump_when_open", False)) and _list_is_open(cb)
 
 
+def _listed_value(cb):
+    """True when the box is empty or shows one of its own list values (not a typed-in
+    pack size such as '750 mL bottle')."""
+    try:
+        cur = " ".join(str(cb.get()).split()).lower()
+        values = [" ".join(str(v).split()).lower() for v in (cb.cget("values") or ())]
+    except Exception:
+        return False
+    return cur == "" or cur in values
+
+
+def _prefix_hits(cb, char):
+    """Would jump_to_match find a unit for this letter (with the letters typed just before)?"""
+    import time
+    values = [str(v) for v in (cb.cget("values") or ())]
+    buf = getattr(cb, "_jump_buf", "")
+    if time.monotonic() - getattr(cb, "_jump_at", 0.0) > 1.0:
+        buf = ""
+    buf = (buf + char).lower()
+    if any(v.lower().startswith(buf) for v in values):
+        return True
+    if len(set(buf)) == 1 and any(v.lower().startswith(buf[0]) for v in values):
+        return True
+    return any(v.lower().startswith(char.lower()) for v in values)
+
+
+def closed_type_to_jump(event):
+    """0.3.17.1: Bought As > Purchased Pack is a type-or-pick box (state normal). Closed, a
+    typed letter now jumps to the matching unit like the other unit drop-downs, as long as
+    the box shows a unit from the list (or nothing). A typed-in pack size that is not on
+    the list ('750 mL bottle') is still edited letter by letter, and a letter that starts
+    no unit is typed as usual."""
+    cb = event.widget
+    if not getattr(cb, "_jump_when_open", False):
+        return None
+    try:
+        if str(cb.cget("state")) == "readonly":
+            return None          # readonly boxes already jump in _combo_jump
+    except Exception:
+        return None
+    if _list_is_open(cb):
+        return None              # open list: _combo_jump / the list keys jump
+    ch = event.char
+    if not ch or ch <= " " or ch > "~":
+        return None
+    if event.state & 0x4 or event.state & 0x8:   # Control / Alt: shortcuts, not typing
+        return None
+    if not _listed_value(cb):
+        return None
+    if not _prefix_hits(cb, ch):
+        return None
+    # Only take the key if a unit was really picked; otherwise let it be typed.
+    return "break" if jump_to_match(cb, ch) is not None else None
+
+
 def _combo_jump(event):
     w = event.widget
     if not _jump_allowed(w):
@@ -783,6 +838,11 @@ def at_edge(w, delta):
     pick-only drop-down has no cursor to move, so it is always at the edge."""
     try:
         if w.winfo_class() == "TCombobox" and str(w.cget("state")) == "readonly":
+            return True
+        # 0.3.17.1: the Bought As row is one line of small boxes side by side. Left / Right
+        # there go straight to the box before / after (like the pick-only unit lists),
+        # instead of walking the text cursor through a "1" or "cs" first.
+        if getattr(w, "_field_arrows", False):
             return True
         if w.selection_present():
             return False

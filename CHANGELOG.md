@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.17.1-beta (2026-12-09) - Bought As keyboard fix
+
+Small fix for the **Bought As** row on Inventory's Add Item and Edit Item.
+
+**Purchased Pack unit box**
+- Type a letter and the box jumps to the unit that starts with it (c for cs, b for btl),
+  the same as the other unit drop-downs. Before, with the list closed, the letter was
+  typed into the box instead ("ea" became "cea"). With the list open it already jumped.
+- A pack size you typed yourself that is not on the list (like "750 mL bottle") is still
+  edited letter by letter, and a character that starts no unit (like 7) is typed as usual.
+
+**Arrow keys**
+- Left and Right now move straight from box to box along the Bought As row, the same way
+  they move from Vendor to On Hand to Par above it. Before, in the Bought As boxes they
+  first walked the text cursor through the "1" or "cs" (and past the selected text), so it
+  took a few presses to reach the next box. Up and Down are unchanged.
+
+758 tests (2 known display-environment failures, same on 0.3.17-beta).
+
+Cooked up by Robert & Grok Bot
+
 ## 0.3.17-beta (2026-12-08) - Catering: event costing, quote and packing checklist
 
 New **Catering** page on the Home menu (under Recipe Book), with three tabs.

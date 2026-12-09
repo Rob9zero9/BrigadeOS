@@ -292,7 +292,7 @@ class Storage(unittest.TestCase):
         db.close()
 
     def test_version(self):
-        self.assertEqual(__version__, "0.3.17-beta")
+        self.assertEqual(__version__, "0.3.17.1-beta")
         self.assertIn(("Catering", True), rules.MENU)
 
 

@@ -12,7 +12,7 @@ from .db import Database
 from .labels import title_case  # noqa: F401
 from .ui_common import StripedTreeview, hop_button  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
-from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
+from .ui_common import (closed_type_to_jump, parse_number, ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, keep_selection, modal, money_text, release_grab,
                         restore_selection,
                         restore_grab, searchable_combo, unit_combo)
@@ -684,6 +684,10 @@ class ItemDialog(tk.Toplevel):
         # 0.3.15: with the list open, typed letters jump to the unit (like the other unit
         # drop-downs); closed, typing still takes your own pack size.
         self.pack_cb._jump_when_open = True
+        # 0.3.17.1: closed too, a typed letter jumps to the unit (unless the box holds a
+        # typed-in pack size that is not on the list). Widget bind runs before the class
+        # bind that inserts the letter.
+        self.pack_cb.bind("<KeyPress>", closed_type_to_jump, add="+")
         self.pack_cb.grid(row=1, column=1, sticky="w", padx=(4, 0))
         tk.Label(bought_row, text="×", bg=BG, fg=CHARCOAL, font=(app.family, 12)).grid(
             row=1, column=2, padx=6)
@@ -705,6 +709,11 @@ class ItemDialog(tk.Toplevel):
         self.money_label(bought_row).grid(row=1, column=9, sticky="e", padx=(0, 3))
         self.price_entry = ttk.Entry(bought_row, textvariable=self.v["price"], width=9)
         self.price_entry.grid(row=1, column=10, sticky="w")
+        # 0.3.17.1: Left / Right move box to box along the Bought As row, like Up / Down and
+        # like the pick-only unit lists above (see ui_common.at_edge).
+        for w in (self.pack_count_entry, self.pack_cb, self.case_count_entry, self.case_cb,
+                  self.each_entry, self.each_cb, self.price_entry):
+            w._field_arrows = True
         self.field("Bought as", bought_row, "p")
 
         # 0.3.13: no "Vendor Only Sells Full Packs" tick. The Order Sheet always orders whole
