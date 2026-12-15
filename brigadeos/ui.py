@@ -326,6 +326,9 @@ class InventoryScreen(tk.Frame):
         self.tools_menu = tk.Menu(self.tools_btn, tearoff=0, font=(app.family, 11))
         self.tools_menu.add_command(label="Yields", command=self.open_yields)
         self.tools_menu.add_command(label="Export SDS List", command=self.export_sds)
+        # Conversion Quick Reference: read-only look-up sheet
+        self.tools_menu.add_command(label="Conversion Quick Reference...",
+                                    command=self.open_conversions)
         self.tools_btn["menu"] = self.tools_menu
         self.tools_btn.pack(side="left", padx=(8, 0))
 
@@ -433,6 +436,11 @@ class InventoryScreen(tk.Frame):
         """0.3.6: Inventory > Yields, the trim and cooked yield reference list."""
         from .ui_yields import YieldsScreen
         self.app.show(YieldsScreen)
+
+    def open_conversions(self):
+        """Inventory > Tools > Conversion Quick Reference: a read-only look-up sheet."""
+        from .ui_conversions import ConversionScreen
+        self.app.show(ConversionScreen)
 
     def refresh(self, keep_item=None):
         """keep_item: an item id to select (after Edit / Add), instead of the top row."""

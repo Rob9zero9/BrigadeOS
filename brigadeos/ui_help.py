@@ -29,8 +29,8 @@ SETUP = [
      "(1 cs), Case Ct (6 cn), Unit Size (2890 g) and the Price for the whole pack, and watch "
      "the live cost line. Type your par. "
      "The bar at the bottom shows this tab's dollar total and All Inventory. Press Recipes ›, "
-     "Cost Cards › or Menu › at the top to jump over; Tools ▾ holds Yields and Export SDS "
-     "List. House-Made items (sauces, stocks, dressings) are "
+     "Cost Cards › or Menu › at the top to jump over; Tools ▾ holds Yields, Export SDS "
+     "List and Conversion Quick Reference. House-Made items (sauces, stocks, dressings) are "
      "made from a recipe, so you add those a little later."),
     ("Recipe Manager",
      "Start a dish. Press Inventory › next to the title to jump back to Inventory and fix a "
@@ -169,6 +169,14 @@ NEW_036 = [
     "binder.",
     "Yields: Inventory > Tools ▾ > Yields. Change any number, add your own items, Print or "
     "Save PDF.",
+    "Conversion Quick Reference: Inventory > Tools ▾ > Conversion Quick Reference. A "
+    "look-up sheet only; it never changes recipes, costs or inventory. Pick a tab: Basics "
+    "(weight, volume, US measures, temperature, fractions), Baking & Dry Goods, Herbs & "
+    "Spices, Fats & Oils, Dairy & Eggs, or Starches & Grains (raw to cooked, with the "
+    "formulas for how much raw to buy). Oz per cup and grams per cup are both shown, and "
+    "each row says where its number came from (Gisslen, Book of Yields 8e, the average of "
+    "the two, or your own sheet). Type in Search to look across every tab; double-click a "
+    "result to see it on its tab. Right-click a row to copy it.",
     "Right-click any typing box (Description, Vendor, SDS, Notes ...) for Cut, Copy, Paste "
     "and Select All. In a unit list, type a letter to jump to it (c for cs, fl for fl oz). "
     "Numbers can have thousands commas: 2,890 is read as 2890.",
@@ -325,7 +333,7 @@ EDIT_ITEM_STEPS = [
     "The bar at the bottom of Inventory shows this tab's on-hand dollar total and All "
     "Inventory, and updates when you add, edit or delete items or switch tabs.",
     "On Inventory, press Recipes ›, Cost Cards › or Menu › to jump over; Tools ▾ (after "
-    "Menu ›) holds Yields and Export SDS List. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
+    "Menu ›) holds Yields, Export SDS List and Conversion Quick Reference. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
     "Menu › to jump over. The Menu has Inventory ›, Recipes › and Cost Cards ›. The back "
     "button on a dish says ‹ Recipes on both views.",
     "Menu Price stays in step with the Cost Card: a Menu item made from a recipe, with no "
