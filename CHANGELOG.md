@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.3.18-beta (2026-12-15) - Conversion Quick Reference, Sauces section, small fixes
+
+**Conversion Quick Reference**
+- New look-up sheet under **Inventory > Tools ▾ > Conversion Quick Reference**. It only
+  shows numbers; it never changes recipes, costs or inventory.
+- Seven tabs: Basics (weight, volume, U.S. measures, temperature, fractions), Baking &
+  Dry Goods, Herbs & Spices, Fats & Oils, Dairy & Eggs, Starches & Grains (raw to cooked),
+  and Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, scoop
+  sizes).
+- Each row says where its number came from: Gisslen, The Book of Yields 8th Edition, the
+  average of the two where the books disagree, or the developer's sheet.
+- Pans & Scoops notes three likely misprints in the book: the long half shallow
+  (shotgun pan) nonspill capacity is 2.5 qt, not the printed 25.0; the 3 x 2 sheet tray
+  cut is 78 pieces, not the 778 printed in the metric table; and the sixth deep 1.4 qt is
+  kept as printed but marked "looks off". The long half pans are marked as shotgun pans,
+  cut lengthwise.
+- Search looks across every tab; click a row to see the whole row and its note under the
+  table. The window fits a 1024-wide screen without scrolling sideways.
+
+**Sauces section**
+- Recipe Book and Recipe Manager have a new **Sauces** tab. The order is now Mains,
+  Appetizers, Sides, Sauces, Desserts, Beverages, then Batch / Catering and Prep on Recipe
+  Manager, then Other. Recipes already saved stay in their current section until you move
+  them. The Menu tabs are unchanged.
+
+**Catering**
+- **Go to ▾** at the top, after the existing buttons, jumps to Recipe Manager, Cost Cards
+  or Inventory. The event is saved first.
+- Client budget and Deposit paid show a $ (or your currency sign) in front of the box.
+- A gray hint under Final count due: "Last day to give the final guest count."
+
+**Recipes**
+- Method step times can be a range, like 10-15 minutes. Plain numbers saved before still
+  work and show the same as before.
+- On Add Step, Ctrl+Enter saves (Enter still starts a new line in the step text).
+- Enter saves a popup from a closed drop-down too, such as the unit box in Recipe Book's
+  Edit Ingredient. The Menu > Add Side popup saves on Enter.
+- The two **↺ Auto** buttons (Portions and Batch Yield) are now **↺ Reset**. Rest the
+  mouse on one to see: "Throws away your typed number and goes back to the automatic
+  one."
+
+**Fixes**
+- Right-click Copy / Paste in a box that was just rebuilt or closed (for example the
+  Recipe Book search box) no longer shows the "could not finish" error.
+
+**Housekeeping**
+- A personal name was removed from the code, tests and docs; it now says "developer" or
+  "sample" where it fits.
+
+796 tests (5 known display-environment failures on this test computer).
+
+Cooked up by Robert & Grok Bot
+
 ## 0.3.17.1-beta (2026-12-09) - Bought As keyboard fix
 
 Small fix for the **Bought As** row on Inventory's Add Item and Edit Item.

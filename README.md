@@ -1,10 +1,10 @@
-# BrigadeOS 0.3.17.1-beta
+# BrigadeOS 0.3.18-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.17.1 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the v0.3.18 beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.17.1-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.18-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -85,8 +85,8 @@ Sheet, Baker's Percentage, Recipe Book, Catering, Settings & Backup, How to Use
 BrigadeOS.
 
 **Recipe tabs, Category and Section.** Recipe Manager and Cost Cards have tabs like
-Inventory: Mains, Appetizers, Sides, Desserts, Beverages, Batch / Catering, Prep and
-Other. On a recipe's page, **Section** picks the tab and **Category** (Beef, Chicken,
+Inventory: Mains, Appetizers, Sides, Sauces, Desserts, Beverages, Batch / Catering, Prep
+and Other. On a recipe's page, **Section** picks the tab and **Category** (Beef, Chicken,
 Soup, Holiday ... or your own word) is shown as a column; Search finds both, across all
 tabs. A ticked Prep / Sub-Recipe box puts the recipe on the Prep tab and a ticked
 Batch / Catering box on the Batch / Catering tab; unticked, it goes back to its Section's
@@ -111,6 +111,17 @@ with one price per person; costs, Q and food cost % never print. **Checklist**: 
 packing lists with your own section headings, printed two lists side by side with Packed,
 Loaded and Returned boxes, Packed by / Checked by lines and a Notes space. Events save as
 you type and can be saved as templates.
+A **Go to ▾** menu at the top (0.3.18) jumps to Recipe Manager, Cost Cards or Inventory;
+the event is saved first. On the Event tab, Client budget and Deposit paid show a $
+(or your currency sign), and a short gray hint under Final count due says it is the last
+day to give the final guest count.
+
+**Conversion Quick Reference (0.3.18).** Inventory > **Tools ▾** > Conversion Quick
+Reference. A look-up sheet only; it never changes recipes, costs or inventory. Tabs:
+Basics, Baking & Dry Goods, Herbs & Spices, Fats & Oils, Dairy & Eggs, Starches & Grains,
+and Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, scoop sizes).
+Each row says where its number came from: Gisslen, The Book of Yields 8th Edition, the
+average of the two, or the developer's sheet. Search looks across every tab.
 
 **Labels.** Every label and column header is in Title Case, and every list
 column is wide enough to show its whole header.
