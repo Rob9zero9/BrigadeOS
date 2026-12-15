@@ -78,6 +78,14 @@ class CateringScreen(tk.Frame):
                           ("Quote PDF…", self.quote_pdf)):
             b = ttk.Button(top, text=text, style="Small.TButton", command=cmd)
             b.pack(side="left", padx=(0, 5))
+        # 0.3.18: one Go to menu, after the existing buttons (which stay as they are)
+        self.goto_btn = ttk.Menubutton(top, text="Go to ▾", style="Small.TButton")
+        self.goto_menu = tk.Menu(self.goto_btn, tearoff=0, font=(f, 11))
+        for label, key in (("Recipe Manager", "recipes"), ("Cost Cards", "cost"),
+                           ("Inventory", "inventory")):
+            self.goto_menu.add_command(label=label, command=lambda k=key: self.go_to(k))
+        self.goto_btn["menu"] = self.goto_menu
+        self.goto_btn.pack(side="left", padx=(0, 5))
         self.title_lab = tk.Label(top, text="", font=(f, 11, "bold"), fg=STEEL, bg=BG,
                                   anchor="e")
         self.title_lab.pack(side="right")
@@ -132,6 +140,15 @@ class CateringScreen(tk.Frame):
             except tk.TclError:
                 pass
             self.save_now()
+
+    def go_to(self, key):
+        """0.3.18: jump to Recipe Manager, Cost Cards or Inventory. Any change still
+        waiting for its autosave (or typed in a notes box) is saved first."""
+        from .ui_common import go_hop
+        for k in list(self.event_texts):
+            self.text_field(k)
+        self.flush()
+        go_hop(self.app, key)
 
     def destroy(self):
         try:
