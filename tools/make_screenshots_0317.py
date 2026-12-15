@@ -45,7 +45,7 @@ def png_from_pdf(path, name):
 
 db = Database()
 db.set_currency("$")
-db.set_restaurant_name("Derrek's Kitchen Catering")
+db.set_restaurant_name("Sample Kitchen Catering")
 db.set_business_contact("010-0000-0000")
 
 

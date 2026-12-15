@@ -1,5 +1,5 @@
 # BrigadeOS - GPL-3.0-or-later. See LICENSE.
-"""0.3.6: BrigadeOS app icon from Derrek's tall toque design.
+"""0.3.6: BrigadeOS app icon from the tall toque design.
 
 His source (a JPG with white margins and compression artifacts) is not scaled or
 cropped. This script rebuilds the same shape as a clean vector:
@@ -29,7 +29,7 @@ OUT = os.path.join(ROOT, "brigadeos", "assets", "icon")
 SVG_PATH = os.path.join(OUT, "brigadeos-toque.svg")
 SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
 
-# Geometry is in a 679 x 679 viewBox, measured from Derrek's rounded square.
+# Geometry is in a 679 x 679 viewBox, measured from the original rounded square.
 VB = 679.0
 FILL = "#2A4F81"       # sampled from his blue (JPEG-safe; ~#2F5A8F as described)
 RIM = "#345A8B"        # slightly lighter rim
@@ -216,7 +216,7 @@ def toque_svg(stroke=STROKE_FULL, fracs=PLEAT_FRACS, rim=True):
 
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VB:.0f} {VB:.0f}" width="{VB:.0f}" height="{VB:.0f}">
-  <!-- BrigadeOS app icon. Clean vector from Derrek Brown's tall toque
+  <!-- BrigadeOS app icon. Clean vector from the developer's tall toque
        (not a crop of the source JPG). Medium-blue rounded square, thick black
        outline, shallow peak, fanned pleats, arched white band. -->
 {rim_rect}

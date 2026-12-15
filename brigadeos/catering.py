@@ -3,7 +3,7 @@
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
 """0.3.17: Catering event costing (Event | Cost Card | Checklist). Math only, no screens.
 
-Derrek's method: add up each dish's cost per portion BEFORE Q (recipe Food Total / portions),
+The method: add up each dish's cost per portion BEFORE Q (recipe Food Total / portions),
 times how much each guest gets, plus fixed items (2 sheet cakes) spread over the headcount.
 Apply the event Q% once, divide by the target food cost %, and ALWAYS round the price per person
 UP to the step ($0.50, or 1000 for won). Charges, tax and the deposit come after. The prep

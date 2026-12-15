@@ -72,7 +72,7 @@ app.geometry("1200x760+0+0")
 app.after(300, app.quit)
 app.mainloop()
 
-# 1. Baker's Percentage: Derrek's dough, typed as weights; % works out as you type
+# 1. Baker's Percentage: a sample dough, typed as weights; % works out as you type
 from brigadeos.ui_bakers import BakersScreen  # noqa: E402
 app.show(BakersScreen); app.update()
 for ln, (n, w) in zip(app.current.lines, [("Flour", "600"), ("Beer", "462"), ("Salt", "12"),

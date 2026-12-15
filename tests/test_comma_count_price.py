@@ -1,5 +1,5 @@
 """Inventory Count (set_on_hand) and the Menu Price box (parse_price) follow the
-friendly_number comma rule (Derrek, Dec 8 2026): thousands commas like "1,085" are read as
+friendly_number comma rule (Dec 8 2026): thousands commas like "1,085" are read as
 1085; decimal commas like "4,00", "1,5", "12,34" and "1.085,50" are refused with the friendly
 message, never turned into another number and never saved as no price."""
 import os

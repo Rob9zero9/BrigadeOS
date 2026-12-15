@@ -1,5 +1,5 @@
 """0.3.17-beta: Catering (Event | Cost Card | Checklist), the quote PDF and the packing
-checklist. The Local Rotary test event Derrek signed off on must come out exactly."""
+checklist. The Local Rotary test event that was signed off on must come out exactly."""
 import os
 import subprocess
 import sys
@@ -211,7 +211,7 @@ class ChargesAndSeparate(unittest.TestCase):
 class QuoteAndChecklistPdf(unittest.TestCase):
     def test_quote_shows_items_one_price_and_no_costs(self):
         db = mem()
-        db.set_restaurant_name("Derrek's Catering")
+        db.set_restaurant_name("Sample Catering")
         db.set_business_contact("010-1234-5678")
         ev = rotary(db)
         ev.update(client_provides="Client brings centerpieces.", over_under_pct=5,
@@ -219,7 +219,7 @@ class QuoteAndChecklistPdf(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "q.pdf")
         pdf.quote_pdf(db, ev, path)
         text = pdf_text(path)
-        for word in ("Derrek's Catering", "010-1234-5678", "Local Rotary", "Lasagna",
+        for word in ("Sample Catering", "010-1234-5678", "Local Rotary", "Lasagna",
                      "Green beans", "Sheet cake", "$15.00", "63 guests", "$945.00", "Labor",
                      "$546.00", "$1,511.00", "-$100.00", "$1,411.00",
                      "$1.50 per ea, billed on consumption", "CLIENT PROVIDES / NOTES",
@@ -239,7 +239,7 @@ class QuoteAndChecklistPdf(unittest.TestCase):
 
     def test_checklist_pdf(self):
         db = mem()
-        db.set_restaurant_name("Derrek's Catering")
+        db.set_restaurant_name("Sample Catering")
         cid = db.add_checklist("Drop-off", [{"kind": "section", "name": "Food"},
                                             {"kind": "item", "name": "Chafing dish", "qty": 4},
                                             {"kind": "section", "name": "Dining Ware"},
@@ -249,7 +249,7 @@ class QuoteAndChecklistPdf(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "c.pdf")
         pdf.checklist_pdf(db, db.get_checklist(cid), ev, path)
         text = pdf_text(path)
-        for word in ("Derrek's Catering", "Packing Checklist", "Drop-off", "Rotary Club",
+        for word in ("Sample Catering", "Packing Checklist", "Drop-off", "Rotary Club",
                      "Local Rotary", "2026-12-20", "City Hall", "FOOD", "DINING WARE",
                      "Chafing dish", "Sterno", "Packed", "Loaded", "Returned", "Packed by",
                      "Checked by", "Date", "NOTES"):
@@ -434,7 +434,7 @@ class CateringScreenTests(unittest.TestCase):
     def test_home_with_name_and_reminder_still_fits_1024x768(self):
         from brigadeos import backup
         from brigadeos.ui import HomeScreen
-        self.db.set_restaurant_name("Derrek's Kitchen Catering")
+        self.db.set_restaurant_name("Sample Kitchen Catering")
         self.app.show(HomeScreen); self.app.update(); self.app.update()
         center = self.app.current.winfo_children()[0]
         self.assertTrue(backup.reminder(self.db) is None or len(center.winfo_children()) >= 14)

@@ -1,4 +1,4 @@
-"""Derrek's 0.3.16-beta stress-test fixes (Dec 8 2026):
+"""The developer's 0.3.16-beta stress-test fixes (Dec 8 2026):
 - typing a Category and then opening its drop-down crashed (focus_get -> KeyError 'popdown');
 - the Category / Section drop-down could not be closed without picking a value;
 - Category gets a blank first choice (no category) and "Sauce" after "Soup";

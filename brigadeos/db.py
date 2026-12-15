@@ -856,7 +856,7 @@ class Database:
         """Inventory Count: typing an on-hand amount updates the item. Blank is refused."""
         if value is None or str(value).strip() == "":
             raise ValueError("Type the amount on hand (0 if there is none).")
-        # Decimal commas follow the friendly_number rule (Derrek, Dec 8 2026): "1,085" is a
+        # Decimal commas follow the friendly_number rule (Dec 8 2026): "1,085" is a
         # thousands comma, "4,00" or "1,5" is refused instead of being read as 400 or 15.
         v = friendly_number("on_hand", value)
         cur = self.conn.execute("UPDATE items SET on_hand=? WHERE id=?", (v, item_id))

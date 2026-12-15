@@ -53,7 +53,7 @@ oil = db.add_item(dict(area="Dry", description="Olive Oil", unit="g", price=0.01
 salt = db.add_item(dict(area="Dry", description="Sea Salt", unit="g", price=0.002))
 r = db.add_recipe("Ciabatta", portions=1, station="Bakery")
 db.update_recipe(r, serving_size=100, serving_unit="g", q_factor_pct=8, cogs_pct=32,
-                 menu_price=5.75, yield_unit="g", yield_is_manual=0, prepared_by="Derrek")
+                 menu_price=5.75, yield_unit="g", yield_is_manual=0, prepared_by="Chef")
 main = db.add_costed_line(r, flour, 600, "g")
 db.add_costed_line(r, yeast, 4, "g")
 db.add_costed_line(r, oil, 25, "g")
