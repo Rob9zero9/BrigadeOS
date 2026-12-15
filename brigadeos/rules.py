@@ -430,10 +430,10 @@ def join_allergens(names):
 # ---- 0.3.16: Recipe Manager / Recipe Book tabs --------------------------------------
 # Section is a one-pick dropdown (Menu page names). Prep / Sub-Recipe and Batch / Catering are
 # the existing tick boxes; a ticked box wins over Section (Prep first if somehow both).
-RECIPE_SECTIONS = ["Mains", "Appetizers", "Sides", "Desserts", "Beverages", "Other"]
+RECIPE_SECTIONS = ["Mains", "Appetizers", "Sides", "Sauces", "Desserts", "Beverages", "Other"]
 TAB_BATCH = "Batch / Catering"
 TAB_PREP = "Prep"
-RECIPE_TABS = ["Mains", "Appetizers", "Sides", "Desserts", "Beverages", TAB_BATCH, TAB_PREP,
+RECIPE_TABS = ["Mains", "Appetizers", "Sides", "Sauces", "Desserts", "Beverages", TAB_BATCH, TAB_PREP,
                "Other"]
 # Dec 8 2026 (developer): "Chicken" is now "Poultry" and "Bread" is now "Bread/Pastry"; Pasta,
 # Sandwich and Breakfast/Brunch were added. Saved recipes are renamed once (db.py).

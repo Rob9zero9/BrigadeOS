@@ -18,7 +18,9 @@ from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG,
                         confirm, hop_button,
                         focus_list, keep_selection, modal, money_text, release_grab,
                         restore_grab, restore_selection, safe_focus_get,
-                        searchable_combo, unit_combo)
+                        searchable_combo, unit_combo, add_tooltip)
+
+RESET_HINT = "Throws away your typed number and goes back to the automatic one."
 from .ui_common import RIGHT_CLICK, build_menu, order_entries, row_menu
 
 
@@ -709,10 +711,11 @@ class DishScreen(tk.Frame):
         if src == "typed":
             self.yield_mode.config(text="typed")
             self.yield_mode.pack_forget()
-            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="↺ Auto",
+            self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="↺ Reset",
                                              command=self.use_auto_yield, style="Small.TButton",
-                                             width=6)
+                                             width=10)
             self.yield_auto_btn.pack(side="left", padx=(4, 0))
+            add_tooltip(self.yield_auto_btn, RESET_HINT)
         else:
             self.yield_mode.config(text="automatic")
             self.yield_mode.pack(side="left", padx=(6, 0))
@@ -813,10 +816,11 @@ class DishScreen(tk.Frame):
             self.portions_auto_btn.destroy()
             self.portions_auto_btn = None
         if self.recipe.get("portions_is_manual"):
-            self.portions_auto_btn = ttk.Button(self.portions_btn_host, text="↺ Auto",
+            self.portions_auto_btn = ttk.Button(self.portions_btn_host, text="↺ Reset",
                                                 command=self.use_auto_portions,
-                                                style="Small.TButton", width=6)
+                                                style="Small.TButton", width=10)
             self.portions_auto_btn.pack(side="left", padx=(4, 0))
+            add_tooltip(self.portions_auto_btn, RESET_HINT)
 
     def use_auto_portions(self):
         self.app.db.update_recipe(self.rid, portions_is_manual=0)
@@ -1837,7 +1841,7 @@ class StepDialog(tk.Toplevel):
             self.text.insert("1.0", step["text"])
         self.temp = tk.StringVar(value=units.fmt(step["temp"]) if step and step["temp"] is not None else "")
         self.temp_u = tk.StringVar(value=(step and step["temp_unit"]) or "°C")
-        self.time = tk.StringVar(value=units.fmt(step["time"]) if step and step["time"] is not None else "")
+        self.time = tk.StringVar(value=units.time_input(step["time"]) if step and step["time"] is not None else "")
         self.time_u = tk.StringVar(value=(step and step["time_unit"]) or "minutes")
         tk.Label(self, text="Temperature (optional)", bg=BG, font=(f, 11)).grid(row=2, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.temp, width=8).grid(row=2, column=1, sticky="w")
@@ -1857,6 +1861,10 @@ class StepDialog(tk.Toplevel):
         self.cancel_btn.pack(side="left", padx=8)
         self.protocol("WM_DELETE_WINDOW", self.cancel)
         self.bind("<Escape>", lambda e: self.cancel())
+        # 0.3.18: Enter starts a new line in the step text, so Ctrl+Enter saves
+        for seq in ("<Control-Return>", "<Control-KP_Enter>"):
+            self.bind(seq, lambda e: (self.save(), "break")[1])
+            self.text.bind(seq, lambda e: (self.save(), "break")[1])
         for v in (self.temp, self.temp_u):
             v.trace_add("write", lambda *a: self.show_both())
         self.show_both()

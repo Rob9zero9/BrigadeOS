@@ -62,7 +62,7 @@ SETUP = [
      "On the Recipe Manager list, press Cost Cards › (next to Inventory ›) to open the Cost "
      "Cards list; on Cost Cards the same button says Recipes ›. "
      "Portions can be worked out automatically (batch yield ÷ serving size) when both are a "
-     "weight or both are a volume; type your own count if you want, then press ↺ Auto to "
+     "weight or both are a volume; type your own count if you want, then press ↺ Reset to "
      "return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell on its "
      "own, or Batch / Catering (Tray / Pan) for a tray or pan you sell as a whole. The two "
      "ticks are mutually exclusive. The card works out the food cost, the cost of one portion "
@@ -141,7 +141,7 @@ NEW_036 = [
     "Inventory ›) opens the Cost Cards list; on Cost Cards the same button says Recipes ›.",
     "Cost Card: the back button says ‹ Recipes on both views. Portions can be worked out "
     "automatically (batch yield ÷ serving size) when both are a weight or both are a volume; "
-    "type your own count if you want, then press ↺ Auto to return. Tick Prep / Sub-Recipe "
+    "type your own count if you want, then press ↺ Reset to return. Tick Prep / Sub-Recipe "
     "(Not Sold Directly) on a batch you do not sell on its own to highlight Batch Cost and "
     "Cost per Yield Unit and hide the selling price, or Batch / Catering (Tray / Pan) for a "
     "tray you sell as a whole (the two ticks are mutually exclusive). The Amount column "
@@ -342,7 +342,7 @@ EDIT_ITEM_STEPS = [
     "so under the price.",
     "On the Cost Card, portions can be worked out automatically (batch yield ÷ serving size) "
     "when both are a weight or both are a volume. Type your own count if you want, then press "
-    "↺ Auto to return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell "
+    "↺ Reset to return. Tick Prep / Sub-Recipe (Not Sold Directly) on a batch you do not sell "
     "on its own.",
 ]
 
