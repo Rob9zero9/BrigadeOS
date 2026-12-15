@@ -762,7 +762,13 @@ def edit_menu_entries(w):
         pass
 
     def gen(ev):
-        return lambda: w.event_generate(ev)
+        def run():
+            if widget_alive(w):      # 0.3.18: the box may be gone by the time it is picked
+                try:
+                    w.event_generate(ev)
+                except Exception:
+                    pass
+        return run
 
     def select_all():
         try:
@@ -782,9 +788,23 @@ def edit_menu_entries(w):
             ("Select All", select_all)]
 
 
+def widget_alive(w):
+    """0.3.18: True when w is a real widget that still exists. A right-click can reach a
+    box that was just rebuilt or closed (for example the Recipe Book search box after the
+    list redrew), and Tk then reports 'bad window path name'."""
+    if w is None or isinstance(w, str):
+        return False
+    try:
+        return bool(w.winfo_exists())
+    except Exception:
+        return False
+
+
 def show_edit_menu(event):
     """Pop up Cut / Copy / Paste / Select All at the mouse."""
     w = event.widget
+    if not widget_alive(w):          # 0.3.18: stale box, nothing to show
+        return "break"
     entries = edit_menu_entries(w)
     if not entries:
         return None
@@ -792,8 +812,13 @@ def show_edit_menu(event):
         w.focus_set()
     except Exception:
         pass
-    menu = build_menu(w, [None if e is None else (e[0], e[1] or (lambda: None), bool(e[1]))
-                          for e in entries])
+    try:
+        menu = build_menu(w, [None if e is None else (e[0], e[1] or (lambda: None), bool(e[1]))
+                              for e in entries])
+    except Exception:
+        if widget_alive(w):
+            raise
+        return "break"
     w._edit_menu = menu
     popup_menu(menu, event.x_root, event.y_root)
     return "break"
@@ -926,21 +951,35 @@ def install_dialog_keys(win):
             yield w
             for c in w.winfo_children():
                 yield from walk(c)
+        buttons = []
         for w in walk(win):
             try:
-                if w.winfo_class() == "TButton" and str(w.cget("text")).strip().lower() in (
-                        "save", "ok", "save and start"):
-                    return w
+                if w.winfo_class() == "TButton":
+                    buttons.append((w, str(w.cget("text")).strip().lower()))
             except Exception:
                 pass
+        for w, t in buttons:
+            if t in ("save", "ok", "save and start"):
+                return w
+        # 0.3.18: a popup whose action button says Add (Menu > Add Side)
+        for w, t in buttons:
+            if t == "add":
+                return w
         return None
     def on_return(e):
         w = e.widget
         if is_text(w):
             return None
         if w.winfo_class() == "TCombobox":
-            # let the combobox handler pick a highlighted unit first
-            return None
+            # 0.3.18: with the list closed, Enter saves like it does in a typing box
+            # (the Recipe Book Edit Ingredient unit box). An open list already picked
+            # its highlighted unit and stopped the key.
+            try:
+                pop, _lb = _combo_popdown(w)
+                if pop and int(w.tk.call("winfo", "ismapped", pop)):
+                    return None
+            except Exception:
+                return None
         btn = find_save()
         if btn is not None:
             btn.invoke()
@@ -966,6 +1005,7 @@ def install_dialog_keys(win):
         if w.winfo_class() == "TCombobox":
             _bind_combo_grab(w)
     win.bind("<Return>", on_return, add="+")
+    win.bind("<KP_Enter>", on_return, add="+")
     win.bind("<Escape>", on_escape, add="+")
 
 
@@ -1219,3 +1259,54 @@ def hop_button(parent, app, key, **kw):
     """One quick-hop button (not packed). Its text is the Title Case label with a ›."""
     from tkinter import ttk
     return ttk.Button(parent, text=HOP_TEXT[key], command=lambda: go_hop(app, key), **kw)
+
+
+# ---- 0.3.18: small hover hints ---------------------------------------------------------
+def add_tooltip(widget, text, delay=500):
+    """Show a small yellow hint under the widget after the mouse rests on it."""
+    import tkinter as tk
+    state = {"after": None, "tip": None}
+
+    def hide(_e=None):
+        if state["after"] is not None:
+            try:
+                widget.after_cancel(state["after"])
+            except Exception:
+                pass
+            state["after"] = None
+        tip = state["tip"]
+        state["tip"] = None
+        if tip is not None:
+            try:
+                tip.destroy()
+            except Exception:
+                pass
+
+    def show():
+        state["after"] = None
+        if not widget_alive(widget):
+            return
+        try:
+            tip = tk.Toplevel(widget)
+            tip.wm_overrideredirect(True)
+            tk.Label(tip, text=text, bg="#FFFBE6", fg="#222222", relief="solid", bd=1,
+                     font=("TkDefaultFont", 9), padx=6, pady=3, justify="left").pack()
+            tip.wm_geometry(f"+{widget.winfo_rootx()}+"
+                            f"{widget.winfo_rooty() + widget.winfo_height() + 4}")
+            state["tip"] = tip
+        except Exception:
+            pass
+
+    def enter(_e=None):
+        hide()
+        try:
+            state["after"] = widget.after(delay, show)
+        except Exception:
+            pass
+
+    widget.bind("<Enter>", enter, add="+")
+    widget.bind("<Leave>", hide, add="+")
+    widget.bind("<ButtonPress>", hide, add="+")
+    widget.bind("<Destroy>", hide, add="+")
+    widget._tooltip_text = text
+    return state

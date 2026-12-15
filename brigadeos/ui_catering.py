@@ -242,11 +242,26 @@ class CateringScreen(tk.Frame):
             tk.Label(card, text=text, bg=WHITE, fg=CHARCOAL, font=(f, 10, "bold"),
                      anchor="w").grid(row=r, column=c, sticky="nw", padx=(0, 8), pady=4)
 
-        def entry(r, c, key, text, width=30, number=False):
+        def entry(r, c, key, text, width=30, number=False, money=False, hint=None):
             lab(r, c, text)
             var = tk.StringVar()
             e = ttk.Entry(card, textvariable=var, width=width)
-            e.grid(row=r, column=c + 1, sticky="w", pady=4, padx=(0, 18))
+            if money or hint:
+                # 0.3.18: a currency sign in front of the box, and/or a gray hint under it
+                fr = tk.Frame(card, bg=WHITE)
+                fr.grid(row=r, column=c + 1, sticky="w", pady=4, padx=(0, 18))
+                if money:
+                    tk.Label(fr, text=self.cur, bg=WHITE, fg=CHARCOAL,
+                             font=(f, 10)).pack(side="left", padx=(0, 3))
+                e = ttk.Entry(fr, textvariable=var, width=width)
+                if hint:
+                    e.pack(anchor="w")
+                    tk.Label(fr, text=hint, bg=WHITE, fg=STEEL, font=(f, 9),
+                             anchor="w").pack(anchor="w")
+                else:
+                    e.pack(side="left")
+            else:
+                e.grid(row=r, column=c + 1, sticky="w", pady=4, padx=(0, 18))
             self.event_vars[key] = var
             self.event_entries[key] = e
             var.trace_add("write", lambda *_a, k=key, n=number: self.event_field(k, n))
@@ -256,7 +271,8 @@ class CateringScreen(tk.Frame):
         entry(1, 0, "event_name", "Event name")
         entry(2, 0, "date", "Date")
         entry(3, 0, "address", "Address")
-        entry(4, 0, "final_count_due", "Final count due")
+        entry(4, 0, "final_count_due", "Final count due",
+              hint="Last day to give the final guest count.")
         lab(5, 0, "Service style")
         var = tk.StringVar()
         cb = ttk.Combobox(card, textvariable=var, values=("",) + catering.SERVICE_STYLES,
@@ -265,11 +281,11 @@ class CateringScreen(tk.Frame):
         self.event_vars["service_style"] = var
         self.event_entries["service_style"] = cb
         var.trace_add("write", lambda *_a: self.event_field("service_style"))
-        entry(6, 0, "client_budget", "Client budget", width=30)
+        entry(6, 0, "client_budget", "Client budget", width=27, money=True)
         tk.Label(card, text="Their budget: per person or overall, a range or a not-to-exceed. "
                  "For you only; it never prints.", bg=WHITE, fg=STEEL, font=(f, 9),
                  wraplength=330, justify="left").grid(row=7, column=1, sticky="w")
-        entry(8, 0, "deposit", "Deposit paid", width=14, number=True)
+        entry(8, 0, "deposit", "Deposit paid", width=12, number=True, money=True)
 
         entry(0, 2, "bar_times", "Bar times", width=26)
         lab(1, 2, "Dietary notes")

@@ -372,7 +372,16 @@ def both_temps(value, unit):
     return f"{fmt(value)}°C / {round(c_to_f(value)):d}°F"
 
 
+def time_input(value):
+    """0.3.18: what the step Time box shows when editing: a range as saved, else the number."""
+    if isinstance(value, str):
+        return value
+    return fmt_input(value)
+
+
 def time_text(value, unit):
     if value is None:
         return ""
+    if isinstance(value, str):        # 0.3.18: a range like 10-15, shown as typed
+        return f"{value} {'min' if unit == 'minutes' else 'hrs'}"
     return f"{fmt(value)} {'min' if unit == 'minutes' else ('hr' if value == 1 else 'hrs')}"

@@ -33,10 +33,10 @@ def buttons(widget):
 # ======================================================================
 class RulesAndDb(unittest.TestCase):
     def test_tab_names_and_lists(self):
-        self.assertEqual(rules.RECIPE_TABS, ["Mains", "Appetizers", "Sides", "Desserts",
-                                             "Beverages", "Batch / Catering", "Prep", "Other"])
-        self.assertEqual(rules.RECIPE_SECTIONS, ["Mains", "Appetizers", "Sides", "Desserts",
-                                                 "Beverages", "Other"])
+        self.assertEqual(rules.RECIPE_TABS, ["Mains", "Appetizers", "Sides", "Sauces",
+                                             "Desserts", "Beverages", "Batch / Catering", "Prep", "Other"])
+        self.assertEqual(rules.RECIPE_SECTIONS, ["Mains", "Appetizers", "Sides", "Sauces",
+                                                 "Desserts", "Beverages", "Other"])
         self.assertEqual(rules.RECIPE_CATEGORIES, [
             "Beef", "Poultry", "Pork", "Lamb", "Seafood", "Vegetable", "Starch", "Pasta",
             "Soup", "Sauce", "Salad", "Bread/Pastry", "Sandwich", "Breakfast/Brunch",

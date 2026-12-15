@@ -433,6 +433,18 @@ def clean_item(data):
     return item
 
 
+
+def _time_range(text):
+    """0.3.18: '10-15', '10 - 15' or '10–15' -> '10-15'. None if it is not a range."""
+    import re
+    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*[-\u2013\u2014]\s*(\d+(?:[.,]\d+)?)\s*",
+                     text or "")
+    if not m:
+        return None
+    a, b = (x.replace(",", ".") for x in m.groups())
+    return f"{a}-{b}"
+
+
 class Database:
     def __init__(self, path=None):
         self.path = path or default_db_path()
@@ -1201,9 +1213,20 @@ class Database:
             if v in ("", None):
                 out += [None, None]
                 continue
+            if name == "Time" and isinstance(v, str):
+                rng = _time_range(v)
+                if rng is not None:
+                    # 0.3.18: a range like 10-15 is kept as typed text (the time column
+                    # holds text as well as numbers). Display only, like a plain time.
+                    if u not in allowed:
+                        raise ValueError(f"Pick a unit for the {name.lower()}.")
+                    out += [rng, u]
+                    continue
             try:
                 v = float(v)
             except (TypeError, ValueError):
+                if name == "Time":
+                    raise ValueError("Time must be a number or a range like 10-15.")
                 raise ValueError(f"{name} must be a number.")
             if name == "Time" and v < 0:
                 raise ValueError("Time cannot be negative.")

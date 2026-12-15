@@ -256,7 +256,7 @@ Manager list, *Cost Cards ›* (next to *Inventory ›*) opens the Cost Cards li
 Cost Cards the same button says *Recipes ›*. The back button on a dish says
 *‹ Recipes* on both views. Portions can be worked out automatically
 (batch yield ÷ serving size) when both are a weight or both are a volume; type
-your own count if you want, then press ↺ Auto to return. Tick *Prep / Sub-Recipe
+your own count if you want, then press ↺ Reset to return. Tick *Prep / Sub-Recipe
 (Not Sold Directly)* on a batch you do not sell on its own to highlight Batch
 Cost and Cost per Yield Unit and hide the selling-price figures, or *Batch /
 Catering (Tray / Pan)* for a tray or pan you sell as a whole. The two ticks are
