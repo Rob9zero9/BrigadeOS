@@ -17,7 +17,7 @@ SECTIONS = ["Basics", "Baking & Dry Goods", "Herbs & Spices", "Fats & Oils",
             "Dairy & Eggs", "Starches & Grains"]
 
 SOURCES = ("Gisslen", "Book of Yields 8e", "Average of Gisslen and Book of Yields",
-           "Derrek's sheet")
+           "Developer's sheet")
 
 GRAMS_PER_OZ = 28.35
 
@@ -26,7 +26,7 @@ NUMBER_FIELDS = ("oz_cup", "cups_lb", "tbsp_oz", "oz_tbsp", "each_oz", "raw_oz_c
                  "cooked_cups_per_lb", "cooked_lb_per_lb")
 
 # Book of Yields starch formulas, in plain kitchen words, with a worked example
-# from the Starches & Grains table (white rice long grain, Derrek's sheet).
+# from the Starches & Grains table (white rice long grain, Developer's sheet).
 STARCH_FORMULAS = [
     ("Formula 1 (cooked weight):",
      "cooked lb needed / lb cooked from 1 raw lb = raw lb to buy.",

@@ -56,7 +56,7 @@ TAB_NOTES = {
 INTRO = ("A look-up sheet only: nothing here changes your recipes, costs or inventory. "
          "Type in Search to look across every tab. Source: Gisslen = Gisslen, Professional "
          "Baking. Book of Yields = The Book of Yields, 8th Edition. Average of both books = "
-         "Gisslen and Book of Yields disagreed, so the average is shown. Derrek's sheet = "
+         "Gisslen and Book of Yields disagreed, so the average is shown. Developer's sheet = "
          "your own sheets.")
 
 # Columns that hold words, not numbers: they may be narrowed when the window is small,

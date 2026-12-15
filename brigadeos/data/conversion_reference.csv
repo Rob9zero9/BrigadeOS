@@ -42,16 +42,16 @@ Baking & Dry Goods,,Bread flour sifted,,4,4,,,,,,,,,,Gisslen,
 Baking & Dry Goods,,Bread flour unsifted,,4.75,3.333,,,,,,,,,,Gisslen,1 lb = 3 1/3 cups
 Baking & Dry Goods,,Cake flour sifted,,3.75,4.25,,,,,,,,,,Gisslen,
 Baking & Dry Goods,,Cake flour unsifted,,4.5,3.5,,,,,,,,,,Gisslen,
-Baking & Dry Goods,,Flour all purpose,,4.60,3.48,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Flour whole wheat,,4.25,3.80,,,,,,,,,,Derrek's sheet,
+Baking & Dry Goods,,Flour all purpose,,4.60,3.48,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Flour whole wheat,,4.25,3.80,,,,,,,,,,Developer's sheet,
 Baking & Dry Goods,,Granulated sugar,,7,2.25,,,,,,,,,,Gisslen,
-Baking & Dry Goods,,Brown sugar packed,,7.70,2.06,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Brown sugar unpacked,,5.10,3.14,,,,,,,,,,Derrek's sheet,
+Baking & Dry Goods,,Brown sugar packed,,7.70,2.06,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Brown sugar unpacked,,5.10,3.14,,,,,,,,,,Developer's sheet,
 Baking & Dry Goods,,Confectioners' sugar sifted,,4,4,,,,,,,,,,Gisslen,
 Baking & Dry Goods,,Confectioners' sugar unsifted,,4.5,3.5,,,,,,,,,,Gisslen,
 Baking & Dry Goods,,Cornstarch sifted,,4,4,,,,,,,,,,Gisslen,1 oz = 4 tbsp = 1/4 cup
 Baking & Dry Goods,,Cornstarch unsifted,,4.5,3.5,,,,,,,,,,Gisslen,1 oz = 3 1/2 tbsp
-Baking & Dry Goods,,Cornstarch,,4.70,3.40,,,,,,,,,,Derrek's sheet,
+Baking & Dry Goods,,Cornstarch,,4.70,3.40,,,,,,,,,,Developer's sheet,
 Baking & Dry Goods,,Arrowroot,,4.50,3.6,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Cocoa unsifted,,3.2,5,,,,,,,,,,Gisslen,1 oz = 5 tbsp
 Baking & Dry Goods,,Cocoa unsweetened 22%,,3.35,4.8,,,,,,,,,,Book of Yields 8e,
@@ -69,7 +69,7 @@ Baking & Dry Goods,,Yeast dry active,,6.00,2.7,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Brewers yeast,,5.1,3.14,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Salt table,,10.44,1.53,,,,,,,,,,Average of Gisslen and Book of Yields,Newer Gisslen 10.56 oz/cup (1 tsp = 0.22 oz); Book of Yields 10.32
 Baking & Dry Goods,,Salt kosher flake,,9.41,1.7,,,,,,,,,,Book of Yields 8e,
-Baking & Dry Goods,,Salt kosher (Morton),,8.55,1.87,1.87,,,,,,,,,Derrek's sheet,
+Baking & Dry Goods,,Salt kosher (Morton),,8.55,1.87,1.87,,,,,,,,,Developer's sheet,
 Baking & Dry Goods,,Milk nonfat powdered,,5.45,2.9,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Egg white powder,,3.05,5.25,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Almond paste packed,,8.10,2.0,,,,,,,,,,Book of Yields 8e,
@@ -82,13 +82,13 @@ Baking & Dry Goods,,Chocolate chips white,,5.85,2.74,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Chocolate chips dark melted,,10.5,1.52,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Chocolate chips milk melted,,10.4,1.54,,,,,,,,,,Book of Yields 8e,
 Baking & Dry Goods,,Chocolate chips white melted,,10.5,1.52,,,,,,,,,,Book of Yields 8e,
-Baking & Dry Goods,,Bread crumbs,,3.50,4.60,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Bread crumbs Japanese (panko),,2.80,5.70,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Almonds sliced,,3.35,4.80,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Pecans chopped,,4.20,3.80,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Corn syrup,,11.50,1.39,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Honey,,12.00,1.33,,,,,,,,,,Derrek's sheet,
-Baking & Dry Goods,,Molasses,,11.60,1.38,,,,,,,,,,Derrek's sheet,
+Baking & Dry Goods,,Bread crumbs,,3.50,4.60,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Bread crumbs Japanese (panko),,2.80,5.70,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Almonds sliced,,3.35,4.80,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Pecans chopped,,4.20,3.80,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Corn syrup,,11.50,1.39,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Honey,,12.00,1.33,,,,,,,,,,Developer's sheet,
+Baking & Dry Goods,,Molasses,,11.60,1.38,,,,,,,,,,Developer's sheet,
 Baking & Dry Goods,,Grated lemon zest,,,,,,,,,,,,,Gisslen,1 oz = 4 tbsp; 1 tsp = 0.08 oz
 Herbs & Spices,,Achiote (annatto) powder,,5.20,,3.08,0.325,,,,,,,,Book of Yields 8e,
 Herbs & Spices,,Allspice ground,,3.25,,4.92,0.203,,,,,,,,Book of Yields 8e,
@@ -126,23 +126,23 @@ Herbs & Spices,,Juniper berries whole,,3.00,,5.33,0.188,331,,,,,,,Book of Yields
 Herbs & Spices,,Kelp powder,,5.00,,3.20,0.313,,,,,,,,Book of Yields 8e,
 Herbs & Spices,,Lavender flowers broken,,0.71,,22.54,0.044,,,,,,,,Book of Yields 8e,
 Herbs & Spices,,Lemon balm,,0.90,,17.78,0.056,,,,,,,,Book of Yields 8e,
-Herbs & Spices,,Chili powder,,3.76,,,0.235,,,,,,,,Derrek's sheet,4.25 tbsp per oz
-Herbs & Spices,,Cinnamon ground,,4.00,,,0.250,,,,,,,,Derrek's sheet,4.00 tbsp per oz
-Herbs & Spices,,Cloves whole,,3.00,,,0.188,,,,,,,,Derrek's sheet,5.33 tbsp per oz
-Herbs & Spices,,Coriander ground,,3.49,,,0.218,,,,,,,,Derrek's sheet,4.58 tbsp per oz
-Herbs & Spices,,Cumin ground,,3.33,,,0.208,,,,,,,,Derrek's sheet,4.80 tbsp per oz
-Herbs & Spices,,Curry powder,,3.56,,,0.222,,,,,,,,Derrek's sheet,4.50 tbsp per oz
-Herbs & Spices,,Dill weed,,1.68,,,0.105,,,,,,,,Derrek's sheet,9.50 tbsp per oz
-Herbs & Spices,,Mustard ground,,3.10,,,0.194,,,,,,,,Derrek's sheet,5.16 tbsp per oz
-Herbs & Spices,,Onion powder,,3.70,,,0.231,,,,,,,,Derrek's sheet,4.32 tbsp per oz
-Herbs & Spices,,Oregano ground,,2.81,,,0.175,,,,,,,,Derrek's sheet,5.70 tbsp per oz
-Herbs & Spices,,Paprika ground,,3.90,,,0.244,,,,,,,,Derrek's sheet,4.10 tbsp per oz. Newer Gisslen: 1 tsp = 0.06 oz (about 2.9 oz/cup)
-Herbs & Spices,,Parsley flakes,,0.73,,,0.045,,,,,,,,Derrek's sheet,22.00 tbsp per oz
-Herbs & Spices,,Pepper black,,3.70,,,0.231,,,,,,,,Derrek's sheet,4.32 tbsp per oz
-Herbs & Spices,,Pepper red flake,,2.71,,,0.169,,,,,,,,Derrek's sheet,5.90 tbsp per oz
-Herbs & Spices,,Pepper white ground,,4.51,,,0.282,,,,,,,,Derrek's sheet,3.55 tbsp per oz
-Herbs & Spices,,Sesame seed whole,,5.33,,,0.333,,,,,,,,Derrek's sheet,3.00 tbsp per oz
-Herbs & Spices,,Thyme ground,,2.42,,,0.152,,,,,,,,Derrek's sheet,6.60 tbsp per oz
+Herbs & Spices,,Chili powder,,3.76,,,0.235,,,,,,,,Developer's sheet,4.25 tbsp per oz
+Herbs & Spices,,Cinnamon ground,,4.00,,,0.250,,,,,,,,Developer's sheet,4.00 tbsp per oz
+Herbs & Spices,,Cloves whole,,3.00,,,0.188,,,,,,,,Developer's sheet,5.33 tbsp per oz
+Herbs & Spices,,Coriander ground,,3.49,,,0.218,,,,,,,,Developer's sheet,4.58 tbsp per oz
+Herbs & Spices,,Cumin ground,,3.33,,,0.208,,,,,,,,Developer's sheet,4.80 tbsp per oz
+Herbs & Spices,,Curry powder,,3.56,,,0.222,,,,,,,,Developer's sheet,4.50 tbsp per oz
+Herbs & Spices,,Dill weed,,1.68,,,0.105,,,,,,,,Developer's sheet,9.50 tbsp per oz
+Herbs & Spices,,Mustard ground,,3.10,,,0.194,,,,,,,,Developer's sheet,5.16 tbsp per oz
+Herbs & Spices,,Onion powder,,3.70,,,0.231,,,,,,,,Developer's sheet,4.32 tbsp per oz
+Herbs & Spices,,Oregano ground,,2.81,,,0.175,,,,,,,,Developer's sheet,5.70 tbsp per oz
+Herbs & Spices,,Paprika ground,,3.90,,,0.244,,,,,,,,Developer's sheet,4.10 tbsp per oz. Newer Gisslen: 1 tsp = 0.06 oz (about 2.9 oz/cup)
+Herbs & Spices,,Parsley flakes,,0.73,,,0.045,,,,,,,,Developer's sheet,22.00 tbsp per oz
+Herbs & Spices,,Pepper black,,3.70,,,0.231,,,,,,,,Developer's sheet,4.32 tbsp per oz
+Herbs & Spices,,Pepper red flake,,2.71,,,0.169,,,,,,,,Developer's sheet,5.90 tbsp per oz
+Herbs & Spices,,Pepper white ground,,4.51,,,0.282,,,,,,,,Developer's sheet,3.55 tbsp per oz
+Herbs & Spices,,Sesame seed whole,,5.33,,,0.333,,,,,,,,Developer's sheet,3.00 tbsp per oz
+Herbs & Spices,,Thyme ground,,2.42,,,0.152,,,,,,,,Developer's sheet,6.60 tbsp per oz
 Herbs & Spices,,Ground spices (except paprika and chiles),,,,,,,,,,,,,Gisslen,1 oz = 14 tsp; 1 tsp = 0.07 oz
 Herbs & Spices,,Paprika and ground chiles,,,,,,,,,,,,,Gisslen,Newer book: 1 oz = 17 tsp; 1 tsp = 0.06 oz
 Fats & Oils,,Butter,,8.00,2.00,,,,,,,,,,Book of Yields 8e,8 fl oz per cup
@@ -240,14 +240,14 @@ Dairy & Eggs,Egg sizes,1 lb pooled (shelled) eggs,9 large eggs (1.86 cups),,,,,,
 Dairy & Eggs,Notes,Milk weight per quart,Nonfat 1% 2% milks and 2% buttermilk all weigh 34.4 oz per quart,,,,,,,,,,,,Book of Yields 8e,
 Starches & Grains,,Dried beans,,6.5,2.5,,,,,,,,,,Gisslen,Yields 6 cups cooked
 Starches & Grains,,Rice long-grain,,7,2.25,,,,,,,,,,Gisslen,Yields 8 cups cooked
-Starches & Grains,,Black-eyed peas,,,,,,,5.89,2.70,6.03,2.60,7.10,2.70,Derrek's sheet,
-Starches & Grains,,Kidney beans,,,,,,,6.49,2.50,6.24,2.75,6.80,2.60,Derrek's sheet,
-Starches & Grains,,Lentils,,,,,,,6.77,2.40,6.98,3.00,7.10,3.10,Derrek's sheet,
-Starches & Grains,,Split peas,,,,,,,6.95,2.30,6.95,2.00,4.60,2.00,Derrek's sheet,
-Starches & Grains,,Brown rice long grain,,,,,,,6.35,2.52,6.88,3.50,8.80,3.79,Derrek's sheet,
-Starches & Grains,,Brown rice medium grain,,,,,,,6.70,2.39,6.88,3.40,8.10,3.49,Derrek's sheet,
-Starches & Grains,,Brown rice short grain,,,,,,,6.70,2.39,6.90,3.40,8.12,3.50,Derrek's sheet,
-Starches & Grains,,Hominy grits,,,,,,,6.06,2.64,8.54,3.50,9.20,4.93,Derrek's sheet,
-Starches & Grains,,Oatmeal (quick),,,,,,,2.96,5.41,8.25,2.50,13.50,6.97,Derrek's sheet,
-Starches & Grains,,White rice (Calrose),,,,,,,6.52,2.45,8.50,2.70,6.60,3.52,Derrek's sheet,
-Starches & Grains,,White rice long grain,,,,,,,6.50,2.46,7.23,3.00,7.40,3.34,Derrek's sheet,
+Starches & Grains,,Black-eyed peas,,,,,,,5.89,2.70,6.03,2.60,7.10,2.70,Developer's sheet,
+Starches & Grains,,Kidney beans,,,,,,,6.49,2.50,6.24,2.75,6.80,2.60,Developer's sheet,
+Starches & Grains,,Lentils,,,,,,,6.77,2.40,6.98,3.00,7.10,3.10,Developer's sheet,
+Starches & Grains,,Split peas,,,,,,,6.95,2.30,6.95,2.00,4.60,2.00,Developer's sheet,
+Starches & Grains,,Brown rice long grain,,,,,,,6.35,2.52,6.88,3.50,8.80,3.79,Developer's sheet,
+Starches & Grains,,Brown rice medium grain,,,,,,,6.70,2.39,6.88,3.40,8.10,3.49,Developer's sheet,
+Starches & Grains,,Brown rice short grain,,,,,,,6.70,2.39,6.90,3.40,8.12,3.50,Developer's sheet,
+Starches & Grains,,Hominy grits,,,,,,,6.06,2.64,8.54,3.50,9.20,4.93,Developer's sheet,
+Starches & Grains,,Oatmeal (quick),,,,,,,2.96,5.41,8.25,2.50,13.50,6.97,Developer's sheet,
+Starches & Grains,,White rice (Calrose),,,,,,,6.52,2.45,8.50,2.70,6.60,3.52,Developer's sheet,
+Starches & Grains,,White rice long grain,,,,,,,6.50,2.46,7.23,3.00,7.40,3.34,Developer's sheet,
