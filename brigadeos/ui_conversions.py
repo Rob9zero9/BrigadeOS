@@ -4,7 +4,7 @@
 """Conversion Quick Reference: Inventory > Tools > Conversion Quick Reference.
 
 A read-only look-up sheet with tabs (Basics, Baking & Dry Goods, Herbs & Spices,
-Fats & Oils, Dairy & Eggs, Starches & Grains) and a Search box that looks across every
+Fats & Oils, Dairy & Eggs, Starches & Grains, Pans & Scoops) and a Search box that looks across every
 tab. Every row shows where its number came from. It never changes costing or any saved data.
 """
 import tkinter as tk
@@ -36,6 +36,26 @@ STARCH_COLS = [("item", "Item", 200, "w"),
                ("cooked_cups_per_lb", "Cooked Cups\nfrom 1 Lb Raw", 170, "e"),
                ("cooked_lb_per_lb", "Lb Cooked\nfrom 1 Lb Raw", 160, "e"),
                ("source", "Source", 120, "w"), ("notes", "Notes", 150, "w")]
+# Pans & Scoops: one table per section, picked with the "Show:" buttons.
+HOTEL_COLS = [("item", "Pan", 150, "w"), ("size_in", "Size W x L x D\n(inches)", 120, "center"),
+              ("brim_qt", "Brimful\nQuarts", 75, "e"), ("brim_l", "Brimful\nLiters", 75, "e"),
+              ("nonspill_qt", "Nonspill\nQuarts", 80, "e"),
+              ("nonspill_l", "Nonspill\nLiters", 80, "e"),
+              ("source", "Source", 140, "w"), ("notes", "Notes", 220, "w")]
+SHEET_COLS = [("size_in", "Piece Size\n(inches)", 90, "center"),
+              ("size_cm", "Piece Size\n(cm)", 90, "center"),
+              ("cuts", "Cuts\n(Width x Length)", 110, "center"),
+              ("area_sqin", "Piece Area\n(sq in)", 90, "e"),
+              ("area_sqcm", "Piece Area\n(sq cm)", 90, "e"),
+              ("pieces", "Number of\nPieces", 90, "e"),
+              ("source", "Source", 140, "w"), ("notes", "Notes", 260, "w")]
+SCOOP_COLS = [("item", "Scoop (Disher)\nNumber", 110, "center"),
+              ("fl_oz", "US fl oz", 80, "e"), ("ml", "mL", 80, "e"),
+              ("cups_per_scoop", "Cups per\nScoop", 90, "e"),
+              ("scoops_per_cup", "Scoops per\nCup", 90, "e"),
+              ("source", "Source", 140, "w"), ("notes", "Notes", 200, "w")]
+PAN_COLS = {"Hotel Pans": HOTEL_COLS, "Sheet Trays": SHEET_COLS, "Scoops": SCOOP_COLS}
+
 SEARCH_COLS = [("section", "Tab", 125, "w"), ("item", "Item", 210, "w"),
                ("detail", "What it tells you", 420, "w"), ("source", "Source", 200, "w")]
 
@@ -61,7 +81,7 @@ INTRO = ("A look-up sheet only: nothing here changes your recipes, costs or inve
 
 # Columns that hold words, not numbers: they may be narrowed when the window is small,
 # because the full row (with its whole note) is shown in the panel under the table.
-TEXT_COLS = {"item", "source", "notes", "equals", "detail", "group"}
+TEXT_COLS = {"item", "source", "notes", "equals", "detail", "group", "size_in"}
 # The column that takes any spare width, so long notes and details get the room.
 WIDE_COL = {"notes", "equals", "detail"}
 CELL_PAD = 12         # space left and right of the text in a cell
@@ -94,6 +114,24 @@ def detail_text(r):
         parts.append(f"{f(r['each_oz'])} each per oz")
     if r["cooked_cups_per_lb"] is not None:
         parts.append(f"{f(r['cooked_cups_per_lb'])} cups cooked from 1 lb raw")
+    if r["notes"]:
+        parts.append(r["notes"])
+    return "; ".join(parts)
+
+
+def pan_detail_text(r):
+    """One plain line for a Pans & Scoops row in the search results."""
+    if r["section"] == "Hotel Pans":
+        parts = [f"{r['size_in']} in",
+                 f"brimful {r['brim_qt']} qt ({r['brim_l']} L)",
+                 f"nonspill {r['nonspill_qt']} qt ({r['nonspill_l']} L)"]
+    elif r["section"] == "Sheet Trays":
+        parts = [f"{r['size_cm']} cm", f"cuts {r['cuts']}",
+                 f"{r['area_sqin']} sq in ({r['area_sqcm']} sq cm) each",
+                 f"{r['pieces']} pieces per full sheet"]
+    else:
+        parts = [f"{r['fl_oz']} fl oz ({r['ml']} mL)", f"{r['cups_per_scoop']} cups per scoop",
+                 f"{r['scoops_per_cup']} scoops per cup"]
     if r["notes"]:
         parts.append(r["notes"])
     return "; ".join(parts)
@@ -177,6 +215,8 @@ class ConversionScreen(tk.Frame):
         self.results = self.make_tree(self.results_page, SEARCH_COLS)
         self.results.bind("<Double-1>", lambda e: self.show_in_tab())
         self.results.bind("<Return>", lambda e: self.show_in_tab())
+
+        self.build_pans_tab()
 
         self.fill_tabs()
         self.after_idle(self.fit_all)
@@ -360,6 +400,74 @@ class ConversionScreen(tk.Frame):
         box.bind("<Configure>", lambda e: [l.configure(wraplength=max(300, e.width - 30))
                                           for l in self.formula_labels])
 
+    def build_pans_tab(self):
+        """Pans & Scoops: three "Show:" buttons switch between Hotel Pans, Sheet Trays and
+        Scoops, so only one table is on screen at a time (stupid simple, no side scroll)."""
+        fam = self.app.family
+        page = tk.Frame(self.nb, bg=BG)
+        self.nb.add(page, text=conversions.PANS_TAB)
+        self.pan_rows = conversions.load_pans()
+        bar = tk.Frame(page, bg=BG)
+        bar.pack(fill="x", pady=(6, 2))
+        tk.Label(bar, text="Show:", font=(fam, 11, "bold"), fg=CHARCOAL, bg=BG).pack(
+            side="left", padx=(0, 8))
+        self.pan_choice = tk.StringVar(value=conversions.PAN_SECTIONS[0])
+        self.pan_buttons = {}
+        for sec in conversions.PAN_SECTIONS:
+            b = tk.Radiobutton(bar, text=sec, value=sec, variable=self.pan_choice,
+                               indicatoron=False, font=(fam, 11), padx=14, pady=3,
+                               bg="#FFFFFF", fg=CHARCOAL, selectcolor="#D6E4F0",
+                               activebackground="#E8EEF4", relief="groove", bd=1,
+                               highlightthickness=1, command=self.show_pan_section)
+            b.pack(side="left", padx=(0, 6))
+            self.pan_buttons[sec] = b
+        self.pan_note = tk.Label(page, text="", bg=BG, fg=STEEL, font=(fam, 10), anchor="w",
+                                 justify="left", wraplength=960)
+        self.pan_note.pack(fill="x", pady=(2, 4))
+        page.bind("<Configure>", lambda e: self.pan_note.configure(
+            wraplength=max(300, e.width - 20)), add="+")
+        self.pan_pages = {}
+        self.pan_trees = {}
+        holder = tk.Frame(page, bg=BG)
+        holder.pack(fill="both", expand=True)
+        for sec in conversions.PAN_SECTIONS:
+            sub = tk.Frame(holder, bg=BG)
+            tree = self.make_tree(sub, PAN_COLS[sec])
+            cols = PAN_COLS[sec]
+            n = 0
+            for r in self.pan_rows:
+                if r["section"] == sec:
+                    tree.insert("", "end", iid=f"{sec}|{n}", values=tuple(r[k] for k, *_ in cols))
+                    n += 1
+            self.pan_pages[sec] = sub
+            self.pan_trees[sec] = tree
+        self.show_pan_section()
+
+    def show_pan_section(self, sec=None):
+        if sec is not None:
+            self.pan_choice.set(sec)
+        sec = self.pan_choice.get()
+        for name, sub in self.pan_pages.items():
+            if name == sec:
+                sub.pack(fill="both", expand=True)
+            else:
+                sub.pack_forget()
+        self.pan_note.configure(text=conversions.PAN_SECTION_NOTES[sec])
+        self.after_idle(lambda: self.fit_columns(self.pan_trees[sec]))
+
+    def show_pan_in_tab(self, r):
+        sec = r["section"]
+        idx = [x for x in self.pan_rows if x["section"] == sec].index(r)
+        self.search_var.set("")
+        self.nb.select(len(conversions.SECTIONS))
+        self.show_pan_section(sec)
+        tree = self.pan_trees[sec]
+        iid = f"{sec}|{idx}"
+        if tree.exists(iid):
+            tree.selection_set(iid)
+            tree.see(iid)
+            focus_list(tree)
+
     def copy_row(self, tree, iid):
         text = "  |  ".join(str(v) for v in tree.item(iid, "values") if str(v).strip())
         self.clipboard_clear()
@@ -383,16 +491,23 @@ class ConversionScreen(tk.Frame):
             self.count_lab.configure(text="Looks across every tab.")
             return
         hits = conversions.search(self.rows, q)
+        pan_hits = conversions.search_pans(self.pan_rows, q)
         self.nb.pack_forget()
         self.results_page.pack(fill="both", expand=True)
         self.results.delete(*self.results.get_children())
-        self.hits = hits
+        self.hits = hits + pan_hits
         for i, r in enumerate(hits):
             name = r["item"] if not r["group"] or r["section"] == "Basics" else \
                 f"{r['group']}: {r['item']}"
             self.results.insert("", "end", iid=str(i),
                                 values=(r["section"], name, detail_text(r), r["source"]))
+        for i, r in enumerate(pan_hits, len(hits)):
+            self.results.insert("", "end", iid=str(i),
+                                values=(conversions.PANS_TAB + ": " + r["section"],
+                                        conversions.pan_item_name(r), pan_detail_text(r),
+                                        r["source"]))
         self.fit_columns(self.results)
+        hits = self.hits
         word = "match" if len(hits) == 1 else "matches"
         self.results_title.configure(
             text=f"{len(hits)} {word} for \"{q}\" in every tab"
@@ -409,6 +524,9 @@ class ConversionScreen(tk.Frame):
         if not sel:
             return
         r = self.hits[int(sel[0])]
+        if r in self.pan_rows:
+            self.show_pan_in_tab(r)
+            return
         sec = r["section"]
         same = [x for x in self.rows if x["section"] == sec]
         idx = same.index(r)

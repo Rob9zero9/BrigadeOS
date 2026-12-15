@@ -7,6 +7,10 @@ The numbers live in brigadeos/data/conversion_reference.csv: facts from Gisslen
 (Professional Baking), The Book of Yields 8th Edition, and the developer's own sheet.
 Where Gisslen and The Book of Yields disagree on the same item, the row holds the
 average and says so in its Source. Nothing here feeds costing; it is a look-up only.
+
+The Pans & Scoops tab reads brigadeos/data/pans_scoops.csv: hotel pan sizes and
+capacities, full sheet tray cutting yields, and scoop (disher) sizes, all from The Book
+of Yields, 8th Edition.
 """
 import csv
 from pathlib import Path
@@ -90,6 +94,56 @@ def search(rows, query):
     for r in rows:
         hay = " ".join(str(r.get(k, "") or "") for k in
                        ("section", "group", "item", "equals", "notes", "source")).lower()
+        if all(w in hay for w in words):
+            out.append(r)
+    return out
+
+
+# ---- Pans & Scoops tab -----------------------------------------------------------------
+PANS_FILE = Path(__file__).with_name("data") / "pans_scoops.csv"
+PANS_TAB = "Pans & Scoops"
+PAN_SECTIONS = ["Hotel Pans", "Sheet Trays", "Scoops"]
+
+PAN_SECTION_NOTES = {
+    "Hotel Pans": "Stainless steam table pans. Nonspill capacity is the practical fill line. "
+                  "Pan dimensions are rounded (a full shallow pan is actually 12.75 x 20.75 x "
+                  "2.5 in). Hard plastic pans hold 5 to 20 percent less than stainless. "
+                  "Source: Book of Yields 8e.",
+    "Sheet Trays": "Full sheet tray 18 x 26 in (46 x 66 cm), area 468 sq in (3,036 sq cm). "
+                   "Half sheet 13 x 18 in (33 x 46 cm). Cuts (width x length) = how the tray "
+                   "is cut across and down. Source: Book of Yields 8e.",
+    "Scoops": "The number on the scoop is how many level scoops fill one 32 fl oz quart. "
+              "Level-scrape for accurate portions. Scoops measure volume, not weight; weigh "
+              "a served scoop to know its weight. Source: Book of Yields 8e.",
+}
+
+
+def load_pans(path=None):
+    """Every Pans & Scoops row as a dict of strings, exactly as printed (so 6.0 stays 6.0)."""
+    path = Path(path) if path else PANS_FILE
+    with open(path, newline="", encoding="utf-8") as f:
+        return [{k: (v or "").strip() for k, v in raw.items() if k is not None}
+                for raw in csv.DictReader(f)]
+
+
+def pan_item_name(r):
+    """The name a Pans & Scoops row goes by in search results."""
+    if r["section"] == "Sheet Trays":
+        return f"Sheet tray pieces {r['size_in']} in"
+    if r["section"] == "Scoops":
+        return f"Scoop {r['item']}"
+    return r["item"]
+
+
+def search_pans(rows, query):
+    """Pans & Scoops rows whose section, name or any value contains every word typed."""
+    words = [w for w in (query or "").lower().split() if w]
+    if not words:
+        return []
+    out = []
+    for r in rows:
+        hay = " ".join([r["section"], pan_item_name(r)]
+                       + [str(v) for v in r.values()]).lower()
         if all(w in hay for w in words):
             out.append(r)
     return out

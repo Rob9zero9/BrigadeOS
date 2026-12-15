@@ -199,5 +199,117 @@ class ConversionScreenLayout(unittest.TestCase):
             app.destroy()
 
 
+# ---- Pans & Scoops tab -------------------------------------------------------------------
+class PansScoopsData(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = conversions.load_pans()
+
+    def section(self, name):
+        return [r for r in self.rows if r["section"] == name]
+
+    def test_file_parses_and_row_counts(self):
+        with open(conversions.PANS_FILE, newline="", encoding="utf-8") as f:
+            raw = list(csv.reader(f))
+        for i, r in enumerate(raw[1:], 2):
+            self.assertEqual(len(r), len(raw[0]), f"line {i}: {r}")
+        self.assertEqual(len(self.rows), 42)
+        self.assertEqual(len(self.section("Hotel Pans")), 25)
+        self.assertEqual(len(self.section("Sheet Trays")), 5)
+        self.assertEqual(len(self.section("Scoops")), 12)
+        for r in self.rows:
+            self.assertIn(r["section"], conversions.PAN_SECTIONS)
+            self.assertEqual(r["source"], "Book of Yields 8e", r)
+
+    def test_corrected_values_with_notes(self):
+        long_half = next(r for r in self.rows if r["item"] == "Long half, shallow (shotgun pan)")
+        self.assertEqual((long_half["nonspill_qt"], long_half["nonspill_l"]), ("2.5", "2.37"))
+        self.assertIn("25.0", long_half["notes"])
+        cut = next(r for r in self.rows if r["section"] == "Sheet Trays" and r["size_in"] == "3 x 2")
+        self.assertEqual(cut["pieces"], "78")
+        self.assertIn("778", cut["notes"])
+        sixth = next(r for r in self.rows if r["item"] == "Sixth, deep")
+        self.assertEqual(sixth["nonspill_qt"], "1.4")
+        self.assertIn("looks off", sixth["notes"])
+
+    def test_spot_values(self):
+        full = next(r for r in self.rows if r["item"] == "Full shallow")
+        self.assertEqual((full["size_in"], full["brim_qt"], full["nonspill_qt"]),
+                         ("12 x 20 x 2.5", "8.3", "6.0"))
+        six = next(r for r in self.rows if r["item"] == "#6")
+        self.assertEqual((six["fl_oz"], six["ml"]), ("5.333", "157.716"))
+
+    def test_search_finds_pans_and_scoops(self):
+        self.assertEqual(len(conversions.search_pans(self.rows, "scoop")), 12)
+        self.assertEqual(conversions.search_pans(self.rows, ""), [])
+
+    def test_long_half_rows_say_shotgun_pan(self):
+        longs = [r for r in self.section("Hotel Pans") if r["item"].startswith("Long half")]
+        self.assertEqual(len(longs), 4)
+        for r in longs:
+            self.assertIn("(shotgun pan)", r["item"])
+            self.assertIn("Also called a shotgun pan.", r["notes"])
+        self.assertEqual(len(conversions.search_pans(self.rows, "shotgun")), 4)
+
+
+@unittest.skipUnless(HAVE_DISPLAY, "needs a display")
+class PansScoopsScreen(ConversionScreenLayout):
+    def test_pans_sections_fit_without_sideways_scrolling(self):
+        for size in ("1024x768", "1366x768"):
+            app, cs = self.open(size)
+            try:
+                cs.nb.select(len(conversions.SECTIONS))
+                self.pump(app, 8)
+                self.assertEqual(cs.nb.tab(cs.nb.select(), "text"), "Pans & Scoops")
+                for sec in conversions.PAN_SECTIONS:
+                    cs.show_pan_section(sec)
+                    self.pump(app, 8)
+                    self.assert_fits(cs.pan_trees[sec], f"{sec} at {size}")
+                    self.assertEqual(len(cs.pan_trees[sec].get_children()),
+                                     {"Hotel Pans": 25, "Sheet Trays": 5, "Scoops": 12}[sec])
+                cs.search_var.set("scoop")
+                self.pump(app, 8)
+                self.assertEqual(len(cs.hits), 12)
+                self.assert_fits(cs.results, f"scoop search at {size}")
+            finally:
+                app.destroy()
+
+    def test_noted_pan_row_shows_its_full_note_below(self):
+        app, cs = self.open("1024x768")
+        try:
+            cs.nb.select(len(conversions.SECTIONS))
+            cs.show_pan_section("Hotel Pans")
+            self.pump(app, 8)
+            tree = cs.pan_trees["Hotel Pans"]
+            iid = next(i for i in tree.get_children()
+                       if tree.set(i, "item") == "Long half, shallow (shotgun pan)")
+            tree.selection_set(iid)
+            self.pump(app, 4)
+            text = cs.tables[str(tree)]["detail"].cget("text")
+            self.assertIn(tree.set(iid, "notes"), text)
+            self.assertIn("Nonspill Quarts: 2.5", text)
+            self.assertEqual(str(tree.cget("selectmode")), "browse")
+        finally:
+            app.destroy()
+
+    def test_search_opens_the_pans_tab_on_double_click(self):
+        app, cs = self.open("1024x768")
+        try:
+            cs.search_var.set("sheet tray pieces 3 x 2")
+            self.pump(app, 8)
+            self.assertTrue(cs.hits)
+            i = next(n for n, h in enumerate(cs.hits) if h.get("pieces") == "78")
+            cs.results.selection_set(str(i))
+            cs.show_in_tab()
+            self.pump(app, 8)
+            self.assertEqual(cs.nb.tab(cs.nb.select(), "text"), "Pans & Scoops")
+            self.assertEqual(cs.pan_choice.get(), "Sheet Trays")
+            tree = cs.pan_trees["Sheet Trays"]
+            self.assertTrue(tree.selection())
+            self.assertEqual(tree.set(tree.selection()[0], "pieces"), "78")
+        finally:
+            app.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()

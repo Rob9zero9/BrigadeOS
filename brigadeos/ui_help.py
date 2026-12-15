@@ -172,8 +172,8 @@ NEW_036 = [
     "Conversion Quick Reference: Inventory > Tools ▾ > Conversion Quick Reference. A "
     "look-up sheet only; it never changes recipes, costs or inventory. Pick a tab: Basics "
     "(weight, volume, US measures, temperature, fractions), Baking & Dry Goods, Herbs & "
-    "Spices, Fats & Oils, Dairy & Eggs, or Starches & Grains (raw to cooked, with the "
-    "formulas for how much raw to buy). Oz per cup and grams per cup are both shown, and "
+    "Spices, Fats & Oils, Dairy & Eggs, Starches & Grains (raw to cooked, with the "
+    "formulas for how much raw to buy), or Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, and scoop sizes; use the Show buttons to pick one). Oz per cup and grams per cup are both shown, and "
     "each row says where its number came from (Gisslen, Book of Yields 8e, the average of "
     "the two, or your own sheet). Type in Search to look across every tab; double-click a "
     "result to see it on its tab. Right-click a row to copy it.",

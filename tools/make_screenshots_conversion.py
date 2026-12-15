@@ -88,4 +88,37 @@ cs.nb.select(4)
 pump(app)
 pick("Dairy & Eggs", "Large egg white and yolk")
 shot(app, "09-dairy-long-note-selected.png", full)
+
+# Pans & Scoops tab: each section, plus a noted row selected so the box shows the note
+def pick_pan(sec, col, value):
+    t = cs.pan_trees[sec]
+    for iid in t.get_children():
+        if t.set(iid, col) == value:
+            t.selection_set(iid)
+            t.see(iid)
+            return
+cs.nb.select(len(cs.nb.tabs()) - 1)
+pump(app)
+cs.show_pan_section("Hotel Pans")
+shot(app, "10-pans-hotel-pans.png", full)
+pick_pan("Hotel Pans", "item", "Long half, shallow (shotgun pan)")
+shot(app, "11-pans-hotel-noted-row-selected.png", full)
+cs.pan_trees["Hotel Pans"].selection_remove(*cs.pan_trees["Hotel Pans"].selection())
+hp = cs.pan_trees["Hotel Pans"]; hp.see(hp.get_children()[-1])
+shot(app, "12-pans-hotel-bottom.png", full)
+cs.show_pan_section("Sheet Trays")
+pump(app)
+pick_pan("Sheet Trays", "size_in", "3 x 2")
+shot(app, "13-pans-sheet-trays-noted-row-selected.png", full)
+cs.pan_trees["Sheet Trays"].selection_remove(*cs.pan_trees["Sheet Trays"].selection())
+shot(app, "14-pans-sheet-trays.png", full)
+cs.show_pan_section("Scoops")
+shot(app, "15-pans-scoops.png", full)
+pick_pan("Hotel Pans", "item", "Sixth, deep")
+cs.show_pan_section("Hotel Pans")
+hp.see(cs.pan_trees["Hotel Pans"].selection()[0])
+shot(app, "16-pans-sixth-deep-noted-row-selected.png", full)
+cs.search_var.set("scoop")
+shot(app, "17-search-scoop.png", full)
+cs.search_var.set("")
 app.destroy()
