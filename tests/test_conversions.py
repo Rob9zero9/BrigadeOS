@@ -68,12 +68,15 @@ class ConversionData(unittest.TestCase):
     def test_averages(self):
         avg = "Average of Gisslen and Book of Yields"
         for item, g, b in (("Baking powder", 8.0, 6.90), ("Baking soda", 9.12, 8.40),
-                           ("Salt table", 10.56, 10.32), ("Cream of tartar", 4.0, 6.50)):
+                           ("Salt table", 10.56, 10.32)):
             r = self.find(item)
             self.assertEqual(r["source"], avg, item)
             self.assertAlmostEqual(r["oz_cup"], round((g + b) / 2, 2), places=2, msg=item)
         self.assertEqual(self.find("Baking powder")["oz_cup"], 7.45)
         self.assertEqual(self.find("Baking soda")["oz_cup"], 8.76)
+        tartar = self.find("Cream of tartar")
+        self.assertEqual((tartar["oz_cup"], tartar["source"]), (6.50, "Book of Yields 8e"))
+        self.assertIn("Gisslen", tartar["notes"])
 
     def test_garlic_and_book_preferred(self):
         self.assertEqual(self.find("Garlic powder")["oz_cup"], 3.70)
