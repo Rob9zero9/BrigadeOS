@@ -1,5 +1,6 @@
 # Conversion Quick Reference review screenshots.
-# Usage: DISPLAY=:5 python3.12 tools/make_screenshots_conversion.py OUT_DIR
+# Usage: DISPLAY=:5 python3.12 tools/make_screenshots_conversion.py OUT_DIR [WIDTHxHEIGHT] [SUFFIX]
+# SUFFIX is added before .png, e.g. -1366 for the wider shots.
 import os, subprocess, sys, tempfile, time
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -27,11 +28,12 @@ def shot(app, name, geom):
     w, h, x, y = geom.split("+")[0].split("x") + geom.split("+")[1:]
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-video_size",
                     "1920x1200", "-i", os.environ["DISPLAY"], "-frames:v", "1", "-vf",
-                    f"crop={w}:{h}:{x}:{y}", os.path.join(out, name)], check=True, timeout=30)
+                    f"crop={w}:{h}:{x}:{y}", os.path.join(out, name.replace(".png", suffix + ".png"))], check=True, timeout=30)
     print(" ", name)
 
 
 size = sys.argv[2] if len(sys.argv) > 2 else "1024x768"
+suffix = sys.argv[3] if len(sys.argv) > 3 else ""
 db = Database()
 db.set_currency("$")
 app = App(db)
@@ -71,4 +73,19 @@ shot(app, "06-basics.png", full)
 cs.nb.select(4)
 dt = cs.trees["Dairy & Eggs"]; dt.see(dt.get_children()[-1])
 shot(app, "07-dairy-eggs-bottom.png", full)
+def pick(sec, item):
+    t = cs.trees[sec]
+    for iid in t.get_children():
+        if t.set(iid, "item") == item:
+            t.selection_set(iid)
+            t.see(iid)
+            return
+cs.nb.select(1)
+pump(app)
+pick("Baking & Dry Goods", "Salt table")
+shot(app, "08-baking-long-note-selected.png", full)
+cs.nb.select(4)
+pump(app)
+pick("Dairy & Eggs", "Large egg white and yolk")
+shot(app, "09-dairy-long-note-selected.png", full)
 app.destroy()

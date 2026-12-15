@@ -8,6 +8,7 @@ Fats & Oils, Dairy & Eggs, Starches & Grains) and a Search box that looks across
 tab. Every row shows where its number came from. It never changes costing or any saved data.
 """
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk
 
 from . import conversions
@@ -26,12 +27,14 @@ SPICE_COLS = [("item", "Item", 250, "w"), ("oz_cup", "Oz per Cup", 80, "e"),
               ("g_cup", "Grams per Cup", 95, "e"), ("tbsp_oz", "Tbsp per Oz", 85, "e"),
               ("oz_tbsp", "Oz per Tbsp", 85, "e"), ("each_oz", "Each per Oz", 85, "e"),
               ("source", "Source", 140, "w"), ("notes", "Notes", 150, "w")]
-STARCH_COLS = [("item", "Item", 200, "w"), ("rawoz", "Raw Oz per Cup", 110, "e"),
-               ("g_cup", "Raw Grams per Cup", 130, "e"), ("raw_cups_lb", "Raw Cups per Lb", 115, "e"),
-               ("cooked_oz_cup", "Cooked Oz per Cup", 130, "e"),
-               ("cooked_cups_per_raw_cup", "Cooked Cups from 1 Raw Cup", 180, "e"),
-               ("cooked_cups_per_lb", "Cooked Cups from 1 Lb Raw", 170, "e"),
-               ("cooked_lb_per_lb", "Lb Cooked from 1 Lb Raw", 160, "e"),
+STARCH_COLS = [("item", "Item", 200, "w"),
+               ("rawoz", "Raw\nOz per Cup", 110, "e"),
+               ("g_cup", "Raw\nGrams per Cup", 130, "e"),
+               ("raw_cups_lb", "Raw\nCups per Lb", 115, "e"),
+               ("cooked_oz_cup", "Cooked\nOz per Cup", 130, "e"),
+               ("cooked_cups_per_raw_cup", "Cooked Cups\nfrom 1 Raw Cup", 180, "e"),
+               ("cooked_cups_per_lb", "Cooked Cups\nfrom 1 Lb Raw", 170, "e"),
+               ("cooked_lb_per_lb", "Lb Cooked\nfrom 1 Lb Raw", 160, "e"),
                ("source", "Source", 120, "w"), ("notes", "Notes", 150, "w")]
 SEARCH_COLS = [("section", "Tab", 125, "w"), ("item", "Item", 210, "w"),
                ("detail", "What it tells you", 420, "w"), ("source", "Source", 200, "w")]
@@ -55,6 +58,19 @@ INTRO = ("A look-up sheet only: nothing here changes your recipes, costs or inve
          "Baking. Book of Yields = The Book of Yields, 8th Edition. Average of both books = "
          "Gisslen and Book of Yields disagreed, so the average is shown. Derrek's sheet = "
          "your own sheets.")
+
+# Columns that hold words, not numbers: they may be narrowed when the window is small,
+# because the full row (with its whole note) is shown in the panel under the table.
+TEXT_COLS = {"item", "source", "notes", "equals", "detail", "group"}
+# The column that takes any spare width, so long notes and details get the room.
+WIDE_COL = {"notes", "equals", "detail"}
+CELL_PAD = 12         # space left and right of the text in a cell
+HEAD_PAD = 10
+
+
+def heading_lines(title):
+    from .labels import title_case
+    return "\n".join(title_case(line) for line in title.split("\n"))
 
 
 def detail_text(r):
@@ -140,6 +156,7 @@ class ConversionScreen(tk.Frame):
 
         self.body = tk.Frame(self, bg=BG)
         self.body.pack(fill="both", expand=True, pady=(8, 0))
+        self.tables = {}
         self.nb = ttk.Notebook(self.body)
         self.trees = {}
         for sec in conversions.SECTIONS:
@@ -162,38 +179,169 @@ class ConversionScreen(tk.Frame):
         self.results.bind("<Return>", lambda e: self.show_in_tab())
 
         self.fill_tabs()
+        self.after_idle(self.fit_all)
         self.after_idle(self.search_entry.focus_set)
 
     # -- building -----------------------------------------------------------------------
     def make_tree(self, page, cols):
+        fam = self.app.family
         wrap = tk.Frame(page, bg=BG)
         wrap.pack(fill="both", expand=True)
-        tree = StripedTreeview(wrap, columns=[c[0] for c in cols], show="headings",
+        # Our own header row (instead of the built-in one) so a long heading can use two
+        # short lines, which keeps the Starches & Grains columns narrow enough to fit.
+        head = tk.Frame(wrap, bg="#E1E4E8")
+        tree = StripedTreeview(wrap, columns=[c[0] for c in cols], show="",
                                selectmode="browse")
+        labels = {}
         for k, t, w, a in cols:
-            set_heading(tree, k, t, w, a, stretch=True)
-            # never squeeze a column narrower than its set width, so cell text is not cut;
-            # a side-to-side scroll bar appears instead when the window is narrow
-            tree.column(k, minwidth=tree.column(k, "width"))
+            tree.heading(k, text=heading_lines(t).replace("\n", " "))
+            tree.column(k, width=w, minwidth=20, anchor=a, stretch=False)
+            lab = tk.Label(head, text=heading_lines(t), bg="#E1E4E8", fg=CHARCOAL,
+                           font=(fam, 10, "bold"), justify="center", bd=0,
+                           highlightthickness=1, highlightbackground="#C9CED3")
+            labels[k] = lab
         sb = ttk.Scrollbar(wrap, orient="vertical", command=tree.yview)
         hsb = ttk.Scrollbar(wrap, orient="horizontal", command=tree.xview)
 
-        def xset(first, last, hsb=hsb):
+        def xset(first, last, hsb=hsb, tree=tree):
             if float(first) <= 0.0 and float(last) >= 1.0:
                 hsb.grid_remove()
             else:
                 hsb.grid()
             hsb.set(first, last)
+            self.place_headers(tree)
         tree.configure(yscrollcommand=sb.set, xscrollcommand=xset)
-        tree.grid(row=0, column=0, sticky="nsew")
-        sb.grid(row=0, column=1, sticky="ns")
-        hsb.grid(row=1, column=0, sticky="ew")
-        wrap.grid_rowconfigure(0, weight=1)
+        head.grid(row=0, column=0, sticky="ew")
+        tree.grid(row=1, column=0, sticky="nsew")
+        sb.grid(row=1, column=1, sticky="ns")
+        # the header row also covers the corner above the scroll bar
+        tk.Frame(wrap, bg="#E1E4E8").grid(row=0, column=1, sticky="nsew")
+        hsb.grid(row=2, column=0, sticky="ew")
+        wrap.grid_rowconfigure(1, weight=1)
         wrap.grid_columnconfigure(0, weight=1)
+
+        # the whole selected row, wrapped, so a long note is never cut off or guessed at
+        detail = tk.Label(wrap, text=self.DETAIL_HINT, bg="#FFFFFF", fg=STEEL,
+                          font=(fam, 10), anchor="w", justify="left", padx=8, pady=5,
+                          highlightthickness=1, highlightbackground="#D5D9DD")
+        detail.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        detail.bind("<Configure>", lambda e, d=detail: d.configure(
+            wraplength=max(200, e.width - 20)))
+
+        self.tables[str(tree)] = {"tree": tree, "cols": cols, "labels": labels, "head": head,
+                                  "detail": detail}
+        tree.bind("<Configure>", lambda e, tree=tree: self.fit_columns(tree), add="+")
+        tree.bind("<<TreeviewSelect>>", lambda e, tree=tree: self.show_detail(tree), add="+")
         # read-only: right-click only offers Copy of the row's text
         row_menu(tree, lambda iid, tree=tree: [("Copy Row", lambda: self.copy_row(tree, iid))]
                  if iid else [])
         return tree
+
+    DETAIL_HINT = "Click a row to see the whole row here, with its full note."
+
+    # -- fitting the columns to the window ---------------------------------------------
+    def fonts(self):
+        if not hasattr(self, "_cell_font"):
+            fam = self.app.family
+            self._cell_font = tkfont.Font(root=self, font=(fam, 11))
+            self._head_font = tkfont.Font(root=self, font=(fam, 10, "bold"))
+        return self._cell_font, self._head_font
+
+    def fit_columns(self, tree):
+        """Size each column to its content, hide columns this tab never fills, give spare
+        width to the notes, and narrow word columns only if the window is too small."""
+        info = self.tables.get(str(tree))
+        if info is None:
+            return
+        avail = tree.winfo_width() - 6      # a few px of slack, or Tk shows a side scroll bar
+        if avail <= 1:
+            return
+        cell_font, head_font = self.fonts()
+        cols = info["cols"]
+        kids = tree.get_children()
+        shown, natural, floor = [], {}, {}
+        for i, (k, t, w, a) in enumerate(cols):
+            values = [str(tree.set(iid, k)) for iid in kids]
+            if kids and k != "item" and not any(v.strip() for v in values):
+                continue                                   # empty on every row: hide it
+            shown.append(k)
+            lines = info["labels"][k].cget("text").split("\n")
+            head_w = max(head_font.measure(x) for x in lines) + HEAD_PAD
+            text_w = max([cell_font.measure(v) for v in values if v.strip()] or [0]) + CELL_PAD
+            floor[k] = head_w
+            natural[k] = max(head_w, text_w)
+        if not shown:
+            return
+        tree.configure(displaycolumns=shown)
+        widths = dict(natural)
+        total = sum(widths.values())
+        wide = [k for k in shown if k in WIDE_COL]
+        if total < avail and wide:
+            widths[wide[-1]] += avail - total
+        elif total > avail:
+            # 1) narrow the notes/detail column, 2) then other word columns, never below
+            # the heading width
+            over = total - avail
+            order = wide + [k for k in shown if k in TEXT_COLS and k not in WIDE_COL]
+            for k in order:
+                if over <= 0:
+                    break
+                low = floor[k] if k in wide else max(floor[k], min(natural[k], 120))
+                give = min(over, max(0, widths[k] - low))
+                widths[k] -= give
+                over -= give
+        for k in shown:
+            tree.column(k, width=int(widths[k]))
+        info["shown"] = shown
+        self.place_headers(tree)
+
+    def place_headers(self, tree):
+        info = self.tables.get(str(tree))
+        if info is None:
+            return
+        shown = info.get("shown") or [c[0] for c in info["cols"]]
+        head = info["head"]
+        lines = max(len(info["labels"][k].cget("text").split("\n")) for k in shown)
+        _, head_font = self.fonts()
+        height = lines * head_font.metrics("linespace") + 10
+        head.configure(height=height)
+        try:
+            first = float(tree.xview()[0])
+        except Exception:
+            first = 0.0
+        total = sum(int(tree.column(k, "width")) for k in shown)
+        x = -int(round(first * total))
+        for k, lab in info["labels"].items():
+            if k not in shown:
+                lab.place_forget()
+        for k in shown:
+            w = int(tree.column(k, "width"))
+            info["labels"][k].place(x=x, y=0, width=w, height=height)
+            x += w
+
+    def fit_all(self):
+        for info in self.tables.values():
+            self.fit_columns(info["tree"])
+
+    # -- the full row under the table ---------------------------------------------------
+    def row_lines(self, tree, iid):
+        info = self.tables[str(tree)]
+        parts = []
+        for k, t, w, a in info["cols"]:
+            v = str(tree.set(iid, k)).strip()
+            if v:
+                parts.append(heading_lines(t).replace("\n", " ") + ": " + v)
+        return parts
+
+    def show_detail(self, tree):
+        info = self.tables.get(str(tree))
+        if info is None:
+            return
+        sel = [iid for iid in tree.selection() if tree.exists(iid)]
+        if not sel:
+            info["detail"].configure(text=self.DETAIL_HINT, fg=STEEL)
+            return
+        info["detail"].configure(text="   |   ".join(self.row_lines(tree, sel[0])), fg=CHARCOAL)
 
     def build_formulas(self, page):
         fam = self.app.family
@@ -244,6 +392,7 @@ class ConversionScreen(tk.Frame):
                 f"{r['group']}: {r['item']}"
             self.results.insert("", "end", iid=str(i),
                                 values=(r["section"], name, detail_text(r), r["source"]))
+        self.fit_columns(self.results)
         word = "match" if len(hits) == 1 else "matches"
         self.results_title.configure(
             text=f"{len(hits)} {word} for \"{q}\" in every tab"

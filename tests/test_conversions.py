@@ -96,5 +96,108 @@ class ConversionData(unittest.TestCase):
         self.assertEqual(conversions.search(self.rows, "zzzz"), [])
 
 
+# ---- the screen: columns fit the window, and the full row shows under the table ----------
+import time  # noqa: E402
+
+try:
+    import tkinter
+    tkinter.Tk().destroy()
+    HAVE_DISPLAY = True
+except Exception:
+    HAVE_DISPLAY = False
+
+
+@unittest.skipUnless(HAVE_DISPLAY, "needs a display")
+class ConversionScreenLayout(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from brigadeos import ui_common
+        ui_common.HEADLESS_DIALOGS = True
+        cls.tmp = tempfile.mkdtemp()
+        os.environ["BRIGADEOS_DB"] = os.path.join(cls.tmp, "conv.db")
+
+    def open(self, size):
+        from brigadeos.db import Database
+        from brigadeos.ui import App, InventoryScreen
+        db = Database()
+        db.set_currency("$")
+        app = App(db)
+        app.geometry(size + "+0+0")
+        self.pump(app, 30)
+        app.show(InventoryScreen)
+        self.pump(app)
+        app.current.open_conversions()
+        self.pump(app, 20)
+        return app, app.current
+
+    @staticmethod
+    def pump(app, n=10):
+        for _ in range(n):
+            app.update()
+            time.sleep(0.02)
+
+    def assert_fits(self, tree, label):
+        first, last = tree.xview()
+        self.assertEqual((round(first, 3), round(last, 3)), (0.0, 1.0),
+                         f"{label}: needs sideways scrolling")
+        shown = tree["displaycolumns"]
+        if shown == ("#all",) or shown == "#all":
+            shown = tree["columns"]
+        total = sum(int(tree.column(k, "width")) for k in shown)
+        self.assertLessEqual(total, tree.winfo_width(), f"{label}: columns wider than table")
+
+    def test_every_tab_fits_without_sideways_scrolling(self):
+        for size in ("1024x768", "1366x768"):
+            app, cs = self.open(size)
+            try:
+                for i, sec in enumerate(cs.trees):
+                    cs.nb.select(i)
+                    self.pump(app, 8)
+                    self.assert_fits(cs.trees[sec], f"{sec} at {size}")
+                cs.search_var.set("butter")
+                self.pump(app, 8)
+                self.assert_fits(cs.results, f"search at {size}")
+            finally:
+                app.destroy()
+
+    def test_selected_row_shows_its_full_note_below(self):
+        app, cs = self.open("1024x768")
+        try:
+            cs.nb.select(1)
+            self.pump(app, 8)
+            tree = cs.trees["Baking & Dry Goods"]
+            iid = next(i for i in tree.get_children() if tree.set(i, "item") == "Salt table")
+            tree.selection_set(iid)
+            self.pump(app, 4)
+            text = cs.tables[str(tree)]["detail"].cget("text")
+            note = tree.set(iid, "notes")
+            self.assertTrue(note)
+            self.assertIn(note, text)
+            self.assertIn("Salt table", text)
+            # read-only: the table itself is not editable
+            self.assertEqual(str(tree.cget("selectmode")), "browse")
+        finally:
+            app.destroy()
+
+    def test_search_still_opens_the_tab_on_double_click(self):
+        app, cs = self.open("1024x768")
+        try:
+            cs.search_var.set("paprika")
+            self.pump(app, 8)
+            self.assertTrue(cs.hits)
+            cs.results.selection_set("0")
+            cs.show_in_tab()
+            self.pump(app, 8)
+            self.assertEqual(cs.search_var.get(), "")
+            sec = cs.nb.tab(cs.nb.select(), "text")
+            self.assertEqual(sec, cs.hits[0]["section"])
+            tree = cs.trees[sec]
+            self.assertTrue(tree.selection())
+            self.assertIn("Paprika", " ".join(str(v) for v in tree.item(
+                tree.selection()[0], "values")))
+        finally:
+            app.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()
