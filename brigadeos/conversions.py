@@ -4,7 +4,7 @@
 """Conversion Quick Reference data (read-only).
 
 The numbers live in brigadeos/data/conversion_reference.csv: facts from Gisslen
-(Professional Baking), The Book of Yields 8th Edition, and Derrek's own sheets.
+(Professional Baking), The Book of Yields 8th Edition, and the developer's own sheet.
 Where Gisslen and The Book of Yields disagree on the same item, the row holds the
 average and says so in its Source. Nothing here feeds costing; it is a look-up only.
 """
