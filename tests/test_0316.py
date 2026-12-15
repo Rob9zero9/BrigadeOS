@@ -660,7 +660,7 @@ class KitchenVolume(unittest.TestCase):
         self.assertRegex(text, r"24 fl oz\s+Oil")
         self.assertRegex(text, r"1 1/2 lb\s+Salt")             # 24 oz of weight is lb, never fl
 
-    def test_derreks_fraction_examples(self):
+    def test_kitchen_fraction_examples(self):
         self.assertEqual(units.kitchen_amount(0.507, "cup"), "1/2")
         self.assertEqual(units.kitchen_amount(6.34, "cup"), "6 1/3")
         self.assertEqual(units.kitchen_amount(0.5, "tsp"), "1/2")

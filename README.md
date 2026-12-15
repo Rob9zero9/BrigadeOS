@@ -350,7 +350,7 @@ stay the default.
 Python + Tkinter (built into Python) + SQLite (built into Python). No
 third-party packages. `tools/seed_demo.py` and the `tools/make_screenshots*.py` scripts
 make a throwaway demo database and screenshots. `tools/make_icon.py` redraws
-Derrek's tall toque as a clean SVG and PNGs in `brigadeos/assets/icon` (it needs
+the tall toque as a clean SVG and PNGs in `brigadeos/assets/icon` (it needs
 rsvg-convert and Pillow; the app itself does not). The 16, 24, 32 and 48 px icons
 are drawn pixel by pixel so the taskbar icon is sharp.
 The starting Yields list is `brigadeos/data/yields_seed.csv`. `tools/make_screenshots_031.py` also

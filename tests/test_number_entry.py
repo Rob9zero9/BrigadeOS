@@ -1,5 +1,5 @@
 """Typed amounts: 4.00, 4.0, 4. and .5 are accepted everywhere a number is typed. Decimal
-commas (4,00, 1,5, 1.085,50) stay refused, the 0.3.14 rule (Derrek, Dec 8 2026)."""
+commas (4,00, 1,5, 1.085,50) stay refused, the 0.3.14 rule (Dec 8 2026)."""
 import os
 import sys
 import unittest

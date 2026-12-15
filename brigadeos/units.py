@@ -200,7 +200,7 @@ def kitchen_display(amount, unit, system=None, pack_count=None):
     return display_safe(amount, unit, system, pack_count)
 
 
-# 0.3.16 (Derrek, 3:46 PM): recipe ingredient lines are rounded the way a cook measures.
+# 0.3.16 (3:46 PM): recipe ingredient lines are rounded the way a cook measures.
 # Display only, and only where kitchen_display() is used. units.display() is not touched.
 from fractions import Fraction as _F
 _TSP_FRACS = (_F(1, 8), _F(1, 4), _F(3, 8), _F(1, 2), _F(5, 8), _F(3, 4), _F(7, 8))

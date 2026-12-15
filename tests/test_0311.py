@@ -411,7 +411,8 @@ class InventoryAndCostCardOnScreen(unittest.TestCase):
             self.assertEqual(sds.cget("text"), "Tools ▾")
             labels = [scr.tools_menu.entrycget(i, "label")
                       for i in range(scr.tools_menu.index("end") + 1)]
-            self.assertEqual(labels, ["Yields", "Export SDS List"])
+            self.assertEqual(labels, ["Yields", "Export SDS List",
+                                                "Conversion Quick Reference..."])
             for w in (recipes, cost, menu_b, sds):
                 self.assertTrue(fully_visible(app, w), w.cget("text"))
             xs = [w.winfo_rootx() for w in (recipes, cost, menu_b, sds)]

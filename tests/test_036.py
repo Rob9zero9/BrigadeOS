@@ -691,7 +691,7 @@ class AppIcon(unittest.TestCase):
             sizes = ico.ico.sizes() if callable(getattr(ico.ico, "sizes", None)) else ico.ico.sizes
             self.assertGreaterEqual(len(sizes), 6)
 
-    def test_icon_is_derreks_tall_toque_on_blue(self):
+    def test_icon_is_tall_toque_on_blue(self):
         from PIL import Image
         im = Image.open(ROOT / "brigadeos" / "assets" / "icon" / "brigadeos-256.png")
         r, g, b, a = im.convert("RGBA").getpixel((100, 90))     # white body of the toque

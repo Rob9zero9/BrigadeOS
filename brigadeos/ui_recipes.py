@@ -986,7 +986,7 @@ class DishScreen(tk.Frame):
                        width=button_width(text)).pack(side="left", padx=(0, 6))
         ttk.Button(bar2, text="Set Main Item", command=self.set_main, style="Small.TButton",
                    width=button_width("Set Main Item")).pack(side="left", padx=(0, 8))
-        # a small gray hint right of Set Main Item (Derrek, Dec 7)
+        # a small gray hint right of Set Main Item (Dec 7)
         self.main_hint = tk.Label(bar2, text=MAIN_HINT, bg=BG, fg=STEEL, font=(f, 9),
                                   anchor="w")
         self.main_hint.pack(side="left")

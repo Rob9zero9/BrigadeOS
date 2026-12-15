@@ -167,7 +167,7 @@ Cooked up by Robert & Grok Bot
   amounts, Inventory, purchase, the Edit Item Total line and every price per unit keep the 0.3.15
   gal / fl oz. One switch (units.KITCHEN_MIDDLE, "cup" or "fl oz") picks cups or fl oz for the middle
   range.
-- **Kitchen fractions and rounding on recipe lines** (Derrek, 3:46 PM). Only where the kitchen
+- **Kitchen fractions and rounding on recipe lines** (3:46 PM). Only where the kitchen
   display is used: recipe page, Recipe Book, Cost Card amount column, Scale dialog and the PDFs.
   U.S.: tsp rounds to eighths (1/8, 1/4, 3/8, 1/2, 5/8, 3/4, 7/8); tbsp to 1/4, 1/3, 1/2, 2/3, 3/4;
   cup to 1/4, 1/3, 1/2, 2/3, 3/4; oz and fl oz to 1/4 from 1 oz up and to 1/8 below 1 oz; lb, qt
@@ -429,7 +429,7 @@ Cooked up by Robert & Grok Bot
 
 ## 0.3.9-beta (2026-12-01) - Allergens, one Pack Size list, new menu order, CAD / AUD / NZD
 
-Derrek's 0.3.9 list.
+The developer's 0.3.9 list.
 
 **Pack Size**
 - Pack Size now uses the same unit list as On Hand, Purchase Weight or Volume and Vendor
@@ -481,7 +481,7 @@ Derrek's 0.3.9 list.
 
 ## 0.3.8-beta (2026-11-29) - Right-click menus, one unit list, weight and volume from the label
 
-Derrek's 0.3.8 list.
+The developer's 0.3.8 list.
 
 **Right-click menus on every list**
 - Right-click the ingredients, the method, any Inventory tab, Cost Cards, Recipe Manager,
@@ -546,7 +546,7 @@ Derrek's 0.3.8 list.
 
 ## 0.3.7-beta (2026-11-29) - Korean won, weights-first baker's %, SDS List
 
-Derrek's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean won.
+The developer's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean won.
 
 **Korean won (₩)**
 - Settings > Currency now offers ₩ (Korean won) next to $, £ and €. US dollars
@@ -621,7 +621,7 @@ Derrek's 0.3.7 list: fixes from testing 0.3.6 on his own computer, plus Korean w
 
 ## 0.3.6-beta (2026-11-29) - Yields page, baker's percentage, bar pours and SDS
 
-Derrek's 0.3.6 list: cleaner headers, a yields reference, a baker's calculator,
+The developer's 0.3.6 list: cleaner headers, a yields reference, a baker's calculator,
 and the bar and chemical items he asked for.
 
 **Title Case, headers that fit**
@@ -677,7 +677,7 @@ and the bar and chemical items he asked for.
   ~/BrigadeOS/sds). Open / Print shows it. The Chemical tab has an SDS column.
 
 **Look**
-- App icon is Derrek's tall white toque on a medium-blue rounded square,
+- App icon is the tall white toque on a medium-blue rounded square,
   redrawn as a clean vector (not a cropped photo) and rendered at 16 to 512
   pixels, plus a Windows .ico. At 16 and 32 pixels the pleats are fewer and
   thicker so the hat stays readable. The Linux menu launcher uses it.
@@ -698,7 +698,7 @@ and the bar and chemical items he asked for.
 
 ## 0.3.5-beta (2026-11-27) - arrows between boxes, and start on Windows, Mac and Linux
 
-Fixes from Derrek's test of 0.3.4-beta, plus a straightforward start for testers
+Fixes from the developer's test of 0.3.4-beta, plus a straightforward start for testers
 on Windows and Mac.
 
 **Up and Down move between boxes**
@@ -737,7 +737,7 @@ on Windows and Mac.
 
 ## 0.3.4-beta (2026-11-27) - type-to-search and arrow keys in popups
 
-Fixes from Derrek's test of 0.3.3-beta on Ubuntu.
+Fixes from the developer's test of 0.3.3-beta on Ubuntu.
 
 **Type to find an item**
 - In Add ingredient, and when you link a House-Made item to a recipe, you can
@@ -764,7 +764,7 @@ Fixes from Derrek's test of 0.3.3-beta on Ubuntu.
 
 ## 0.3.3-beta (2026-11-27) - tester fixes, round 3
 
-Fixes from Derrek's test of 0.3.2-beta.
+Fixes from the developer's test of 0.3.2-beta.
 
 **Scale dish (crash and batch yield)**
 - Saving a scaled recipe or cost card PDF no longer trips over the Scale box's
@@ -821,7 +821,7 @@ Fixes from Derrek's test of 0.3.2-beta.
 
 ## 0.3.2-beta (2026-11-27) - tester fixes, round 2
 
-Fixes from Derrek's test of 0.3.1-beta.
+Fixes from the developer's test of 0.3.1-beta.
 
 **Price boxes**
 - The Price box (and House-Made Cost per, and the Cost Card Menu price box) shows the
@@ -882,7 +882,7 @@ Fixes from Derrek's test of 0.3.1-beta.
 
 ## 0.3.1-beta (2026-11-27) - tester fixes
 
-Fixes from Derrek's test of 0.3.0-beta on his own Ubuntu PC.
+Fixes from the developer's test of 0.3.0-beta on his own Ubuntu PC.
 
 **Method steps**
 - Cancel in the Add / Edit step box now always just closes it. It no longer checks the text,

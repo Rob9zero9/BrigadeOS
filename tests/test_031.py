@@ -332,7 +332,7 @@ class MenuCurrencyAndOrderText(unittest.TestCase):
         self.assertEqual(orders.order_lines(db)[0][1][0]["qty_text"], "1 cs")
 
     def test_par_1_with_1_on_hand_is_not_on_the_order_sheet(self):
-        """What Derrek hit: a par of 1 is only ordered when on hand drops BELOW it."""
+        """What testing hit: a par of 1 is only ordered when on hand drops BELOW it."""
         db = Database(":memory:")
         i = beans(db, par=1, on_hand=1)
         self.assertEqual(orders.order_lines(db), [])
@@ -943,7 +943,7 @@ class SettingsCurrencyAndHome(unittest.TestCase):
 # ======================================================================
 @unittest.skipUnless(HAVE_DISPLAY, "no display")
 class EveryScreenFits1024x768(unittest.TestCase):
-    """Derrek's screen is about 1024 wide: no button may be cut off or pushed off the window."""
+    """A typical screen is about 1024 wide: no button may be cut off or pushed off the window."""
 
     def buttons(self, w):
         for c in w.winfo_children():
