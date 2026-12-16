@@ -160,15 +160,19 @@ class App(tk.Tk):
 
 
 # ----------------------------------------------------------------------
+LOGO_OS_FG = "#8B1E2D"   # 0.3.19: deep crimson "OS" (picked Dec 9). Logo only, not buttons.
+
+
 class Wordmark(tk.Frame):
-    """'BrigadeOS' as one name: dark charcoal 'Brigade', muted steel gray 'OS'."""
+    """'BrigadeOS' as one name: dark charcoal 'Brigade', deep crimson 'OS' (0.3.19; was gray)."""
     def __init__(self, parent, family, size=44):
         super().__init__(parent, bg=BG)
         font = (family, size, "bold")
         tk.Label(self, text="Brigade", font=font, fg=CHARCOAL, bg=BG, bd=0,
                  padx=0, pady=0).pack(side="left")
-        tk.Label(self, text="OS", font=font, fg=STEEL, bg=BG, bd=0,
-                 padx=0, pady=0).pack(side="left")
+        self.os_label = tk.Label(self, text="OS", font=font, fg=LOGO_OS_FG, bg=BG, bd=0,
+                                 padx=0, pady=0)
+        self.os_label.pack(side="left")
 
 
 class SetupDialog(tk.Toplevel):
