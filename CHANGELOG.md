@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.19-beta (not released yet) - Portion Calculator, Meat Cuts, Chef's Notes
+## 0.3.19-beta (2026-12-16) - Portion Calculator, Meat Cuts, Chef's Notes
 
 **Portion Calculator**
 - New **Portion Calculator…** button on Recipe Manager, next to Delete. It opens with the
