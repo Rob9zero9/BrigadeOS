@@ -196,6 +196,9 @@ class ConversionScreen(tk.Frame):
                    command=lambda: app.show(InventoryScreen)).pack(side="left")
         tk.Label(top, text=self.title_text, font=(fam, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
+        # 0.3.19: the cook's own notes pad, top right (the tables stay read-only)
+        self.notes_button = ttk.Button(top, text="Chef's Notes…", command=self.open_notes)
+        self.notes_button.pack(side="right")
 
         srow = tk.Frame(self, bg=BG)
         srow.pack(fill="x", pady=(10, 0))
@@ -246,6 +249,10 @@ class ConversionScreen(tk.Frame):
         self.fill_tabs()
         self.after_idle(self.fit_all)
         self.after_idle(self.search_entry.focus_set)
+
+    def open_notes(self):
+        from .ui_chef_notes import open_chef_notes
+        return open_chef_notes(self.app)
 
     # -- building -----------------------------------------------------------------------
     def make_tree(self, page, cols):

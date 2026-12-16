@@ -815,6 +815,14 @@ class Database:
     def set_restaurant_name(self, name):
         self.set_setting("restaurant_name", (name or "").strip())
 
+    def chef_notes(self):
+        """0.3.19: the Chef's Notes pad (Conversion Quick Reference), kept exactly as typed.
+        It lives in settings, so it is in every backup and comes back with a restore."""
+        return self.get_setting("chef_notes", "") or ""
+
+    def set_chef_notes(self, text):
+        self.set_setting("chef_notes", text or "")
+
     def business_contact(self):
         """0.3.17: phone and email (one line) printed under the name on catering printouts."""
         return (self.get_setting("business_contact", "") or "").strip()
