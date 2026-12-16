@@ -379,9 +379,12 @@ class ConversionScreen(tk.Frame):
             return
         sel = [iid for iid in tree.selection() if tree.exists(iid)]
         if not sel:
-            info["detail"].configure(text=self.DETAIL_HINT, fg=STEEL)
+            info["detail"].configure(text=self.DETAIL_HINT, fg=STEEL,
+                                     font=(self.app.family, 10))
             return
-        info["detail"].configure(text="   |   ".join(self.row_lines(tree, sel[0])), fg=CHARCOAL)
+        # 0.3.19: the picked row reads in bold so it stands out from the table
+        info["detail"].configure(text="   |   ".join(self.row_lines(tree, sel[0])), fg=CHARCOAL,
+                                 font=(self.app.family, 10, "bold"))
 
     def build_formulas(self, page):
         fam = self.app.family
