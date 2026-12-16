@@ -178,6 +178,11 @@ class RecipeListScreen(tk.Frame):
             self.portion_btn = ttk.Button(bar, text="Portion Calculator…",
                                           command=self.open_portions)
             self.portion_btn.pack(side="left", padx=(8, 0))
+        # 0.3.20: Copy as New Dish, between Delete and Portion Calculator (Recipe Manager only)
+        self.copy_btn = None
+        if self.view == "recipe" and self.PORTION_BUTTON:
+            self.copy_btn = ttk.Button(bar, text="Copy as New Dish", command=self.copy_dish)
+            self.copy_btn.pack(side="left", padx=(8, 0), before=self.portion_btn)
         self.legend = tk.Label(bar, text=self.LEGEND, font=(app.family, 10, "italic"),
                                fg=STEEL, bg=BG)
         self.legend.pack(side="right")
@@ -418,6 +423,17 @@ class RecipeListScreen(tk.Frame):
         rid = self.selected()
         if rid:
             self.open_recipe(rid)
+
+    def copy_dish(self):
+        """0.3.20: copy the highlighted recipe into a new recipe with a new name, then open
+        the copy so it can be changed into the variant."""
+        rid = self.selected()
+        if not rid:
+            return
+        dlg = CopyDishDialog(self, rid)
+        self.wait_window(dlg)
+        if dlg.result:
+            self.open_recipe(dlg.result)
 
     def delete(self):
         rid = self.selected()
@@ -2185,3 +2201,58 @@ class ScaleDialog(tk.Toplevel):
             self.db.set_main_line(self.screen.rid, m["line"]["id"])   # remember the pick
             self.screen.refresh()
         self.screen.save_pdf(factor=k, view=view, parent=self)
+
+
+# ----------------------------------------------------------------------
+class CopyDishDialog(tk.Toplevel):
+    """0.3.20: Recipe Manager > Copy as New Dish. Asks for the new name (starts as
+    '<name> (copy)', or '(copy 2)'... if that is taken) and makes the copy."""
+    TITLE = "Copy as New Dish"
+
+    def __init__(self, screen, rid):
+        super().__init__(screen.app)
+        self.screen, self.app, self.rid = screen, screen.app, rid
+        self.result = None
+        db = self.app.db
+        self.source = db.get_recipe(rid)
+        f = self.app.family
+        self.title(self.TITLE)
+        self.configure(bg=BG, padx=22, pady=16)
+        self.resizable(False, False)
+        src = self.source["name"]
+        tk.Label(self, text=f"Copying: {src}", bg=BG, fg=CHARCOAL,
+                 font=(f, 12, "bold")).grid(row=0, column=0, columnspan=2, sticky="w")
+        tk.Label(self, text="The copy gets its own ingredients, method, portions and Cost Card.\n"
+                 f"'{src}' stays as it is.", bg=BG, fg=STEEL, font=(f, 10),
+                 justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 12))
+        tk.Label(self, text="New Name:", bg=BG, fg=CHARCOAL, font=(f, 11)).grid(
+            row=2, column=0, sticky="w")
+        self.name_var = tk.StringVar(value=db.copy_name_for(rid))
+        self.name_entry = ttk.Entry(self, textvariable=self.name_var, width=36, font=(f, 11))
+        self.name_entry.grid(row=2, column=1, sticky="w", padx=(8, 0))
+        self.msg = tk.Label(self, text="", bg=BG, fg=LOW_FG, font=(f, 10), justify="left")
+        self.msg.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        bar = tk.Frame(self, bg=BG)
+        bar.grid(row=4, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        self.copy_btn = ttk.Button(bar, text="Copy", command=self.do_copy)
+        self.copy_btn.pack(side="left")
+        ttk.Button(bar, text="Cancel", command=self.destroy).pack(side="left", padx=(8, 0))
+        self.bind("<Return>", lambda e: self.do_copy())
+        self.bind("<KP_Enter>", lambda e: self.do_copy())
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        modal(self, self.app)
+        self.name_entry.focus_set()
+        self.name_entry.select_range(0, "end")
+        self.name_entry.icursor("end")
+
+    def do_copy(self):
+        try:
+            new_id = self.app.db.copy_recipe(self.rid, self.name_var.get())
+        except ValueError as e:
+            self.msg.config(text=str(e))
+            self.name_entry.focus_set()
+            return None
+        self.result = new_id
+        self.destroy()
+        return new_id

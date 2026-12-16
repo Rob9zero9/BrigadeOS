@@ -963,6 +963,81 @@ class Database:
                      "main_line_id", "cross_contact", "portions_is_manual", "is_prep",
                      "is_batch", "section", "category", "is_uncosted"]
 
+    # ---- 0.3.20: Copy as New Dish ------------------------------------------
+    @staticmethod
+    def name_key(name):
+        """A recipe name for comparing: capitals and extra spaces do not count."""
+        return " ".join((name or "").split()).casefold()
+
+    def recipe_name_taken(self, name, book=False):
+        """The saved recipe whose name matches 'name' (any capitals, any extra spaces), or
+        None. Looks in Recipe Manager / Cost Cards, or in the Recipe Book when book=True."""
+        key = self.name_key(name)
+        rows = self.list_book_recipes() if book else self.list_recipes()
+        for r in rows:
+            if self.name_key(r["name"]) == key:
+                return r
+        return None
+
+    def copy_name_for(self, recipe_id):
+        """The name a copy starts with: '<name> (copy)', or '<name> (copy 2)', '(copy 3)'...
+        when that name is already used."""
+        r = self.get_recipe(recipe_id)
+        book = bool(r.get("is_uncosted"))
+        if self.recipe_name_taken(f"{r['name']} (copy)", book) is None:
+            return f"{r['name']} (copy)"
+        n = 2
+        while self.recipe_name_taken(f"{r['name']} (copy {n})", book) is not None:
+            n += 1
+        return f"{r['name']} (copy {n})"
+
+    def copy_recipe(self, recipe_id, new_name):
+        """Copy a recipe into a new recipe called new_name. Copies the ingredient lines
+        (in order), the method steps, and the recipe's settings (portions, yields, Station,
+        Category, Section, Prep and Batch ticks, Q-factor, COGS, menu price, notes...).
+        The Scale main item is pointed at the matching line of the copy. NOT copied: the
+        House-Made inventory link, Menu items and catering lines, which stay with the
+        original. The original is not changed. Returns the new recipe id.
+        Raises ValueError for a blank name or a name already used."""
+        src = self.get_recipe(recipe_id)
+        if src is None:
+            raise ValueError("That recipe no longer exists.")
+        name = (new_name or "").strip()
+        if not name:
+            raise ValueError("Please enter a dish name.")
+        book = bool(src.get("is_uncosted"))
+        taken = self.recipe_name_taken(name, book)
+        if taken is not None:
+            where = "the Recipe Book" if book else "Recipe Manager"
+            raise ValueError(f"A recipe called '{taken['name']}' is already in {where}.\n"
+                             "Pick another name.")
+        fields = {k: src[k] for k in self.RECIPE_FIELDS if k not in ("name", "main_line_id")}
+        new_id = self.add_recipe(name, **fields)
+        try:
+            line_map = {}
+            for ln in self.list_lines(recipe_id):
+                cur = self.conn.execute(
+                    "INSERT INTO recipe_lines(recipe_id, position, kind, item_id, amount, unit, "
+                    "text) VALUES(?,?,?,?,?,?,?)",
+                    (new_id, ln["position"], ln["kind"], ln["item_id"], ln["amount"],
+                     ln["unit"], ln["text"]))
+                line_map[ln["id"]] = cur.lastrowid
+            for st in self.list_steps(recipe_id):
+                self.conn.execute(
+                    "INSERT INTO method_steps(recipe_id, position, text, temp, temp_unit, time, "
+                    "time_unit) VALUES(?,?,?,?,?,?,?)",
+                    (new_id, st["position"], st["text"], st["temp"], st["temp_unit"],
+                     st["time"], st["time_unit"]))
+            if src.get("main_line_id") in line_map:
+                self.conn.execute("UPDATE recipes SET main_line_id=? WHERE id=?",
+                                  (line_map[src["main_line_id"]], new_id))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            self.delete_recipe(new_id)
+            raise
+        return new_id
+
     def add_recipe(self, name="New dish", default="New dish", **fields):
         cur = self.conn.execute("INSERT INTO recipes(name) VALUES(?)", ((name or "").strip()
                                                                         or default,))

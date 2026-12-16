@@ -208,7 +208,8 @@ class RecipeManagerButton(unittest.TestCase):
             self.assertEqual(b.cget("text"), "Portion Calculator\u2026")
             texts = [w.cget("text") for w in b.master.pack_slaves()
                      if w.winfo_class() == "TButton"]
-            self.assertEqual(texts[:4], ["New Recipe", "Open", "Delete",
+            # 0.3.20: Copy as New Dish sits between Delete and Portion Calculator
+            self.assertEqual(texts[:5], ["New Recipe", "Open", "Delete", "Copy as New Dish",
                                          "Portion Calculator\u2026"])
             app.show(RecipeListScreen, "cost")
             pump(app)
