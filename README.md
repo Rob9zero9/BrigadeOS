@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.19-beta
+# BrigadeOS 0.3.20-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.19-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.20-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -115,6 +115,12 @@ A **Go to ▾** menu at the top (0.3.18) jumps to Recipe Manager, Cost Cards or 
 the event is saved first. On the Event tab, Client budget and Deposit paid show a $
 (or your currency sign), and a short gray hint under Final count due says it is the last
 day to give the final guest count.
+
+**Copy as New Dish (0.3.20).** Recipe Manager > **Copy as New Dish** (between Delete and
+Portion Calculator). Highlight a recipe, press it, and type a new name (it starts as
+"<name> (copy)"). The copy gets the ingredients, method, portions and settings, and its own
+Cost Card; the original stays as it is. The copy opens right away so you can change it into
+the variant. A name already used is refused.
 
 **Portion Calculator (0.3.19).** Recipe Manager > **Portion Calculator…**. Type the
 guests, pick the recipe and how you portion it (Each, Pan cuts, or Scoop or weight), and it

@@ -549,6 +549,15 @@ class HowToScreen(tk.Frame):
         for line in SCALE_STEPS:
             para("•  " + line, indent=8)
 
+        heading("Copy as New Dish: start a variant from a recipe you already have")
+        para("On the Recipe Manager list, highlight a recipe and press Copy as New Dish (between "
+             "Delete and Portion Calculator). Type the new name, or keep the one offered, "
+             "which is the recipe's name with (copy) added, and press Copy. The copy gets the "
+             "same ingredients, method steps, portions and settings, and its own Cost Card. "
+             "The original recipe stays as it is. The copy opens right away, so you can change "
+             "it into the new dish. A name that is already used is not allowed; pick another "
+             "one. The House-Made link, Menu items and catering lines stay with the original.")
+
         heading("Portion Calculator: how much to make for your guests")
         para(PORTION_INTRO)
         for line in PORTION_STEPS:

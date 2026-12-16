@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.20-beta (not released yet) - Copy as New Dish, Chef's Notes restore fix
+
+**Copy as New Dish**
+- New **Copy as New Dish** button on Recipe Manager, between Delete and Portion
+  Calculator. Highlight a recipe and press it to make a copy with a new name, for a
+  variant such as Sample Carrots Lyonnaise from Sample Glazed Carrots.
+- A small box asks for the new name. It starts as "<name> (copy)", or "<name> (copy 2)",
+  "(copy 3)"... when that name is already used. A name already in Recipe Manager is
+  refused (capitals and extra spaces do not count), and the box stays open so you can
+  pick another name. Enter copies, Esc or Cancel closes without copying.
+- The copy gets the ingredients, the method steps, and the recipe's settings: portions,
+  yields, Station, Category, Section, the Prep and Batch / Catering ticks, Q-factor,
+  COGS %, menu price and notes. The Scale main item is pointed at the copy's own
+  ingredient line, so Scale works on the copy. The copy gets its own Cost Card, worked
+  out live from Inventory.
+- Not copied: the House-Made inventory link, Menu items and catering lines, which stay
+  with the original. The original recipe is not changed.
+- The new copy opens right away so you can change it.
+
+**Chef's Notes**
+- Fixed: if the Chef's Notes pad was left open while a backup was restored, closing the
+  pad afterwards saved the old notes over the restored ones. A finished restore now
+  closes the open pad without saving and opens it again with the restored notes.
+
 ## 0.3.19-beta (2026-12-16) - Portion Calculator, Meat Cuts, Chef's Notes
 
 **Portion Calculator**
