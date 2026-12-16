@@ -127,6 +127,16 @@ class ChefNotesWindow(tk.Toplevel):
             self.app.chef_notes_window = None
         self.destroy()
 
+    def discard_and_close(self):
+        """0.3.20: close WITHOUT saving (used right after a backup restore, so the notes
+        from before the restore never overwrite the restored ones)."""
+        if self._save_job is not None:
+            self.after_cancel(self._save_job)
+            self._save_job = None
+        if getattr(self.app, "chef_notes_window", None) is self:
+            self.app.chef_notes_window = None
+        self.destroy()
+
     # -- a new dated note -----------------------------------------------------------------
     def new_note(self):
         """Today's date at the top of the pad (newest first), the cursor right after it."""
@@ -198,3 +208,15 @@ def open_chef_notes(app, today=None):
     win = ChefNotesWindow(app, today=today)
     app.chef_notes_window = win
     return win
+
+
+def after_restore(app):
+    """0.3.20 restore guard: if the Chef's Notes pad is open while a backup is restored,
+    close it without saving and open it again with the restored notes. Does nothing when
+    the pad is not open."""
+    win = getattr(app, "chef_notes_window", None)
+    if win is None or not win.winfo_exists():
+        return None
+    today = win.today
+    win.discard_and_close()
+    return open_chef_notes(app, today=today)

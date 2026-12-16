@@ -322,6 +322,9 @@ class SettingsScreen(tk.Frame):
         if self.db.currency() is None:
             from .ui import SetupDialog
             SetupDialog(self.app)
+        # 0.3.20: a Chef's Notes pad left open must not save its old notes over the restore
+        from .ui_chef_notes import after_restore
+        after_restore(self.app)
         self.app.show(SettingsScreen)
         self.app.current.say(f"Restored from {os.path.basename(path)}. "
                              f"Your previous data was saved first as {safety}")
