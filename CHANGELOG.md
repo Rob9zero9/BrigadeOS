@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.19-beta (not released yet) - Portion Calculator, Meat Cuts, Chef's Notes
+
+**Portion Calculator**
+- New **Portion Calculator…** button on Recipe Manager, next to Delete. It opens with the
+  highlighted recipe already picked (the recipe drop-down changes it), with
+  **‹ Recipe Manager**, **Recipe ›** and **Cost Card ›** buttons.
+- Type the guests and pick how you portion it:
+  - **Each** (1 guest = 1 piece): batches = guests ÷ the portions one batch makes.
+  - **Pan cuts**: pick the pan; cuts per pan start at full 24, half 12, third 8 (editable,
+    not from the book); any other pan, you type the cuts. Pans are rounded up. Type how
+    much one piece weighs and batches come from the batch yield.
+  - **Scoop or weight**: type the served weight and the net food weight in one pan.
+    Portions per pan are rounded down, pans rounded up, and the pan's nonspill quarts from
+    the Book of Yields show so you can check by eye that it fits.
+- Food cost is read live from the recipe's Cost Card (total and per guest), so it follows
+  AP price changes. **Show me the math** walks through each step in plain words.
+- **Save PDF…** (dated) and **Print** use the same scaled recipe PDF as Scale…, with a
+  Portion Plan block on top. The saved recipe is never changed.
+- Not built yet (not confirmed): a cooked-yield factor and grams auto-convert.
+
+**Conversion Quick Reference**
+- New **Meat Cuts** tab after Pans & Scoops: IMPS item numbers to give your meat purveyor,
+  Beef (128), Pork (72) and Lamb (62). Lamb shows weight ranges A to E in pounds; an empty
+  spot on the chart shows a dash, and words like Random or Amount as Specified stay as
+  printed. The tab and its items are in the Search across every tab.
+- New **Chef's Notes…** button at the top right: one notes pad for your own tips. **+ New
+  note** puts today's date at the top (like Dec 16, 2026), Search marks every match, and it
+  saves as you type into your data file, so it is in every backup. The reference tables
+  stay read-only.
+- The whole-row line under each table is now bold.
+
+**Home screen**
+- The "OS" in the BrigadeOS logo is now deep crimson (#8B1E2D).
+
 ## 0.3.18-beta (2026-12-15) - Conversion Quick Reference, Sauces section, small fixes
 
 **Conversion Quick Reference**
