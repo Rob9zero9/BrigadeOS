@@ -119,7 +119,7 @@ day to give the final guest count.
 **Portion Calculator (0.3.19).** Recipe Manager > **Portion Calculator…**. Type the
 guests, pick the recipe and how you portion it (Each, Pan cuts, or Scoop or weight), and it
 tells you how many pans and batches to make, with the food cost from the Cost Card and a
-plain "Show me the math". Save PDF… and Print make the scaled recipe with the plan on top.
+plain "Show Me the Math". Save PDF… and Print make the scaled recipe with the plan on top.
 Nothing is saved and the recipe never changes.
 
 **Conversion Quick Reference (0.3.18).** Inventory > **Tools ▾** > Conversion Quick

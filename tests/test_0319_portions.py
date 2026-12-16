@@ -335,7 +335,7 @@ class CalculatorScreen(unittest.TestCase):
             calc.math_btn.invoke()
             pump(app, 3)
             self.assertTrue(calc.math_box.winfo_ismapped())
-            self.assertEqual(calc.math_btn.cget("text"), "Hide the math \u25be")
+            self.assertEqual(calc.math_btn.cget("text"), "Hide the Math \u25be")
             texts = [w.cget("text") for w in calc.math_box.winfo_children()]
             self.assertIn("Step 1. Pieces.", texts)
             self.assertTrue(any(t.startswith("Step") and "Food cost" in t for t in texts))

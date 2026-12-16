@@ -15,7 +15,7 @@
     Portions per pan are rounded down, pans rounded up, and the pan's nonspill quarts from
     the Book of Yields show so you can check by eye that it fits.
 - Food cost is read live from the recipe's Cost Card (total and per guest), so it follows
-  AP price changes. **Show me the math** walks through each step in plain words.
+  AP price changes. **Show Me the Math** walks through each step in plain words.
 - **Save PDF…** (dated) and **Print** use the same scaled recipe PDF as Scale…, with a
   Portion Plan block on top. The saved recipe is never changed.
 - Not built yet (not confirmed): a cooked-yield factor and grams auto-convert.
@@ -26,7 +26,7 @@
   spot on the chart shows a dash, and words like Random or Amount as Specified stay as
   printed. The tab and its items are in the Search across every tab.
 - New **Chef's Notes…** button at the top right: one notes pad for your own tips. **+ New
-  note** puts today's date at the top (like Dec 16, 2026), Search marks every match, and it
+  Note** puts today's date at the top (like Dec 16, 2026), Search marks every match, and it
   saves as you type into your data file, so it is in every backup. The reference tables
   stay read-only.
 - The whole-row line under each table is now bold.

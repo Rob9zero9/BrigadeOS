@@ -52,7 +52,7 @@ class ChefNotesWindow(tk.Toplevel):
         tk.Label(top, text=self.title_text, font=(fam, 16, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left")
         ttk.Button(top, text="Close", command=self.close).pack(side="right")
-        ttk.Button(top, text="+ New note", command=self.new_note).pack(side="right", padx=(0, 8))
+        ttk.Button(top, text="+ New Note", command=self.new_note).pack(side="right", padx=(0, 8))
 
         tk.Label(self, text="Your own kitchen notes. They save as you type and go into every "
                             "backup. The reference tables stay as printed.",

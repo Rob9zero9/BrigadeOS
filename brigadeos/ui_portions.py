@@ -168,7 +168,7 @@ class PortionCalculatorScreen(tk.Frame):
                                highlightthickness=1, padx=12, pady=8)
         self.answer.pack(fill="x", pady=(6, 4))
         self.hint(R, "Cost comes from the recipe's Cost Card and updates when AP prices change.")
-        self.math_btn = ttk.Button(R, text="Show me the math ▸", command=self.toggle_math)
+        self.math_btn = ttk.Button(R, text="Show Me the Math ▸", command=self.toggle_math)
         self.math_btn.pack(anchor="w", pady=(8, 2))
         self.math_hint = self.hint(R, "Hidden until you click it.")
         self.math_box = tk.Frame(R, bg=MATH_BG, highlightbackground=MATH_EDGE,
@@ -380,11 +380,11 @@ class PortionCalculatorScreen(tk.Frame):
     def toggle_math(self):
         self.math_open = not self.math_open
         if self.math_open:
-            self.math_btn.configure(text="Hide the math ▾")
+            self.math_btn.configure(text="Hide the Math ▾")
             self.math_hint.pack_forget()
             self.math_box.pack(fill="x", pady=(4, 0))
         else:
-            self.math_btn.configure(text="Show me the math ▸")
+            self.math_btn.configure(text="Show Me the Math ▸")
             self.math_box.pack_forget()
             self.math_hint.pack(fill="x", pady=(1, 6))
         self.fill_math()
