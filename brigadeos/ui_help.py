@@ -289,6 +289,25 @@ SCALE_STEPS = [
     "either way.",
 ]
 
+PORTION_INTRO = ("Recipe Manager > Portion Calculator… answers: I have this many guests, how "
+                 "much do I make? It opens with the recipe you highlighted. Type the guests and "
+                 "pick how you portion it. Nothing is saved and the recipe never changes.")
+PORTION_STEPS = [
+    "Each: 1 guest = 1 piece (cordon bleu, burgers). Batches = guests ÷ the portions one "
+    "batch makes.",
+    "Pan cuts: pick the pan and the cuts per pan (full 24, half 12, third 8 to start; these "
+    "are not from the book, change them to match how you cut; any other pan, type the cuts). "
+    "Pans = guests ÷ cuts, rounded up. Type how much one piece weighs and it works out the "
+    "batches from the batch yield.",
+    "Scoop or weight: type the weight of one served portion and the net food weight in one "
+    "pan (filled pan minus the empty pan). Portions per pan are rounded down, pans rounded "
+    "up. It shows the pan's nonspill quarts from the Book of Yields so you can check by eye "
+    "that the food fits.",
+    "Food cost comes from the recipe's Cost Card, so it changes when AP prices change. Show "
+    "me the math walks through every step. Save PDF… and Print make the same scaled recipe "
+    "as Scale…, with the plan and the date on top.",
+]
+
 HOUSE_INTRO = ("A dish you make in-house, such as a loaf of ciabatta, can become a "
                "House-Made item so other dishes can use it at its real cost.")
 HOUSE_STEPS = [
@@ -528,6 +547,11 @@ class HowToScreen(tk.Frame):
         heading("Scaling a recipe up or down")
         para(SCALE_INTRO)
         for line in SCALE_STEPS:
+            para("•  " + line, indent=8)
+
+        heading("Portion Calculator: how much to make for your guests")
+        para(PORTION_INTRO)
+        for line in PORTION_STEPS:
             para("•  " + line, indent=8)
 
         heading("Bar, chemicals, yields, baking, units, allergens and currency")

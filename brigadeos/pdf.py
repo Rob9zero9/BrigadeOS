@@ -259,7 +259,23 @@ def _shown(amount, unit, system, pack_count=None, scaled=False, kitchen=False):
     return f"{(units.fmt_amount if scaled else units.fmt)(v)} {u}".rstrip()
 
 
-def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
+def _plan_block(pdf, plan):
+    """0.3.19: the Portion Calculator's PORTION PLAN lines (guests, pans, batches, cost) at
+    the top of the scaled recipe. The first line is the date and setup, the rest bold."""
+    if not plan:
+        return
+    W = pdf.size[0]
+    pdf.text(MARGIN, pdf.y, "PORTION PLAN", 10, bold=True, color=STEEL)
+    pdf.y -= 16
+    for i, line in enumerate(plan):
+        for t in wrap(line, 10.5, W - 2 * MARGIN, bold=i > 0):
+            pdf.need(15)
+            pdf.text(MARGIN, pdf.y, t, 10.5, bold=i > 0, color=STEEL if i == 0 else CHARCOAL)
+            pdf.y -= 15
+    pdf.y -= 10
+
+
+def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None, plan=None):
     from .costing import cost_card
     from . import purchase
     # 0.3.15: automatic portions = batch yield / serving size, the same number the dish
@@ -284,6 +300,7 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None):
     if note:
         pdf.text(MARGIN, pdf.y, note, 9, bold=True, color=STEEL)
         pdf.y -= 26
+    _plan_block(pdf, plan)              # 0.3.19: Portion Calculator only (None for Scale…)
     pdf.text(MARGIN, pdf.y, "INGREDIENTS", 10, bold=True, color=STEEL)
     pdf.y -= 16
     _contains(pdf, card, gap=6)          # 0.3.9: right under the Ingredients header

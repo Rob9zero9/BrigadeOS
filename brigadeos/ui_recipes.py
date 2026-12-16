@@ -95,6 +95,13 @@ class RecipeListScreen(tk.Frame):
 
     SIDE_NOTE = "Each dish is one record: a Cost Card and a Recipe."
     LEGEND = "Italics = Prep / House-Made"
+    PORTION_BUTTON = True             # 0.3.19: the Recipe Book turns this off
+
+    def open_portions(self):
+        """0.3.19: the Portion Calculator, with the highlighted recipe already picked."""
+        from .ui_portions import PortionCalculatorScreen
+        sel = self.tree.selection()
+        self.app.show(PortionCalculatorScreen, int(sel[0]) if sel else None)
 
     def row_info(self, r):
         """(values by column key, sort values by column key, tags) for one recipe."""
@@ -165,6 +172,12 @@ class RecipeListScreen(tk.Frame):
         ttk.Button(bar, text=title_case(f"New {self.noun}"), command=self.new).pack(side="left")
         ttk.Button(bar, text="Open", command=self.open).pack(side="left", padx=8)
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="left")
+        # 0.3.19: Recipe Manager only (not Cost Cards, not the Recipe Book)
+        self.portion_btn = None
+        if self.view == "recipe" and self.PORTION_BUTTON:
+            self.portion_btn = ttk.Button(bar, text="Portion Calculator…",
+                                          command=self.open_portions)
+            self.portion_btn.pack(side="left", padx=(8, 0))
         self.legend = tk.Label(bar, text=self.LEGEND, font=(app.family, 10, "italic"),
                                fg=STEEL, bg=BG)
         self.legend.pack(side="right")
@@ -432,6 +445,7 @@ class RecipeBookScreen(RecipeListScreen):
     MEMORY = "book_tab"
     SIDE_NOTE = "Recipes here are not costed or linked to Inventory."
     LEGEND = ""
+    PORTION_BUTTON = False
 
     def __init__(self, parent, app):
         super().__init__(parent, app, "recipe")
