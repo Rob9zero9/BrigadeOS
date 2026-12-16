@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.21-beta (not released) - Daily Pull Sheet
+## 0.3.21-beta (2026-12-17) - Daily Pull Sheet
 
 **Daily Pull Sheet**
 - New **Daily Pull Sheet...** in Inventory > **Tools ▾**, after Conversion Quick Reference.
