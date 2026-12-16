@@ -30,7 +30,7 @@ SETUP = [
      "the live cost line. Type your par. "
      "The bar at the bottom shows this tab's dollar total and All Inventory. Press Recipes ›, "
      "Cost Cards › or Menu › at the top to jump over; Tools ▾ holds Yields, Export SDS "
-     "List and Conversion Quick Reference. House-Made items (sauces, stocks, dressings) are "
+     "List, Conversion Quick Reference and Daily Pull Sheet. House-Made items (sauces, stocks, dressings) are "
      "made from a recipe, so you add those a little later."),
     ("Recipe Manager",
      "Start a dish. Press Inventory › next to the title to jump back to Inventory and fix a "
@@ -167,6 +167,12 @@ NEW_036 = [
     "SDS: on a Chemical item, paste the web link to its safety data sheet. Inventory > "
     "Tools ▾ > Export SDS List makes one PDF of every chemical and its link, for the SDS "
     "binder.",
+    "Daily Pull Sheet: Inventory > Tools ▾ > Daily Pull Sheet. A log of what was pulled "
+    "from storage; it never changes Inventory on hand and is separate from the Order Sheet. "
+    "Print Sheet makes the 24-line sheet with no prices (your Pre-Filled Lines first). On "
+    "paper, T in Station = Transfer (house-made, kept out of food cost) and SM = Staff "
+    "Meal. Type each line back in with + Add Line or a double-click. Unit is the item's "
+    "unit or cs, so a partial case is fine. Net = Qty Pulled - Qty Returned.",
     "Yields: Inventory > Tools ▾ > Yields. Change any number, add your own items, Print or "
     "Save PDF.",
     "Conversion Quick Reference: Inventory > Tools ▾ > Conversion Quick Reference. A "
@@ -352,7 +358,7 @@ EDIT_ITEM_STEPS = [
     "The bar at the bottom of Inventory shows this tab's on-hand dollar total and All "
     "Inventory, and updates when you add, edit or delete items or switch tabs.",
     "On Inventory, press Recipes ›, Cost Cards › or Menu › to jump over; Tools ▾ (after "
-    "Menu ›) holds Yields, Export SDS List and Conversion Quick Reference. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
+    "Menu ›) holds Yields, Export SDS List, Conversion Quick Reference and Daily Pull Sheet. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
     "Menu › to jump over. The Menu has Inventory ›, Recipes › and Cost Cards ›. The back "
     "button on a dish says ‹ Recipes on both views.",
     "Menu Price stays in step with the Cost Card: a Menu item made from a recipe, with no "

@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.20-beta
+# BrigadeOS 0.3.21-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.20-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.21-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -115,6 +115,22 @@ A **Go to ▾** menu at the top (0.3.18) jumps to Recipe Manager, Cost Cards or 
 the event is saved first. On the Event tab, Client budget and Deposit paid show a $
 (or your currency sign), and a short gray hint under Final count due says it is the last
 day to give the final guest count.
+
+**Daily Pull Sheet (0.3.21).** Inventory > **Tools ▾** > Daily Pull Sheet... A daily
+record of what was pulled from storage. It is a log only: it never changes Inventory on
+hand, and it is separate from the Order Sheet. Storeroom items only; directs (produce,
+dairy, eggs, fresh fish) stay off. **Print Sheet** or **Save PDF…** makes the 24-line
+sheet with no prices: the chef's high-cost items first (pick them with **Pre-Filled
+Lines...**), then empty lines to write in, with Date, Shift (AM / PM), Pulled by and
+Checked by. On paper, write T in Station for a house-made transfer and SM for a staff
+meal. Then type each line back in (**+ Add Line**, or double-click a line): Shift,
+Station, Location, Item, Unit (the item's unit or cs, so a partial case is fine), Qty
+Pulled, Qty Returned and Initials, with Transfer (house-made, kept out of food cost so
+nothing counts twice) and Staff Meal ticks. Net = Qty Pulled - Qty Returned shows in the
+app only. **‹ Prev Day** and **Next Day ›** go through the days; Shift picks All, AM or PM.
+A note shows the planned P&L check (not built yet): expected ending = beginning +
+purchases - net pulls, variance = actual count - expected; each kitchen sets its own
+target, and it never replaces the count. The pulls go into every backup.
 
 **Copy as New Dish (0.3.20).** Recipe Manager > **Copy as New Dish** (between Delete and
 Portion Calculator). Highlight a recipe, press it, and type a new name (it starts as

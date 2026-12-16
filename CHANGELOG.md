@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.21-beta (not released) - Daily Pull Sheet
+
+**Daily Pull Sheet**
+- New **Daily Pull Sheet...** in Inventory > **Tools ▾**, after Conversion Quick Reference.
+  **‹ Inventory** goes back. A daily record of what was pulled from storage. It is a log
+  only: it never changes Inventory on hand, Inventory Count, the Order Sheet or any cost.
+  Storeroom items only (Chemical items are left out); directs (produce, dairy, eggs, fresh
+  fish) stay off the sheet.
+- **Print Sheet** and **Save PDF…** make the sheet to hand out, with no prices: Date, Shift
+  (AM / PM boxes), Pulled by, Checked by, and 24 lines with #, Station, Location, Item,
+  Unit, Qty Pulled, Qty Returned and Initials. The chef's high-cost items print first;
+  the rest are empty lines to write in. On paper, write T in Station for a house-made
+  transfer and SM for a staff meal. Page size comes from Settings.
+- **Pre-Filled Lines...** picks the high-cost items printed on every sheet (up to 24),
+  sorted by storage area like the Inventory tabs.
+- Type the sheet back in with **+ Add Line**, **Edit Line** (or double-click) and **Delete
+  Line**. Line numbers match the paper; a pre-filled line starts with its item, location
+  and unit. Each line has Shift, Station, Location, Item (pick from Inventory or type a
+  handwritten name), Unit (the item's unit or cs, so a partial case is fine), Qty Pulled,
+  Qty Returned and Initials, plus a **Transfer** tick (house-made, logged but kept out of
+  food cost so nothing counts twice; ticked by itself for a House-Made item) and a
+  **Staff Meal** tick (kept for a later P&L employee meals line).
+- Net = Qty Pulled - Qty Returned shows in the app only. **‹ Prev Day** / **Next Day ›**
+  and the date box go through the days; the Shift box shows All, AM or PM lines.
+  Pulled by and Checked by save for each day.
+- A read-only note shows the planned P&L check (not built yet, no numbers): expected
+  ending = beginning + purchases - net pulls; variance = actual count - expected; each
+  kitchen sets its own target, and it never replaces the count.
+- Saved in two new tables in the same data file. Older files open as before and get the
+  empty tables; backups and restores carry the pulls, and an older backup restores fine.
+
 ## 0.3.20-beta (2026-12-16) - Copy as New Dish, Chef's Notes restore fix
 
 **Copy as New Dish**

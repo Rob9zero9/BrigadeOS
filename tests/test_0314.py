@@ -518,7 +518,8 @@ class InventoryScreenTests(unittest.TestCase):
         self.assertNotIn("Export SDS List", t)
         m = inv.tools_menu
         self.assertEqual([m.entrycget(i, "label") for i in range(m.index("end") + 1)],
-                         ["Yields", "Export SDS List", "Conversion Quick Reference..."])
+                         ["Yields", "Export SDS List", "Conversion Quick Reference...",
+                          "Daily Pull Sheet..."])  # 0.3.21
         for b in (inv.tools_btn, inv.menu_btn, inv.cost_btn):
             self.assertTrue(fully_visible(self.app, b), b)
             self.assertLessEqual(b.winfo_rootx() + b.winfo_width(),

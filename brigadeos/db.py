@@ -179,6 +179,34 @@ CREATE TABLE IF NOT EXISTS catering_checklists (
     position INTEGER NOT NULL DEFAULT 0
 );
 """
+# 0.3.21: Daily Pull Sheet. One row per typed-back line of one day's sheet (line_no = the
+# line on the paper). A log only: nothing here changes items.on_hand or any cost. item_id is
+# a soft link (no foreign key): when an item is deleted, the line keeps its item_name.
+SCHEMA_PULLS = """
+CREATE TABLE IF NOT EXISTS pull_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    line_no INTEGER NOT NULL,
+    shift TEXT NOT NULL DEFAULT 'AM',
+    station TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    item_id INTEGER,
+    item_name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT '',
+    qty_pulled REAL,
+    qty_returned REAL,
+    is_transfer INTEGER NOT NULL DEFAULT 0,
+    is_staff_meal INTEGER NOT NULL DEFAULT 0,
+    initials TEXT NOT NULL DEFAULT '',
+    UNIQUE (day, line_no)
+);
+CREATE INDEX IF NOT EXISTS pull_lines_day ON pull_lines(day);
+CREATE TABLE IF NOT EXISTS pull_days (
+    day TEXT PRIMARY KEY,
+    pulled_by TEXT NOT NULL DEFAULT '',
+    checked_by TEXT NOT NULL DEFAULT ''
+);
+"""
 YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
 
 
@@ -497,6 +525,7 @@ class Database:
         self.write_unit_names()
         self.seed_yields_once()
         self.conn.executescript(SCHEMA_CATERING)   # 0.3.17
+        self.conn.executescript(SCHEMA_PULLS)      # 0.3.21: Daily Pull Sheet (new tables only)
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
 
@@ -1691,3 +1720,158 @@ class Database:
     def delete_checklist(self, checklist_id):
         self.conn.execute("DELETE FROM catering_checklists WHERE id=?", (checklist_id,))
         self.conn.commit()
+
+    # ---- 0.3.21: Daily Pull Sheet (a log only; never touches items.on_hand) -----------
+    PULL_FIELDS = ["shift", "station", "location", "item_id", "item_name", "unit",
+                   "qty_pulled", "qty_returned", "is_transfer", "is_staff_meal", "initials"]
+
+    def clean_pull_line(self, data):
+        """Check one pull line. Item and a Qty Pulled or Qty Returned are needed."""
+        from . import pulls
+        row = {k: data.get(k) for k in self.PULL_FIELDS}
+        shift = (row["shift"] or "").strip().upper()
+        if shift not in pulls.SHIFTS:
+            raise ValueError("Pick the shift: AM or PM.")
+        row["shift"] = shift
+        item = None
+        if row["item_id"] not in (None, ""):
+            item = self.get_item(int(row["item_id"]))
+        name = " ".join((row["item_name"] or "").split())
+        if item is None and name:
+            # a typed name that matches a storeroom item links to it
+            low = " ".join(name.lower().split())
+            for it in pulls.store_items(self):
+                if " ".join(it["description"].lower().split()) == low:
+                    item = it
+                    name = it["description"]
+                    break
+        if item is not None and not name:
+            name = item["description"]
+        if not name:
+            raise ValueError("Pick or type the item.")
+        row["item_id"] = item["id"] if item is not None else None
+        row["item_name"] = name
+        for k in ("station", "location", "initials", "unit"):
+            row[k] = " ".join((row[k] or "").split())
+        if not row["unit"]:
+            raise ValueError("Pick the unit.")
+        for k, label in (("qty_pulled", "Qty Pulled"), ("qty_returned", "Qty Returned")):
+            v = row[k]
+            if v is None or (isinstance(v, str) and not v.strip()):
+                row[k] = None
+                continue
+            try:
+                row[k] = friendly_number(k, v, allow_negative=True)
+            except ValueError:
+                raise ValueError(f"{label} must be a number, like 4 or 0.5. "
+                                 "Type just the number.")
+            if row[k] < 0:
+                raise ValueError(f"{label} cannot be negative. Put a return in Qty Returned.")
+        if not (row["qty_pulled"] or row["qty_returned"]):
+            raise ValueError("Type the Qty Pulled (or the Qty Returned for a return).")
+        row["is_transfer"] = 1 if row["is_transfer"] else 0
+        row["is_staff_meal"] = 1 if row["is_staff_meal"] else 0
+        return row
+
+    def save_pull_line(self, day, line_no, data):
+        """Add or replace line line_no of one day's sheet. Returns the row id."""
+        from . import pulls
+        day = pulls.day_text(day)
+        line_no = int(line_no)
+        if line_no < 1:
+            raise ValueError("Line numbers start at 1.")
+        row = self.clean_pull_line(data)
+        cols = ", ".join(self.PULL_FIELDS)
+        marks = ", ".join("?" * len(self.PULL_FIELDS))
+        sets = ", ".join(f"{k}=excluded.{k}" for k in self.PULL_FIELDS)
+        self.conn.execute(
+            f"INSERT INTO pull_lines(day, line_no, {cols}) VALUES(?, ?, {marks}) "
+            f"ON CONFLICT(day, line_no) DO UPDATE SET {sets}",
+            [day, line_no] + [row[k] for k in self.PULL_FIELDS])
+        self.conn.commit()
+        return self.conn.execute("SELECT id FROM pull_lines WHERE day=? AND line_no=?",
+                                 (day, line_no)).fetchone()[0]
+
+    def list_pull_lines(self, day, shift=None):
+        """One day's saved lines, by line number. shift 'AM' or 'PM' narrows it."""
+        from . import pulls
+        sql = "SELECT * FROM pull_lines WHERE day=?"
+        args = [pulls.day_text(day)]
+        if shift in pulls.SHIFTS:
+            sql += " AND shift=?"
+            args.append(shift)
+        sql += " ORDER BY line_no"
+        return [dict(r) for r in self.conn.execute(sql, args)]
+
+    def get_pull_line(self, day, line_no):
+        from . import pulls
+        row = self.conn.execute("SELECT * FROM pull_lines WHERE day=? AND line_no=?",
+                                (pulls.day_text(day), int(line_no))).fetchone()
+        return dict(row) if row else None
+
+    def delete_pull_line(self, day, line_no):
+        from . import pulls
+        self.conn.execute("DELETE FROM pull_lines WHERE day=? AND line_no=?",
+                          (pulls.day_text(day), int(line_no)))
+        self.conn.commit()
+
+    def next_free_pull_line(self, day):
+        """The first line number on that day with nothing saved on it."""
+        used = {r["line_no"] for r in self.list_pull_lines(day)}
+        n = 1
+        while n in used:
+            n += 1
+        return n
+
+    def get_pull_day(self, day):
+        from . import pulls
+        row = self.conn.execute("SELECT pulled_by, checked_by FROM pull_days WHERE day=?",
+                                (pulls.day_text(day),)).fetchone()
+        return dict(row) if row else {"pulled_by": "", "checked_by": ""}
+
+    def set_pull_day(self, day, pulled_by=None, checked_by=None):
+        from . import pulls
+        cur = self.get_pull_day(day)
+        pb = cur["pulled_by"] if pulled_by is None else " ".join(pulled_by.split())
+        cb = cur["checked_by"] if checked_by is None else " ".join(checked_by.split())
+        self.conn.execute("INSERT INTO pull_days(day, pulled_by, checked_by) VALUES(?,?,?) "
+                          "ON CONFLICT(day) DO UPDATE SET pulled_by=excluded.pulled_by, "
+                          "checked_by=excluded.checked_by", (pulls.day_text(day), pb, cb))
+        self.conn.commit()
+
+    def pull_prefill_ids(self):
+        """The chef's pre-filled high-cost items, in sheet order (deleted items dropped)."""
+        import json
+        from . import pulls
+        try:
+            ids = json.loads(self.get_setting(pulls.PREFILL_KEY) or "[]")
+        except ValueError:
+            ids = []
+        out = []
+        for i in ids if isinstance(ids, list) else []:
+            try:
+                item = self.get_item(int(i))
+            except (TypeError, ValueError):
+                continue
+            if item and item["area"] in pulls.STORE_AREAS and item["id"] not in out:
+                out.append(item["id"])
+        return out[:pulls.SHEET_LINES]
+
+    def pull_prefill_items(self):
+        return [self.get_item(i) for i in self.pull_prefill_ids()]
+
+    def set_pull_prefill(self, item_ids):
+        """Save the pre-filled lines. At most 24; storeroom items only."""
+        import json
+        from . import pulls
+        out = []
+        for i in item_ids:
+            item = self.get_item(int(i))
+            if item is None or item["area"] not in pulls.STORE_AREAS:
+                raise ValueError("Only storeroom items (not Chemical) can be pre-filled.")
+            if item["id"] not in out:
+                out.append(item["id"])
+        if len(out) > pulls.SHEET_LINES:
+            raise ValueError(f"The sheet has {pulls.SHEET_LINES} lines. Pick "
+                             f"{pulls.SHEET_LINES} items or fewer.")
+        self.set_setting(pulls.PREFILL_KEY, json.dumps(out))

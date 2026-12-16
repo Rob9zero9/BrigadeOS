@@ -333,6 +333,8 @@ class InventoryScreen(tk.Frame):
         # Conversion Quick Reference: read-only look-up sheet
         self.tools_menu.add_command(label="Conversion Quick Reference...",
                                     command=self.open_conversions)
+        # 0.3.21: Daily Pull Sheet, a log of what was pulled from storage (never changes On Hand)
+        self.tools_menu.add_command(label="Daily Pull Sheet...", command=self.open_pull_sheet)
         self.tools_btn["menu"] = self.tools_menu
         self.tools_btn.pack(side="left", padx=(8, 0))
 
@@ -445,6 +447,11 @@ class InventoryScreen(tk.Frame):
         """Inventory > Tools > Conversion Quick Reference: a read-only look-up sheet."""
         from .ui_conversions import ConversionScreen
         self.app.show(ConversionScreen)
+
+    def open_pull_sheet(self):
+        """0.3.21: Inventory > Tools > Daily Pull Sheet (a log only)."""
+        from .ui_pulls import PullSheetScreen
+        self.app.show(PullSheetScreen)
 
     def refresh(self, keep_item=None):
         """keep_item: an item id to select (after Edit / Add), instead of the top row."""

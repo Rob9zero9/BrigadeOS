@@ -982,3 +982,88 @@ def checklist_pdf(db, checklist, ev, path, size=None):
     _box(pdf, MARGIN, y - nh, W - 2 * MARGIN, nh)
     pdf.text(MARGIN + 8, y - 14, "NOTES", 9, bold=True, color=STEEL)
     pdf.save(path)
+
+
+# ----------------------------------------------------------------------
+# 0.3.21: Daily Pull Sheet, the blank form to print. The chef's pre-filled high-cost items
+# come first (Location, Item, Unit), then empty lines to write in. No prices anywhere.
+PULL_COLS = (("#", 0), ("Station", 22), ("Location", 94), ("Item", 170), ("Unit", 332),
+             ("Qty Pulled", 374), ("Qty Returned", 434), ("Initials", 502))
+PULL_COLS_W = 532                      # the column plan above is for this width (Letter)
+PULL_NOTES = ("Qty Returned = what came back to storage at the end of the shift.",
+              "House-made items: write T in Station if it is a transfer.",
+              "Staff meal: write SM in Station.")
+
+
+def pull_sheet_pdf(db, path, size=None):
+    """The printed Daily Pull Sheet: header (Date, Shift AM / PM, Pulled by, Checked by),
+    24 lines (pre-filled ones first), and short notes. A log only; no prices."""
+    from . import pulls
+    p = PDF(size or db.page_size())
+    PW = p.size[0]
+    L, R = 40, PW - 40
+    k = (R - L) / PULL_COLS_W
+    xs = [L + off * k for _t, off in PULL_COLS] + [R]
+    ink = (0.4, 0.4, 0.4)
+    name = db.restaurant_name()
+    if name:
+        p.text(L, p.y, name, 11, color=STEEL)
+        p.y -= 22
+    p.text(L, p.y, "Daily Pull Sheet", 20, bold=True)
+    p.text(R, p.y, "Storeroom items only. No prices.", 9, color=STEEL, align="right")
+    p.y -= 24
+    y = p.y
+    mid = L + (R - L) * 0.62
+    p.text(L, y, "Date:", 11, bold=True)
+    p.line(L + 36, y - 3, L + 150, y - 3, color=ink)
+    p.text(L + 170, y, "Shift:", 11, bold=True)
+    for i, s in enumerate(pulls.SHIFTS):
+        bx = L + 212 + i * 52
+        p.ops.append(b"0.3 0.3 0.3 RG 0.8 w %.2f %.2f 10 10 re S" % (bx, y - 2))
+        p.text(bx + 15, y, s, 11)
+    p.text(mid, y, "Pulled by:", 11, bold=True)
+    p.line(mid + 62, y - 3, R, y - 3, color=ink)
+    y -= 24
+    p.text(mid, y, "Checked by:", 11, bold=True)
+    p.line(mid + 70, y - 3, R, y - 3, color=ink)
+    p.text(L, y, "Pre-printed lines are filled in by the chef. Write the rest by hand.", 9,
+           color=STEEL)
+    p.y = y - 12
+    p.line(L, p.y, R, p.y, color=CHARCOAL, width=1.2)
+    p.y -= 16
+    for (t, _off), x in zip(PULL_COLS, xs):
+        p.text(x + 2, p.y, t, 9, bold=True, color=STEEL)
+    p.y -= 6
+    pre = db.pull_prefill_items()
+    row_h = 23
+    top = p.y
+    for i in range(pulls.SHEET_LINES):
+        yb = top - (i + 1) * row_h
+        p.line(L, yb, R, yb, color=RULE, width=0.6)
+        ty = yb + 7
+        p.text(xs[0] + 16, ty, str(i + 1), 9, color=STEEL, align="right")
+        if i < len(pre):
+            item = pre[i]
+            desc = item["description"]
+            room = xs[4] - xs[3] - 6
+            while text_width(desc, 10.5, bold=True) > room and len(desc) > 4:
+                desc = desc[:-1]
+            p.text(xs[2] + 2, ty, item["area"], 10.5)
+            p.text(xs[3] + 2, ty, desc, 10.5, bold=True)
+            p.text(xs[4] + 2, ty, item["unit"] or "", 10.5)
+        else:
+            for a, b in ((xs[5], xs[6]), (xs[6], xs[7]), (xs[7], xs[8])):
+                p.line(a + 2, yb + 5, b - 2, yb + 5, color=(0.62, 0.65, 0.68), width=0.5)
+    bottom = top - pulls.SHEET_LINES * row_h
+    p.line(L, top, R, top, color=CHARCOAL, width=0.9)
+    p.line(L, bottom, R, bottom, color=CHARCOAL, width=0.9)
+    for x in xs:
+        p.line(x, top, x, bottom, color=RULE, width=0.6)
+    fy = bottom - 18
+    for n, note in enumerate(PULL_NOTES):
+        p.text(L, fy - 12 * n, note, 8.5, color=STEEL)
+    p.text(R, fy - 24, "Log only. Does not change Inventory on hand.", 8.5, color=STEEL,
+           align="right")
+    p.y = fy - 36
+    p.save(path)
+    return path
