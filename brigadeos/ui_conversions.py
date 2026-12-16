@@ -4,7 +4,7 @@
 """Conversion Quick Reference: Inventory > Tools > Conversion Quick Reference.
 
 A read-only look-up sheet with tabs (Basics, Baking & Dry Goods, Herbs & Spices,
-Fats & Oils, Dairy & Eggs, Starches & Grains, Pans & Scoops) and a Search box that looks across every
+Fats & Oils, Dairy & Eggs, Starches & Grains, Pans & Scoops, Meat Cuts) and a Search box that looks across every
 tab. Every row shows where its number came from. It never changes costing or any saved data.
 """
 import tkinter as tk
@@ -55,6 +55,11 @@ SCOOP_COLS = [("item", "Scoop (Disher)\nNumber", 110, "center"),
               ("scoops_per_cup", "Scoops per\nCup", 90, "e"),
               ("source", "Source", 140, "w"), ("notes", "Notes", 200, "w")]
 PAN_COLS = {"Hotel Pans": HOTEL_COLS, "Sheet Trays": SHEET_COLS, "Scoops": SCOOP_COLS}
+# Meat Cuts (0.3.19): one table per species, picked with the "Show:" buttons. The A to E
+# weight columns only have numbers for Lamb, so Beef and Pork hide them on their own.
+MEAT_COLS = [("cut_section", "Section", 200, "w"), ("item", "Item #", 70, "center"),
+             ("cut_name", "Product Name", 320, "w")] + \
+            [(k, k[-1].upper() + "\n(lb)", 75, "center") for k in conversions.MEAT_WEIGHT_KEYS]
 
 SEARCH_COLS = [("section", "Tab", 125, "w"), ("item", "Item", 210, "w"),
                ("detail", "What it tells you", 420, "w"), ("source", "Source", 200, "w")]
@@ -77,13 +82,15 @@ INTRO = ("A look-up sheet only: nothing here changes your recipes, costs or inve
          "Type in Search to look across every tab. Source: Gisslen = Gisslen, Professional "
          "Baking. Book of Yields = The Book of Yields, 8th Edition. Average of both books = "
          "Gisslen and Book of Yields disagreed, so the average is shown. Developer's sheet = "
-         "your own sheets.")
+         "your own sheets. IMPS = the meat item numbers purveyors use (Meat Buyer's Guide).")
 
 # Columns that hold words, not numbers: they may be narrowed when the window is small,
 # because the full row (with its whole note) is shown in the panel under the table.
-TEXT_COLS = {"item", "source", "notes", "equals", "detail", "group", "size_in"}
+TEXT_COLS = {"item", "source", "notes", "equals", "detail", "group", "size_in",
+             "cut_section", "cut_name"}
 # The column that takes any spare width, so long notes and details get the room.
-WIDE_COL = {"notes", "equals", "detail"}
+# Meat Cuts: Section narrows first when the window is small, Product Name gets spare room.
+WIDE_COL = {"notes", "equals", "detail", "cut_section", "cut_name"}
 CELL_PAD = 12         # space left and right of the text in a cell
 HEAD_PAD = 10
 
@@ -135,6 +142,23 @@ def pan_detail_text(r):
     if r["notes"]:
         parts.append(r["notes"])
     return "; ".join(parts)
+
+
+def meat_detail_text(r):
+    """One plain line for a Meat Cuts row in the search results."""
+    parts = [r["section"]]
+    w = conversions.meat_weights(r)
+    if w:
+        parts.append(f"weight ranges (lb): {w}")
+    if r.get("notes"):
+        parts.append(r["notes"])
+    return "; ".join(parts)
+
+
+def meat_row_values(r):
+    """A Meat Cuts row for its table, in MEAT_COLS order."""
+    return (r["section"], r["item"], r["name"]) + tuple(
+        r.get(k, "") for k in conversions.MEAT_WEIGHT_KEYS)
 
 
 def row_values(section, r):
@@ -217,6 +241,7 @@ class ConversionScreen(tk.Frame):
         self.results.bind("<Return>", lambda e: self.show_in_tab())
 
         self.build_pans_tab()
+        self.build_meat_tab()
 
         self.fill_tabs()
         self.after_idle(self.fit_all)
@@ -458,6 +483,75 @@ class ConversionScreen(tk.Frame):
         self.pan_note.configure(text=conversions.PAN_SECTION_NOTES[sec])
         self.after_idle(lambda: self.fit_columns(self.pan_trees[sec]))
 
+    def build_meat_tab(self):
+        """0.3.19 Meat Cuts: "Show:" buttons switch between Beef, Pork and Lamb, one table at
+        a time, the same way Pans & Scoops works. Read-only, like every other tab."""
+        fam = self.app.family
+        page = tk.Frame(self.nb, bg=BG)
+        self.nb.add(page, text=conversions.MEAT_TAB)
+        self.meat_rows = conversions.load_meat()
+        bar = tk.Frame(page, bg=BG)
+        bar.pack(fill="x", pady=(6, 2))
+        tk.Label(bar, text="Show:", font=(fam, 11, "bold"), fg=CHARCOAL, bg=BG).pack(
+            side="left", padx=(0, 8))
+        self.meat_choice = tk.StringVar(value=conversions.MEAT_SPECIES[0])
+        self.meat_buttons = {}
+        for sp in conversions.MEAT_SPECIES:
+            n = sum(1 for r in self.meat_rows if r["species"] == sp)
+            b = tk.Radiobutton(bar, text=f"{sp} ({n})", value=sp, variable=self.meat_choice,
+                               indicatoron=False, font=(fam, 11), padx=14, pady=3,
+                               bg="#FFFFFF", fg=CHARCOAL, selectcolor="#D6E4F0",
+                               activebackground="#E8EEF4", relief="groove", bd=1,
+                               highlightthickness=1, command=self.show_meat_species)
+            b.pack(side="left", padx=(0, 6))
+            self.meat_buttons[sp] = b
+        self.meat_note = tk.Label(page, text="", bg=BG, fg=STEEL, font=(fam, 10), anchor="w",
+                                  justify="left", wraplength=960)
+        self.meat_note.pack(fill="x", pady=(2, 4))
+        page.bind("<Configure>", lambda e: self.meat_note.configure(
+            wraplength=max(300, e.width - 20)), add="+")
+        self.meat_pages = {}
+        self.meat_trees = {}
+        holder = tk.Frame(page, bg=BG)
+        holder.pack(fill="both", expand=True)
+        for sp in conversions.MEAT_SPECIES:
+            sub = tk.Frame(holder, bg=BG)
+            tree = self.make_tree(sub, MEAT_COLS)
+            n = 0
+            for r in self.meat_rows:
+                if r["species"] == sp:
+                    tree.insert("", "end", iid=f"{sp}|{n}",
+                                values=meat_row_values(r))
+                    n += 1
+            self.meat_pages[sp] = sub
+            self.meat_trees[sp] = tree
+        self.show_meat_species()
+
+    def show_meat_species(self, sp=None):
+        if sp is not None:
+            self.meat_choice.set(sp)
+        sp = self.meat_choice.get()
+        for name, sub in self.meat_pages.items():
+            if name == sp:
+                sub.pack(fill="both", expand=True)
+            else:
+                sub.pack_forget()
+        self.meat_note.configure(text=conversions.MEAT_SPECIES_NOTES[sp])
+        self.after_idle(lambda: self.fit_columns(self.meat_trees[sp]))
+
+    def show_meat_in_tab(self, r):
+        sp = r["species"]
+        idx = [x for x in self.meat_rows if x["species"] == sp].index(r)
+        self.search_var.set("")
+        self.nb.select(len(conversions.SECTIONS) + 1)
+        self.show_meat_species(sp)
+        tree = self.meat_trees[sp]
+        iid = f"{sp}|{idx}"
+        if tree.exists(iid):
+            tree.selection_set(iid)
+            tree.see(iid)
+            focus_list(tree)
+
     def show_pan_in_tab(self, r):
         sec = r["section"]
         idx = [x for x in self.pan_rows if x["section"] == sec].index(r)
@@ -495,10 +589,11 @@ class ConversionScreen(tk.Frame):
             return
         hits = conversions.search(self.rows, q)
         pan_hits = conversions.search_pans(self.pan_rows, q)
+        meat_hits = conversions.search_meat(self.meat_rows, q)
         self.nb.pack_forget()
         self.results_page.pack(fill="both", expand=True)
         self.results.delete(*self.results.get_children())
-        self.hits = hits + pan_hits
+        self.hits = hits + pan_hits + meat_hits
         for i, r in enumerate(hits):
             name = r["item"] if not r["group"] or r["section"] == "Basics" else \
                 f"{r['group']}: {r['item']}"
@@ -508,6 +603,11 @@ class ConversionScreen(tk.Frame):
             self.results.insert("", "end", iid=str(i),
                                 values=(conversions.PANS_TAB + ": " + r["section"],
                                         conversions.pan_item_name(r), pan_detail_text(r),
+                                        r["source"]))
+        for i, r in enumerate(meat_hits, len(hits) + len(pan_hits)):
+            self.results.insert("", "end", iid=str(i),
+                                values=(conversions.MEAT_TAB + ": " + r["species"],
+                                        conversions.meat_item_name(r), meat_detail_text(r),
                                         r["source"]))
         self.fit_columns(self.results)
         hits = self.hits
@@ -529,6 +629,9 @@ class ConversionScreen(tk.Frame):
         r = self.hits[int(sel[0])]
         if r in self.pan_rows:
             self.show_pan_in_tab(r)
+            return
+        if r in self.meat_rows:
+            self.show_meat_in_tab(r)
             return
         sec = r["section"]
         same = [x for x in self.rows if x["section"] == sec]

@@ -119,7 +119,8 @@ day to give the final guest count.
 **Conversion Quick Reference (0.3.18).** Inventory > **Tools ▾** > Conversion Quick
 Reference. A look-up sheet only; it never changes recipes, costs or inventory. Tabs:
 Basics, Baking & Dry Goods, Herbs & Spices, Fats & Oils, Dairy & Eggs, Starches & Grains,
-and Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, scoop sizes).
+Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, scoop sizes),
+and Meat Cuts (IMPS item numbers for Beef, Pork and Lamb, with lamb weight ranges in pounds).
 Each row says where its number came from: Gisslen, The Book of Yields 8th Edition, the
 average of the two, or the developer's sheet. Search looks across every tab.
 

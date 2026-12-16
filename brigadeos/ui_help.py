@@ -173,7 +173,7 @@ NEW_036 = [
     "look-up sheet only; it never changes recipes, costs or inventory. Pick a tab: Basics "
     "(weight, volume, US measures, temperature, fractions), Baking & Dry Goods, Herbs & "
     "Spices, Fats & Oils, Dairy & Eggs, Starches & Grains (raw to cooked, with the "
-    "formulas for how much raw to buy), or Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, and scoop sizes; use the Show buttons to pick one). Oz per cup and grams per cup are both shown, and "
+    "formulas for how much raw to buy), or Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, and scoop sizes; use the Show buttons to pick one), or Meat Cuts (the IMPS item numbers to give your meat purveyor for Beef, Pork and Lamb, with lamb weight ranges A to E in pounds; a dash means that range is not on the chart). Oz per cup and grams per cup are both shown, and "
     "each row says where its number came from (Gisslen, Book of Yields 8e, the average of "
     "the two, or your own sheet). Type in Search to look across every tab; double-click a "
     "result to see it on its tab. Right-click a row to copy it.",

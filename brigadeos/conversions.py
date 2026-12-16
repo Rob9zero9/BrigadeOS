@@ -147,3 +147,63 @@ def search_pans(rows, query):
         if all(w in hay for w in words):
             out.append(r)
     return out
+
+
+# ---- Meat Cuts tab (0.3.19) ------------------------------------------------------------
+# brigadeos/data/meat_cuts.csv: the IMPS item numbers meat purveyors use (Meat Buyer's
+# Guide), typed in from the developer's meat chart: Beef 128, Pork 72, Lamb 62 rows.
+# Item numbers stay text (109A, 1724). Lamb has weight ranges in pounds, columns A to E;
+# an empty spot on the chart is an em dash, and words like "Random" stay as printed.
+MEAT_FILE = Path(__file__).with_name("data") / "meat_cuts.csv"
+MEAT_TAB = "Meat Cuts"
+MEAT_SPECIES = ["Beef", "Pork", "Lamb"]
+MEAT_WEIGHT_KEYS = ["wt_a", "wt_b", "wt_c", "wt_d", "wt_e"]
+EMPTY_CELL = "\u2014"      # em dash, as the chart prints an empty spot
+
+MEAT_SPECIES_NOTES = {
+    "Beef": "Beef IMPS item numbers: give the number to your meat purveyor so you get "
+            "the exact cut you mean. Source: IMPS / Meat Buyer's Guide.",
+    "Pork": "Pork IMPS item numbers (the 400s and 4700s). Give the number to your meat "
+            "purveyor so you get the exact cut you mean. Source: IMPS / Meat Buyer's Guide.",
+    "Lamb": "Lamb IMPS item numbers. A to E are weight ranges in pounds: pick the range "
+            "when you order. \u2014 means no range in that column. Source: IMPS / Meat "
+            "Buyer's Guide.",
+}
+
+
+def load_meat(path=None):
+    """Every Meat Cuts row as a dict of strings, exactly as printed on the chart."""
+    path = Path(path) if path else MEAT_FILE
+    with open(path, newline="", encoding="utf-8") as f:
+        return [{k: (v or "").strip() for k, v in raw.items() if k is not None}
+                for raw in csv.DictReader(f)]
+
+
+def meat_item_name(r):
+    """The name a Meat Cuts row goes by in search results: '109A Rib, Roast-Ready, Special'."""
+    return f"{r['item']} {r['name']}"
+
+
+def meat_weights(r):
+    """'A 55–65, B 65–75, ...' for a lamb row (lb); '' when the row has no weight ranges."""
+    parts = []
+    for k in MEAT_WEIGHT_KEYS:
+        v = r.get(k, "")
+        if v and v != EMPTY_CELL:
+            parts.append(f"{k[-1].upper()} {v}")
+    return ", ".join(parts)
+
+
+def search_meat(rows, query):
+    """Meat Cuts rows whose species, item number, name or weights contain every word typed.
+    The section heading is left out on purpose, or 'loin' would pull in a whole section."""
+    words = [w for w in (query or "").lower().split() if w]
+    if not words:
+        return []
+    out = []
+    for r in rows:
+        hay = " ".join([r["species"], r["item"], r["name"]]
+                       + [r.get(k, "") for k in MEAT_WEIGHT_KEYS]).lower()
+        if all(w in hay for w in words):
+            out.append(r)
+    return out
