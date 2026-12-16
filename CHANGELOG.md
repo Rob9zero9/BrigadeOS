@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.20-beta (not released yet) - Copy as New Dish, Chef's Notes restore fix
+## 0.3.20-beta (2026-12-16) - Copy as New Dish, Chef's Notes restore fix
 
 **Copy as New Dish**
 - New **Copy as New Dish** button on Recipe Manager, between Delete and Portion
