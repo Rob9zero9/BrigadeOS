@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.3.23-beta (2026-12-21) - Prime Cost & P&L
+
+**Prime Cost & P&L**
+- New **Prime Cost & P&L** button on the Home screen (#10, after Catering).
+- Single-column SHA601 P&L layout with **$** and **% of sales** and collapsible **+/-** sections:
+  Sales, Cost of Sales, Gross Profit, Labor, highlighted **PRIME COST** (Cost of Sales + Labor),
+  Other Controllable Expenses, Controllable Income, Non-Controllable Expenses, Operating Income,
+  and Net Profit.
+- Switch between **Week | Month | Quarter | Year** with **< Prev** and **Next >** navigation:
+  - **Week food cost** pulls from the Daily Pull Sheet (excluding Transfer and Staff Meal lines)
+    plus Direct Food Invoices, with an optional manual override.
+  - **Month food cost** uses Beginning Inventory + Food Purchases - Ending Inventory - Staff/Comp
+    Meals, pre-filling from Inventory Count valuation when available while allowing manual edits.
+  - **Quarter** and **Year** views are read-only sums of their months. **Year** view includes a
+    **Quarterly Breakdown (Q1 - Q4)** table right below Net Profit.
+- **Enter Sales & Invoices...**: Sun-Sat weekly grid for Food Sales, Beverage Sales, Direct Food
+  Invoices, and Beverage Invoices with live weekly totals, plus Month Inventory & Staff/Comp Meals
+  and Week Food Cost override.
+- **Labor & Schedule...** (no wages on screen or print): Employees list and Sun-Sat Weekly Schedule
+  with shift parsing (e.g. '8a-4p', '8', 'Off'), Week Lock (notes stay editable), cross-month
+  split by actual days worked, and landscape **Print Schedule PDF** with hours only.
+- **Pay Rates...** (opened from inside the P&L Labor section): hourly wages, monthly or annual
+  salaries (split into weeks), Payroll Taxes & Benefits %, and a plain-English **Show the math**
+  breakdown.
+- **Other & Non-Controllable Expenses**: starter restaurant groups and lines with **Add Line**,
+  **Remove**, and **Add Group**. Removing a line or group affects current and future months only
+  and keeps historical saved months intact.
+- **Targets & FY...**: set yellow (warn) and red (over) target percentages for Food Cost, Beverage
+  Cost, Labor, and Prime Cost (colors appear only when out of tolerance), plus a **Fiscal Year
+  starts** month selector (default January; e.g. October for FY27 Q1-Q4).
+- **Save PDF** (all sections expanded, labor totals only with no individual pay rates, color flags,
+  Prepared by + signature line, and Q1-Q4 breakdown on Year PDF) and **Export Excel...** (valid
+  .xlsx workbook with a second **Quarterly Breakdown** tab on Year view).
+- Saved in new tables in the same data file; older files upgrade safely and backups carry all P&L data.
+
 ## 0.3.22-beta (2026-12-21) - Meat Cuts NAMP #, Purchased Pack jump on Windows, Windows fixes
 
 **Meat Cuts**

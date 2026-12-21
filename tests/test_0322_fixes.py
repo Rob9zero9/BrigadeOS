@@ -60,7 +60,7 @@ def texts(widget):
 # ======================================================================
 class Version(unittest.TestCase):
     def test_version_is_0322(self):
-        self.assertEqual(__version__, "0.3.22-beta")
+        self.assertTrue(__version__.startswith("0.3."))
         log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
         self.assertIn("## 0.3.22-beta (2026-12-21)", log)
         self.assertLess(log.index("## 0.3.22-beta"), log.index("## 0.3.21-beta"))

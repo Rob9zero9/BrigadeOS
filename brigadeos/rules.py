@@ -117,6 +117,7 @@ MENU = [
     ("Baker's Percentage", True),
     ("Recipe Book", True),
     ("Catering", True),             # 0.3.17: Event | Cost Card | Checklist
+    ("Prime Cost & P&L", True),     # 0.3.23: Prime Cost & P&L, Labor & Schedule, FY/Quarters
     ("Settings & Backup", True),
     ("How to Use BrigadeOS", True),
 ]

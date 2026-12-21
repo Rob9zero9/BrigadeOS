@@ -119,7 +119,8 @@ class App(tk.Tk):
         # 0.3.12: a little less padding so all 9 buttons, the name and the backup reminder
         # fit a 1024x768 window without cutting off the top of the wordmark
         # 0.3.17: 5 (was 7) so the 11th button (Catering) fits with the name and reminder
-        st.configure("Menu.TButton", font=(f, 14), padding=(18, 5), anchor="w",
+        # 0.3.23: 4 (was 5) so the 12th button (Prime Cost & P&L) fits 1024x768 cleanly
+        st.configure("Menu.TButton", font=(f, 14), padding=(18, 4), anchor="w",
                      background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
                      relief="solid", bordercolor="#C9CDD2")
         st.map("Menu.TButton",
@@ -282,6 +283,9 @@ class HomeScreen(tk.Frame):
         elif label == "Catering":
             from .ui_catering import CateringScreen
             self.app.show(CateringScreen)
+        elif label == "Prime Cost & P&L":
+            from .ui_pl import PLScreen
+            self.app.show(PLScreen)
         elif label == "Settings & Backup":
             self.app.show(self.settings_cls())
         elif label == "How to Use BrigadeOS":

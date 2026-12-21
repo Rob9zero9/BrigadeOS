@@ -207,6 +207,83 @@ CREATE TABLE IF NOT EXISTS pull_days (
     checked_by TEXT NOT NULL DEFAULT ''
 );
 """
+
+# 0.3.23: Prime Cost & P&L tables (Sales, Invoices, Labor, Schedule, Expenses, Snapshots).
+SCHEMA_PL = """
+CREATE TABLE IF NOT EXISTS pl_daily_sales (
+    day TEXT PRIMARY KEY,
+    food_sales REAL NOT NULL DEFAULT 0,
+    bev_sales REAL NOT NULL DEFAULT 0,
+    direct_food_invoices REAL NOT NULL DEFAULT 0,
+    bev_invoices REAL NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS pl_month_meta (
+    month_key TEXT PRIMARY KEY,
+    beg_food_inv REAL,
+    end_food_inv REAL,
+    beg_bev_inv REAL,
+    end_bev_inv REAL,
+    staff_meals REAL NOT NULL DEFAULT 0,
+    comp_meals REAL NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS pl_week_meta (
+    week_start TEXT PRIMARY KEY,
+    food_cost_override REAL,
+    schedule_locked INTEGER NOT NULL DEFAULT 0,
+    schedule_notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS pl_employees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    position TEXT NOT NULL DEFAULT '',
+    role_group TEXT NOT NULL DEFAULT 'Staff',
+    pay_type TEXT NOT NULL DEFAULT 'Hourly',
+    pay_rate REAL NOT NULL DEFAULT 0,
+    salary_period TEXT NOT NULL DEFAULT 'month',
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS pl_schedule_shifts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id INTEGER NOT NULL REFERENCES pl_employees(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    shift_text TEXT NOT NULL DEFAULT '',
+    hours REAL NOT NULL DEFAULT 0,
+    UNIQUE (employee_id, day)
+);
+CREATE INDEX IF NOT EXISTS pl_shifts_day ON pl_schedule_shifts(day);
+CREATE TABLE IF NOT EXISTS pl_expense_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    section TEXT NOT NULL,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active_from TEXT NOT NULL DEFAULT '1900-01',
+    deleted_from TEXT
+);
+CREATE TABLE IF NOT EXISTS pl_expense_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES pl_expense_groups(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active_from TEXT NOT NULL DEFAULT '1900-01',
+    deleted_from TEXT
+);
+CREATE TABLE IF NOT EXISTS pl_expense_values (
+    line_id INTEGER NOT NULL REFERENCES pl_expense_lines(id) ON DELETE CASCADE,
+    month_key TEXT NOT NULL,
+    amount REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (line_id, month_key)
+);
+CREATE TABLE IF NOT EXISTS pl_inventory_snapshots (
+    month_key TEXT PRIMARY KEY,
+    food_value REAL NOT NULL DEFAULT 0,
+    bev_value REAL NOT NULL DEFAULT 0,
+    captured_at TEXT NOT NULL DEFAULT ''
+);
+"""
+
 YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
 
 
@@ -526,6 +603,8 @@ class Database:
         self.seed_yields_once()
         self.conn.executescript(SCHEMA_CATERING)   # 0.3.17
         self.conn.executescript(SCHEMA_PULLS)      # 0.3.21: Daily Pull Sheet (new tables only)
+        self.conn.executescript(SCHEMA_PL)         # 0.3.23: Prime Cost & P&L (new tables only)
+        self.seed_pl_expenses_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
 
@@ -1875,3 +1954,425 @@ class Database:
             raise ValueError(f"The sheet has {pulls.SHEET_LINES} lines. Pick "
                              f"{pulls.SHEET_LINES} items or fewer.")
         self.set_setting(pulls.PREFILL_KEY, json.dumps(out))
+
+    # ---- 0.3.23: Prime Cost & P&L ---------------------------------------------
+    def seed_pl_expenses_once(self):
+        """Seed starter restaurant expense groups and lines on first run."""
+        if self.get_setting("pl_expenses_seeded"):
+            return
+        cnt = self.conn.execute("SELECT COUNT(*) FROM pl_expense_groups").fetchone()[0]
+        if cnt > 0:
+            self.set_setting("pl_expenses_seeded", "1")
+            return
+        from . import pl
+        for section, groups in pl.STARTER_EXPENSES.items():
+            for gi, (gname, lines) in enumerate(groups):
+                cur = self.conn.execute(
+                    "INSERT INTO pl_expense_groups(section, name, sort_order, active_from) "
+                    "VALUES(?, ?, ?, '1900-01')",
+                    (section, gname, gi),
+                )
+                gid = cur.lastrowid
+                for li, lname in enumerate(lines):
+                    self.conn.execute(
+                        "INSERT INTO pl_expense_lines(group_id, name, sort_order, active_from) "
+                        "VALUES(?, ?, ?, '1900-01')",
+                        (gid, lname, li),
+                    )
+        self.set_setting("pl_expenses_seeded", "1")
+
+    def list_pull_lines_range(self, start_day, end_day):
+        rows = self.conn.execute(
+            "SELECT * FROM pull_lines WHERE day >= ? AND day <= ? ORDER BY day, line_no",
+            (start_day, end_day),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    # -- Daily Sales & Invoices (Sun-Sat) --
+    def save_pl_daily_sale(self, day, food_sales=0.0, bev_sales=0.0,
+                           direct_food_invoices=0.0, bev_invoices=0.0, notes=""):
+        self.conn.execute(
+            "INSERT INTO pl_daily_sales(day, food_sales, bev_sales, direct_food_invoices, "
+            "bev_invoices, notes) VALUES(?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(day) DO UPDATE SET food_sales=excluded.food_sales, "
+            "bev_sales=excluded.bev_sales, direct_food_invoices=excluded.direct_food_invoices, "
+            "bev_invoices=excluded.bev_invoices, notes=excluded.notes",
+            (str(day), float(food_sales or 0.0), float(bev_sales or 0.0),
+             float(direct_food_invoices or 0.0), float(bev_invoices or 0.0),
+             (notes or "").strip()),
+        )
+        self.conn.commit()
+
+    def list_pl_daily_sales(self, start_day, end_day):
+        rows = self.conn.execute(
+            "SELECT * FROM pl_daily_sales WHERE day >= ? AND day <= ? ORDER BY day",
+            (str(start_day), str(end_day)),
+        ).fetchall()
+        return {r["day"]: dict(r) for r in rows}
+
+    def sum_pl_daily_sales(self, start_day, end_day):
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(food_sales), 0) AS food_sales, "
+            "COALESCE(SUM(bev_sales), 0) AS bev_sales, "
+            "COALESCE(SUM(direct_food_invoices), 0) AS direct_food_invoices, "
+            "COALESCE(SUM(bev_invoices), 0) AS bev_invoices "
+            "FROM pl_daily_sales WHERE day >= ? AND day <= ?",
+            (str(start_day), str(end_day)),
+        ).fetchone()
+        return {
+            "food_sales": round(float(row["food_sales"]), 2),
+            "bev_sales": round(float(row["bev_sales"]), 2),
+            "direct_food_invoices": round(float(row["direct_food_invoices"]), 2),
+            "bev_invoices": round(float(row["bev_invoices"]), 2),
+        }
+
+    # -- Month Meta (Inventory & Staff/Comp Meals) --
+    def get_pl_month_meta(self, month_key):
+        row = self.conn.execute(
+            "SELECT * FROM pl_month_meta WHERE month_key=?", (str(month_key),)
+        ).fetchone()
+        if row:
+            return dict(row)
+        return {
+            "month_key": str(month_key),
+            "beg_food_inv": None,
+            "end_food_inv": None,
+            "beg_bev_inv": None,
+            "end_bev_inv": None,
+            "staff_meals": 0.0,
+            "comp_meals": 0.0,
+            "notes": "",
+        }
+
+    def save_pl_month_meta(self, month_key, beg_food_inv=None, end_food_inv=None,
+                           beg_bev_inv=None, end_bev_inv=None,
+                           staff_meals=0.0, comp_meals=0.0, notes=""):
+        def _opt(v):
+            return None if v in ("", None) else float(v)
+        self.conn.execute(
+            "INSERT INTO pl_month_meta(month_key, beg_food_inv, end_food_inv, "
+            "beg_bev_inv, end_bev_inv, staff_meals, comp_meals, notes) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(month_key) DO UPDATE SET beg_food_inv=excluded.beg_food_inv, "
+            "end_food_inv=excluded.end_food_inv, beg_bev_inv=excluded.beg_bev_inv, "
+            "end_bev_inv=excluded.end_bev_inv, staff_meals=excluded.staff_meals, "
+            "comp_meals=excluded.comp_meals, notes=excluded.notes",
+            (str(month_key), _opt(beg_food_inv), _opt(end_food_inv),
+             _opt(beg_bev_inv), _opt(end_bev_inv),
+             float(staff_meals or 0.0), float(comp_meals or 0.0), (notes or "").strip()),
+        )
+        self.conn.commit()
+
+    # -- Week Meta (Food Cost Override, Schedule Lock & Notes) --
+    def get_pl_week_meta(self, week_start):
+        row = self.conn.execute(
+            "SELECT * FROM pl_week_meta WHERE week_start=?", (str(week_start),)
+        ).fetchone()
+        if row:
+            return dict(row)
+        return {
+            "week_start": str(week_start),
+            "food_cost_override": None,
+            "schedule_locked": 0,
+            "schedule_notes": "",
+        }
+
+    def save_pl_week_meta(self, week_start, food_cost_override=None,
+                          schedule_locked=None, schedule_notes=None):
+        cur = self.get_pl_week_meta(week_start)
+        fco = cur["food_cost_override"] if food_cost_override is False else (
+            None if food_cost_override in ("", None) else float(food_cost_override)
+        )
+        locked = cur["schedule_locked"] if schedule_locked is None else int(bool(schedule_locked))
+        notes = cur["schedule_notes"] if schedule_notes is None else (schedule_notes or "").strip()
+        self.conn.execute(
+            "INSERT INTO pl_week_meta(week_start, food_cost_override, schedule_locked, schedule_notes) "
+            "VALUES(?, ?, ?, ?) "
+            "ON CONFLICT(week_start) DO UPDATE SET food_cost_override=excluded.food_cost_override, "
+            "schedule_locked=excluded.schedule_locked, schedule_notes=excluded.schedule_notes",
+            (str(week_start), fco, locked, notes),
+        )
+        self.conn.commit()
+
+    # -- Inventory Valuation Snapshots --
+    def save_pl_inventory_snapshot(self, month_key, food_value, bev_value):
+        import datetime
+        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        self.conn.execute(
+            "INSERT INTO pl_inventory_snapshots(month_key, food_value, bev_value, captured_at) "
+            "VALUES(?, ?, ?, ?) "
+            "ON CONFLICT(month_key) DO UPDATE SET food_value=excluded.food_value, "
+            "bev_value=excluded.bev_value, captured_at=excluded.captured_at",
+            (str(month_key), round(float(food_value or 0.0), 2),
+             round(float(bev_value or 0.0), 2), now),
+        )
+        self.conn.commit()
+
+    def get_pl_inventory_snapshot(self, month_key):
+        row = self.conn.execute(
+            "SELECT * FROM pl_inventory_snapshots WHERE month_key=?", (str(month_key),)
+        ).fetchone()
+        return dict(row) if row else None
+
+    # -- Employees & Schedule --
+    def list_pl_employees(self, active_only=False):
+        sql = "SELECT * FROM pl_employees"
+        if active_only:
+            sql += " WHERE active = 1"
+        sql += " ORDER BY CASE role_group WHEN 'Management' THEN 0 ELSE 1 END, sort_order, id"
+        return [dict(r) for r in self.conn.execute(sql).fetchall()]
+
+    def get_pl_employee(self, emp_id):
+        row = self.conn.execute("SELECT * FROM pl_employees WHERE id=?", (int(emp_id),)).fetchone()
+        return dict(row) if row else None
+
+    def save_pl_employee(self, data, emp_id=None):
+        name = " ".join((data.get("name") or "").split())
+        if not name:
+            raise ValueError("Please type the employee's name.")
+        position = " ".join((data.get("position") or "").split())
+        role_group = data.get("role_group") or "Staff"
+        if role_group not in ("Management", "Staff"):
+            raise ValueError("Role group must be Management or Staff.")
+        pay_type = data.get("pay_type") or "Hourly"
+        if pay_type not in ("Hourly", "Salaried"):
+            raise ValueError("Pay type must be Hourly or Salaried.")
+        pay_rate = float(data.get("pay_rate") or 0.0)
+        if pay_rate < 0:
+            raise ValueError("Pay rate cannot be negative.")
+        salary_period = (data.get("salary_period") or "month").lower()
+        if salary_period not in ("month", "year"):
+            salary_period = "month"
+        active = int(bool(data.get("active", 1)))
+        if emp_id is None:
+            cur = self.conn.execute(
+                "INSERT INTO pl_employees(name, position, role_group, pay_type, pay_rate, "
+                "salary_period, active) VALUES(?, ?, ?, ?, ?, ?, ?)",
+                (name, position, role_group, pay_type, pay_rate, salary_period, active),
+            )
+            self.conn.commit()
+            return cur.lastrowid
+        self.conn.execute(
+            "UPDATE pl_employees SET name=?, position=?, role_group=?, pay_type=?, "
+            "pay_rate=?, salary_period=?, active=? WHERE id=?",
+            (name, position, role_group, pay_type, pay_rate, salary_period, active, int(emp_id)),
+        )
+        self.conn.commit()
+        return int(emp_id)
+
+    def set_pl_employee_pay(self, emp_id, pay_rate, salary_period="month"):
+        rate = float(pay_rate or 0.0)
+        if rate < 0:
+            raise ValueError("Pay rate cannot be negative.")
+        period = "year" if str(salary_period).lower() == "year" else "month"
+        self.conn.execute(
+            "UPDATE pl_employees SET pay_rate=?, salary_period=? WHERE id=?",
+            (rate, period, int(emp_id)),
+        )
+        self.conn.commit()
+
+    def delete_pl_employee(self, emp_id):
+        self.conn.execute("DELETE FROM pl_employees WHERE id=?", (int(emp_id),))
+        self.conn.commit()
+
+    def save_pl_shift(self, employee_id, day, shift_text, hours):
+        self.conn.execute(
+            "INSERT INTO pl_schedule_shifts(employee_id, day, shift_text, hours) "
+            "VALUES(?, ?, ?, ?) "
+            "ON CONFLICT(employee_id, day) DO UPDATE SET shift_text=excluded.shift_text, "
+            "hours=excluded.hours",
+            (int(employee_id), str(day), (shift_text or "").strip(), float(hours or 0.0)),
+        )
+        self.conn.commit()
+
+    def list_pl_shifts_range(self, start_day, end_day):
+        rows = self.conn.execute(
+            "SELECT * FROM pl_schedule_shifts WHERE day >= ? AND day <= ? ORDER BY day, employee_id",
+            (str(start_day), str(end_day)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    # -- Targets, Fiscal Year & Benefits % --
+    def get_pl_targets(self):
+        import json
+        from . import pl
+        out = dict(pl.DEFAULT_TARGETS)
+        raw = self.get_setting("pl_targets")
+        if raw:
+            try:
+                saved = json.loads(raw)
+                for k in out:
+                    if k in saved and saved[k] is not None:
+                        out[k] = float(saved[k])
+            except (ValueError, TypeError):
+                pass
+        return out
+
+    def set_pl_targets(self, targets):
+        import json
+        from . import pl
+        clean = {}
+        for k, default in pl.DEFAULT_TARGETS.items():
+            v = float(targets.get(k, default))
+            if v < 0 or v > 100:
+                raise ValueError("Target percentages must be between 0 and 100.")
+            clean[k] = round(v, 2)
+        for prefix, label in (("food", "Food cost"), ("bev", "Beverage cost"),
+                              ("labor", "Labor"), ("prime", "Prime cost")):
+            if clean[f"{prefix}_red"] < clean[f"{prefix}_warn"]:
+                raise ValueError(f"{label}: 'Red above' must be at least 'OK up to'.")
+        self.set_setting("pl_targets", json.dumps(clean))
+
+    def get_pl_fy_start_month(self):
+        from . import pl
+        raw = self.get_setting("pl_fy_start_month")
+        try:
+            m = int(raw)
+            if 1 <= m <= 12:
+                return m
+        except (TypeError, ValueError):
+            pass
+        return pl.DEFAULT_FY_START_MONTH
+
+    def set_pl_fy_start_month(self, month_num):
+        m = int(month_num)
+        if not (1 <= m <= 12):
+            raise ValueError("Fiscal year start month must be 1 to 12.")
+        self.set_setting("pl_fy_start_month", str(m))
+
+    def get_pl_benefits_pct(self):
+        from . import pl
+        raw = self.get_setting("pl_benefits_pct")
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return pl.DEFAULT_BENEFITS_PCT
+
+    def set_pl_benefits_pct(self, pct):
+        v = float(pct)
+        if v < 0 or v > 100:
+            raise ValueError("Benefits % must be between 0 and 100.")
+        self.set_setting("pl_benefits_pct", str(round(v, 2)))
+
+    # -- Expenses (current/future delete preserves historical saved months) --
+    def list_pl_expense_groups(self, section, month_key):
+        mk = str(month_key)
+        g_rows = self.conn.execute(
+            "SELECT * FROM pl_expense_groups WHERE section=? ORDER BY sort_order, id",
+            (section,),
+        ).fetchall()
+        vals = {
+            r["line_id"]: float(r["amount"])
+            for r in self.conn.execute(
+                "SELECT line_id, amount FROM pl_expense_values WHERE month_key=?", (mk,)
+            ).fetchall()
+        }
+        out = []
+        for g in g_rows:
+            g_active = (g["active_from"] <= mk) and (
+                g["deleted_from"] is None or mk < g["deleted_from"]
+            )
+            l_rows = self.conn.execute(
+                "SELECT * FROM pl_expense_lines WHERE group_id=? ORDER BY sort_order, id",
+                (g["id"],),
+            ).fetchall()
+            lines = []
+            for ln in l_rows:
+                l_active = g_active and (ln["active_from"] <= mk) and (
+                    ln["deleted_from"] is None or mk < ln["deleted_from"]
+                )
+                amt = vals.get(ln["id"], 0.0)
+                if l_active or abs(amt) > 1e-9:
+                    lines.append({
+                        "id": ln["id"],
+                        "group_id": g["id"],
+                        "name": ln["name"],
+                        "amount": round(amt, 2),
+                    })
+            if g_active or lines:
+                out.append({
+                    "id": g["id"],
+                    "section": g["section"],
+                    "name": g["name"],
+                    "lines": lines,
+                })
+        return out
+
+    def add_pl_expense_group(self, section, name, active_from="1900-01"):
+        clean = " ".join((name or "").split())
+        if not clean:
+            raise ValueError("Please type a group name.")
+        if section not in ("other_controllable", "non_controllable"):
+            raise ValueError("Invalid expense section.")
+        mx = self.conn.execute(
+            "SELECT COALESCE(MAX(sort_order), -1) FROM pl_expense_groups WHERE section=?",
+            (section,),
+        ).fetchone()[0]
+        cur = self.conn.execute(
+            "INSERT INTO pl_expense_groups(section, name, sort_order, active_from) "
+            "VALUES(?, ?, ?, ?)",
+            (section, clean, mx + 1, str(active_from)),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def add_pl_expense_line(self, group_id, name, active_from="1900-01"):
+        clean = " ".join((name or "").split())
+        if not clean:
+            raise ValueError("Please type an expense line name.")
+        mx = self.conn.execute(
+            "SELECT COALESCE(MAX(sort_order), -1) FROM pl_expense_lines WHERE group_id=?",
+            (int(group_id),),
+        ).fetchone()[0]
+        cur = self.conn.execute(
+            "INSERT INTO pl_expense_lines(group_id, name, sort_order, active_from) "
+            "VALUES(?, ?, ?, ?)",
+            (int(group_id), clean, mx + 1, str(active_from)),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def remove_pl_expense_line(self, line_id, from_month_key):
+        """Remove an expense line for current & future months only.
+        Historical saved months (< from_month_key) stay untouched."""
+        mk = str(from_month_key)
+        self.conn.execute(
+            "UPDATE pl_expense_lines SET deleted_from=? WHERE id=?", (mk, int(line_id))
+        )
+        self.conn.execute(
+            "DELETE FROM pl_expense_values WHERE line_id=? AND month_key >= ?",
+            (int(line_id), mk),
+        )
+        self.conn.commit()
+
+    def remove_pl_expense_group(self, group_id, from_month_key):
+        """Remove an expense group for current & future months only.
+        Historical saved months (< from_month_key) stay untouched."""
+        mk = str(from_month_key)
+        self.conn.execute(
+            "UPDATE pl_expense_groups SET deleted_from=? WHERE id=?", (mk, int(group_id))
+        )
+        line_ids = [
+            r["id"] for r in self.conn.execute(
+                "SELECT id FROM pl_expense_lines WHERE group_id=?", (int(group_id),)
+            ).fetchall()
+        ]
+        for lid in line_ids:
+            self.conn.execute(
+                "UPDATE pl_expense_lines SET deleted_from=? WHERE id=?", (mk, lid)
+            )
+            self.conn.execute(
+                "DELETE FROM pl_expense_values WHERE line_id=? AND month_key >= ?",
+                (lid, mk),
+            )
+        self.conn.commit()
+
+    def set_pl_expense_value(self, line_id, month_key, amount):
+        amt = round(float(amount or 0.0), 2)
+        self.conn.execute(
+            "INSERT INTO pl_expense_values(line_id, month_key, amount) VALUES(?, ?, ?) "
+            "ON CONFLICT(line_id, month_key) DO UPDATE SET amount=excluded.amount",
+            (int(line_id), str(month_key), amt),
+        )
+        self.conn.commit()
+
