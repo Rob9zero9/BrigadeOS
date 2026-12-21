@@ -8,10 +8,10 @@ You need Python 3.9 or later, with the window toolkit that comes with it
 
 ## 1. Unzip BrigadeOS
 
-1. Download `BrigadeOS-0.3.21-beta.zip`.
+1. Download `BrigadeOS-0.3.22-beta.zip`.
 2. Unzip it (Windows: right-click and choose **Extract All…**; Mac: double-click
    the zip; Linux: right-click and choose **Extract Here**).
-3. Open the new folder, named `BrigadeOS-0.3.21-beta`. Leave this folder where
+3. Open the new folder, named `BrigadeOS-0.3.22-beta`. Leave this folder where
    you can find it; the app runs from it.
 
 ## 2. Start the app
@@ -29,6 +29,10 @@ You need Python 3.9 or later, with the window toolkit that comes with it
 
 A console window may flash and close; the BrigadeOS window then opens on its
 own. You can also double-click `run_brigadeos.pyw` once Python is on the PATH.
+
+**Desktop shortcut (0.3.22).** Double-click `create_windows_shortcut.bat` once. It puts a
+BrigadeOS shortcut with the toque icon on your Desktop. If you move the BrigadeOS folder,
+double-click it again.
 
 ### Mac
 

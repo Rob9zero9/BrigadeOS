@@ -57,7 +57,7 @@ SCOOP_COLS = [("item", "Scoop (Disher)\nNumber", 110, "center"),
 PAN_COLS = {"Hotel Pans": HOTEL_COLS, "Sheet Trays": SHEET_COLS, "Scoops": SCOOP_COLS}
 # Meat Cuts (0.3.19): one table per species, picked with the "Show:" buttons. The A to E
 # weight columns only have numbers for Lamb, so Beef and Pork hide them on their own.
-MEAT_COLS = [("cut_section", "Section", 200, "w"), ("item", "Item #", 70, "center"),
+MEAT_COLS = [("cut_section", "Section", 200, "w"), ("item", "NAMP #", 70, "center"),
              ("cut_name", "Product Name", 320, "w")] + \
             [(k, k[-1].upper() + "\n(lb)", 75, "center") for k in conversions.MEAT_WEIGHT_KEYS]
 

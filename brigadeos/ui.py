@@ -12,6 +12,7 @@ from .db import Database
 from .labels import title_case  # noqa: F401
 from .ui_common import StripedTreeview, hop_button  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
+from .ui_common import center_dialog
 from .ui_common import (closed_type_to_jump, parse_number, ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, keep_selection, modal, money_text, release_grab,
                         restore_selection,
@@ -180,6 +181,9 @@ class SetupDialog(tk.Toplevel):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
+        # 0.3.22: hidden while it is built, then placed in the middle of the main window
+        # before it is shown, so on Windows it no longer opens in the top-left corner.
+        self.withdraw()
         self.title("Welcome to BrigadeOS")
         self.configure(bg=BG, padx=24, pady=20)
         self.resizable(False, False)
@@ -201,6 +205,8 @@ class SetupDialog(tk.Toplevel):
         ttk.Button(self, text="Save and Start", command=self.save).grid(
             row=5, column=0, sticky="w")
         self.transient(app)
+        center_dialog(self, app)
+        self.deiconify()
         self.wait_visibility()
         self.grab_set()
         app.wait_window(self)

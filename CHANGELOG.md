@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.22-beta (2026-12-21) - Meat Cuts NAMP #, Purchased Pack jump on Windows, Windows fixes
+
+**Meat Cuts**
+- The item number column in Conversion Quick Reference > Meat Cuts is now headed
+  **NAMP #** instead of Item # (Beef, Pork and Lamb). The full row under the table uses
+  the same name. The numbers themselves are unchanged.
+
+**Purchased Pack unit box**
+- Fixed on Windows: with Num Lock on, typing a letter in the closed Bought As >
+  Purchased Pack box typed the letter into the box instead of jumping to the unit.
+  Windows counts Num Lock as a key flag that the box took for Alt, so it let the letter
+  through. It now jumps to the unit like the other unit drop-downs (c for cs, b for btl).
+- A pack size you typed yourself that is not on the list (like "750 mL bottle") is still
+  edited letter by letter, and a character that starts no unit is typed as usual.
+  Ctrl and Alt shortcuts are still left alone.
+
+**Windows**
+- First-time setup (Welcome to BrigadeOS) now opens in the middle of the main window.
+  Before, on Windows it opened in the top-left corner of the screen.
+- New `create_windows_shortcut.bat` in the BrigadeOS folder. Double-click it once and it
+  puts a BrigadeOS shortcut with the toque icon on the Desktop, so the icon no longer has
+  to be set by hand. If the folder is moved, double-click it again.
+
 ## 0.3.21-beta (2026-12-17) - Daily Pull Sheet
 
 **Daily Pull Sheet**

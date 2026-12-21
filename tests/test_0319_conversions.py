@@ -183,7 +183,7 @@ class MeatCutsScreen(unittest.TestCase):
             pump(app, 4)
             detail = cs.tables[str(tree)]["detail"]
             text = detail.cget("text")
-            self.assertIn("Item #: 208D", text)
+            self.assertIn("NAMP #: 208D", text)
             self.assertIn("A (lb): 1-down", text)
             self.assertIn("C (lb): \u2014", text)
             self.assertTrue(is_bold(detail))

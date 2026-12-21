@@ -689,6 +689,25 @@ def _prefix_hits(cb, char):
     return any(v.lower().startswith(char.lower()) for v in values)
 
 
+def shortcut_modifier(event):
+    """0.3.22: True when Control or Alt is held, so the key is a shortcut, not typing.
+    The Alt bit depends on the computer: on Windows 0x8 means Num Lock (Alt is 0x20000),
+    so with Num Lock on, plain letters looked like Alt+letter and the closed Purchased
+    Pack box typed the letter instead of jumping to the unit."""
+    import sys
+    try:
+        state = int(event.state)
+    except Exception:
+        return False
+    if state & 0x4:                      # Control, the same on every system
+        return True
+    if sys.platform.startswith("win"):
+        return bool(state & 0x20000)     # Alt on Windows (0x8 is Num Lock there)
+    if sys.platform == "darwin":
+        return bool(state & 0x10)        # Option on a Mac
+    return bool(state & 0x8 or state & 0x80)   # Alt / AltGr on Linux
+
+
 def closed_type_to_jump(event):
     """0.3.17.1: Bought As > Purchased Pack is a type-or-pick box (state normal). Closed, a
     typed letter now jumps to the matching unit like the other unit drop-downs, as long as
@@ -708,7 +727,7 @@ def closed_type_to_jump(event):
     ch = event.char
     if not ch or ch <= " " or ch > "~":
         return None
-    if event.state & 0x4 or event.state & 0x8:   # Control / Alt: shortcuts, not typing
+    if shortcut_modifier(event):   # Control / Alt: shortcuts, not typing (0.3.22: Num Lock safe)
         return None
     if not _listed_value(cb):
         return None
@@ -1310,3 +1329,36 @@ def add_tooltip(widget, text, delay=500):
     widget.bind("<Destroy>", hide, add="+")
     widget._tooltip_text = text
     return state
+
+
+def center_dialog(win, parent=None):
+    """0.3.22: put a dialog in the middle of the main window (or of the screen when the
+    main window is not on screen yet). On Windows, Tk opens a new dialog that was never
+    given a position in the top-left corner; Linux window managers usually place it, so
+    the first-time setup box looked fine there. Call it before the dialog is shown, so it
+    opens in place without a jump. Keeps the dialog on the screen."""
+    try:
+        win.update_idletasks()
+        w = max(win.winfo_width(), win.winfo_reqwidth())
+        h = max(win.winfo_height(), win.winfo_reqheight())
+        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        box = None
+        if parent is not None:
+            try:
+                if parent.winfo_viewable() and parent.winfo_width() > 1 \
+                        and parent.winfo_height() > 1:
+                    box = (parent.winfo_rootx(), parent.winfo_rooty(),
+                           parent.winfo_width(), parent.winfo_height())
+            except Exception:
+                box = None
+        if box is None:
+            box = (0, 0, sw, sh)
+        px, py, pw, ph = box
+        x = px + (pw - w) // 2
+        y = py + (ph - h) // 2
+        x = max(0, min(x, sw - w))
+        y = max(0, min(y, sh - h))
+        win.geometry(f"+{x}+{y}")
+        return x, y
+    except Exception:
+        return None          # placement is never worth stopping the app for

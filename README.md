@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.21-beta
+# BrigadeOS 0.3.22-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.21-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.22-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -31,6 +31,10 @@ folder where you can find it; the app runs from it.
 
 A console window may flash and close; the BrigadeOS window then opens on its
 own.
+
+**Desktop shortcut (0.3.22).** Double-click `create_windows_shortcut.bat` once. It puts a
+BrigadeOS shortcut with the toque icon on your Desktop. If you move the BrigadeOS folder,
+double-click it again.
 
 ### Mac
 
