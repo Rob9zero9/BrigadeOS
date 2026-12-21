@@ -48,6 +48,44 @@ ICON_SIZES = (256, 128, 64, 48, 32, 24, 16)
 LIQUID_AREAS = ("Chemical", "Bar")
 
 
+# 0.3.24: remember the main window size, position and maximized state between launches.
+WINDOW_GEOMETRY_KEY = "main_window_geometry"
+TASKBAR_MARGIN = 48     # leave room for the Windows taskbar at the bottom of the screen
+TITLEBAR_MARGIN = 32    # leave room for the title bar above the window
+
+
+def parse_window_geometry(text):
+    """Read the saved setting. Returns dict(w, h, x, y, maximized) or None."""
+    import json
+    if not text:
+        return None
+    try:
+        d = json.loads(text)
+        return {"w": int(d["w"]), "h": int(d["h"]), "x": int(d["x"]), "y": int(d["y"]),
+                "maximized": bool(d.get("maximized", False))}
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def clamp_window_geometry(w, h, x, y, screen_w, screen_h, min_w=640, min_h=480):
+    """Keep a saved window fully on the usable screen: never wider or taller than the
+    screen (minus the taskbar), never off the left/top, and never so low that the bottom
+    edge sits behind the taskbar. Also copes with a monitor setup that changed."""
+    screen_w = max(int(screen_w), min_w)
+    screen_h = max(int(screen_h), min_h)
+    usable_h = max(min_h, screen_h - TASKBAR_MARGIN)
+    w = max(min_w, min(int(w), screen_w))
+    h = max(min_h, min(int(h), usable_h - TITLEBAR_MARGIN))
+    x = max(0, min(int(x), screen_w - w))
+    y = max(0, min(int(y), usable_h - h - TITLEBAR_MARGIN))
+    return w, h, x, y
+
+
+def format_window_geometry(w, h, x, y):
+    """Tk geometry string; negative positions (monitors left of / above the main one) too."""
+    return f"{int(w)}x{int(h)}{'+' if x >= 0 else ''}{int(x)}{'+' if y >= 0 else ''}{int(y)}"
+
+
 class App(tk.Tk):
     def __init__(self, db=None):
         super().__init__()
@@ -66,7 +104,70 @@ class App(tk.Tk):
         self.container = tk.Frame(self, bg=BG)
         self.container.pack(fill="both", expand=True)
         self.current = None
+        self._last_normal_geom = None
+        self.restore_window_geometry()
+        self.protocol("WM_DELETE_WINDOW", self.close_app)
         self.after(50, self.start)
+
+    # -- 0.3.24: remember window size, position and maximized state --
+    def restore_window_geometry(self):
+        saved = parse_window_geometry(self.db.get_setting(WINDOW_GEOMETRY_KEY))
+        if not saved:
+            return
+        try:
+            w, h, x, y = clamp_window_geometry(
+                saved["w"], saved["h"], saved["x"], saved["y"],
+                self.winfo_screenwidth(), self.winfo_screenheight(),
+                min_w=min(900, self.winfo_screenwidth()), min_h=min(560, self.winfo_screenheight()))
+            self.geometry(format_window_geometry(w, h, x, y))
+            self._last_normal_geom = (w, h, x, y)
+            if saved["maximized"]:
+                self.after(60, self._maximize)
+        except (tk.TclError, ValueError):
+            pass
+
+    def _maximize(self):
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            try:
+                self.attributes("-zoomed", True)
+            except tk.TclError:
+                pass
+
+    def _is_maximized(self):
+        try:
+            if self.state() == "zoomed":
+                return True
+        except tk.TclError:
+            pass
+        try:
+            return bool(self.attributes("-zoomed"))
+        except tk.TclError:
+            return False
+
+    def save_window_geometry(self):
+        try:
+            maximized = self._is_maximized()
+            if maximized and self._last_normal_geom:
+                w, h, x, y = self._last_normal_geom
+            elif maximized:
+                w, h = self.fit_size(self.winfo_screenwidth(), self.winfo_screenheight())
+                x, y = 0, 0
+            else:
+                # the real on-screen position of the window frame, title bar included
+                w, h = self.winfo_width(), self.winfo_height()
+                x = self.winfo_rootx()
+                y = max(0, self.winfo_rooty() - TITLEBAR_MARGIN)
+            import json
+            self.db.set_setting(WINDOW_GEOMETRY_KEY, json.dumps(
+                {"w": int(w), "h": int(h), "x": int(x), "y": int(y), "maximized": maximized}))
+        except Exception:
+            pass    # remembering the window is never worth blocking a close
+
+    def close_app(self):
+        self.save_window_geometry()
+        self.destroy()
 
     def set_icon(self):
         """The toque app icon on the window and taskbar. 0.3.7: every size is handed to the
@@ -81,7 +182,10 @@ class App(tk.Tk):
                 folder, f"brigadeos-{s}.png")) for s in ICON_SIZES]
             self.iconphoto(True, *self._icons)
             if sys.platform.startswith("win"):
-                self.iconbitmap(default=os.path.join(folder, "brigadeos.ico"))
+                # default= gives the main window AND every child Toplevel popup the toque
+                ico = os.path.join(folder, "brigadeos.ico")
+                if os.path.exists(ico):
+                    self.iconbitmap(default=ico)
         except (tk.TclError, OSError):
             self._icons = []          # no icon is not worth stopping the app for
 

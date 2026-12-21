@@ -284,6 +284,25 @@ CREATE TABLE IF NOT EXISTS pl_inventory_snapshots (
 );
 """
 
+# 0.3.24: Purchase Log. Each invoice or receipt is logged once (prime vendor, Coca-Cola,
+# local/specialty, grocery run...). category: food_direct (feeds Week and Month food cost),
+# food_storeroom (feeds Month food cost only), beverage.
+SCHEMA_PL_PURCHASES = """
+CREATE TABLE IF NOT EXISTS pl_purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    purchase_date TEXT NOT NULL,
+    vendor TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL,
+    amount REAL NOT NULL DEFAULT 0.0,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS pl_purchases_date ON pl_purchases(purchase_date);
+"""
+
+PL_PURCHASE_CATEGORIES = ("food_direct", "food_storeroom", "beverage")
+PL_IMPORTED_VENDOR = "Imported daily total"
+
 YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
 
 
@@ -604,6 +623,8 @@ class Database:
         self.conn.executescript(SCHEMA_CATERING)   # 0.3.17
         self.conn.executescript(SCHEMA_PULLS)      # 0.3.21: Daily Pull Sheet (new tables only)
         self.conn.executescript(SCHEMA_PL)         # 0.3.23: Prime Cost & P&L (new tables only)
+        self.conn.executescript(SCHEMA_PL_PURCHASES)   # 0.3.24: Purchase Log (new table only)
+        self.migrate_pl_daily_invoices_once()     # 0.3.24: 0.3.23 daily invoice totals -> Purchase Log
         self.seed_pl_expenses_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self.conn.commit()
@@ -2376,3 +2397,91 @@ class Database:
         )
         self.conn.commit()
 
+    # -- 0.3.24: Purchase Log (Invoices & Purchases) --
+    def migrate_pl_daily_invoices_once(self):
+        """Move 0.3.23 daily invoice totals into the Purchase Log, one row per day and kind,
+        vendor 'Imported daily total', then zero the old columns so nothing is counted twice.
+        Safe to run again: after the move the old columns are 0, so nothing is left to move."""
+        rows = self.conn.execute(
+            "SELECT day, direct_food_invoices, bev_invoices FROM pl_daily_sales "
+            "WHERE direct_food_invoices != 0 OR bev_invoices != 0 ORDER BY day").fetchall()
+        if not rows:
+            return 0
+        import datetime
+        now = datetime.datetime.now().isoformat(timespec="seconds")
+        moved = 0
+        for r in rows:
+            for col, cat in (("direct_food_invoices", "food_direct"), ("bev_invoices", "beverage")):
+                amt = float(r[col] or 0.0)
+                if abs(amt) > 1e-9:
+                    self.conn.execute(
+                        "INSERT INTO pl_purchases(purchase_date, vendor, category, amount, note, "
+                        "created_at) VALUES(?, ?, ?, ?, ?, ?)",
+                        (r["day"], PL_IMPORTED_VENDOR, cat, round(amt, 2),
+                         "From 0.3.23 daily invoices", now))
+                    moved += 1
+            self.conn.execute(
+                "UPDATE pl_daily_sales SET direct_food_invoices=0, bev_invoices=0 WHERE day=?",
+                (r["day"],))
+        self.conn.commit()
+        return moved
+
+    @staticmethod
+    def _check_pl_purchase(purchase_date, category, amount):
+        import datetime
+        d = str(purchase_date or "").strip()
+        try:
+            d = datetime.date.fromisoformat(d).isoformat()
+        except ValueError:
+            raise ValueError("Please type the date as YYYY-MM-DD, like 2026-12-22.")
+        if category not in PL_PURCHASE_CATEGORIES:
+            raise ValueError("Type must be Food - Direct, Food - Storeroom, or Beverage.")
+        amt = float(amount or 0.0)
+        if amt < 0:
+            raise ValueError("Amount cannot be negative.")
+        return d, amt
+
+    def add_pl_purchase(self, purchase_date, vendor, category, amount, note=""):
+        d, amt = self._check_pl_purchase(purchase_date, category, amount)
+        import datetime
+        cur = self.conn.execute(
+            "INSERT INTO pl_purchases(purchase_date, vendor, category, amount, note, created_at) "
+            "VALUES(?, ?, ?, ?, ?, ?)",
+            (d, " ".join((vendor or "").split()), category, round(amt, 2), (note or "").strip(),
+             datetime.datetime.now().isoformat(timespec="seconds")))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_pl_purchase(self, purchase_id, purchase_date, vendor, category, amount, note=""):
+        d, amt = self._check_pl_purchase(purchase_date, category, amount)
+        self.conn.execute(
+            "UPDATE pl_purchases SET purchase_date=?, vendor=?, category=?, amount=?, note=? "
+            "WHERE id=?",
+            (d, " ".join((vendor or "").split()), category, round(amt, 2), (note or "").strip(),
+             int(purchase_id)))
+        self.conn.commit()
+
+    def delete_pl_purchase(self, purchase_id):
+        self.conn.execute("DELETE FROM pl_purchases WHERE id=?", (int(purchase_id),))
+        self.conn.commit()
+
+    def get_pl_purchase(self, purchase_id):
+        r = self.conn.execute("SELECT * FROM pl_purchases WHERE id=?", (int(purchase_id),)).fetchone()
+        return dict(r) if r else None
+
+    def list_pl_purchases(self, start_day, end_day):
+        rows = self.conn.execute(
+            "SELECT * FROM pl_purchases WHERE purchase_date >= ? AND purchase_date <= ? "
+            "ORDER BY purchase_date, id", (str(start_day), str(end_day))).fetchall()
+        return [dict(r) for r in rows]
+
+    def sum_pl_purchases(self, start_day, end_day):
+        """Totals by category for [start_day, end_day]."""
+        out = {c: 0.0 for c in PL_PURCHASE_CATEGORIES}
+        for r in self.conn.execute(
+                "SELECT category, COALESCE(SUM(amount), 0) AS total FROM pl_purchases "
+                "WHERE purchase_date >= ? AND purchase_date <= ? GROUP BY category",
+                (str(start_day), str(end_day))):
+            if r["category"] in out:
+                out[r["category"]] = float(r["total"])
+        return {k: round(v, 2) for k, v in out.items()}

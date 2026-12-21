@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.24-beta (2026-12-21) - Purchase Log, plain 8-4 shifts, Repeat Week, Windows polish
+
+**Invoices & Purchases (Purchase Log)**
+- **Enter Sales & Invoices...** is now **Enter Sales & Purchases...**, with two tabs:
+  **Daily Sales** and **Invoices & Purchases**.
+- **Daily Sales** keeps the Sun-Sat grid for **Food Sales** and **Beverage Sales** with live
+  Week Totals, the optional Week Food Cost Override, and Month Inventory & Deductions.
+- **Invoices & Purchases**: log each invoice or receipt as it comes in: Date, Vendor / Source
+  (Prime Vendor, Coca-Cola, Local / Specialty, Grocery Run, or your own), Type
+  (**Food - Direct**, **Food - Storeroom**, **Beverage**), Amount, and an optional
+  Invoice # / Note. Show **This Week** or **This Month**, and **Edit** or **Remove** a row.
+  A totals strip shows Food - Direct, Food - Storeroom, All Food Purchases and Beverage.
+- **Week food cost** = Daily Pull Sheet pulls (excluding Transfer and Staff Meal) + Food - Direct
+  purchases. Storeroom deliveries are not added to the Week, so they are never counted twice.
+- **Month food cost** = Beginning Food Inv + all Food Purchases (Direct + Storeroom) - Ending
+  Food Inv - Staff Meals - Comp Meals. Beverage cost uses Beverage purchases.
+- Kitchens updated from 0.3.23: old daily Direct Food Invoices and Beverage Invoices totals are
+  moved into the Purchase Log once (vendor "Imported daily total"), so they show up and can be
+  edited there, and nothing is counted twice.
+
+**Weekly Schedule**
+- Plain shifts without a/p, like **8-4**, **7-4**, **9-5**, **10-6** and **11-7**, now read as
+  daytime shifts: 8-4 = 8 hours, 7-4 = 9 hours. 24-hour overnight shifts like 22:00-06:00 and
+  6p-2a still work as before.
+- Typo separators such as 8t-4p, 8s-4p, 8o-4p or 8a-4o are now refused with a clear message.
+- New **Repeat Week** button beside **Save Schedule** copies last week's shifts into this week.
+- The dotted focus ring no longer stays around **Lock Week** after clicking it.
+
+**Windows laptop & screen polish**
+- BrigadeOS remembers the main window size, position and maximized state, and keeps it on the
+  screen and above the taskbar.
+- Windows taskbar and popup title bars show the BrigadeOS toque icon instead of the Python icon.
+- **Labor & Schedule** opens at 920x600; **Close** stays visible, and the Employees buttons
+  (Add Employee, Edit, Toggle Active, Remove) are above the table so display scaling cannot
+  push them off-screen.
+- Money boxes (Pay Rates, Month Inventory & Deductions, sales) select what is there when you
+  click or tab in, so typing 8000 over 0.00 replaces it.
+
 ## 0.3.23-beta (2026-12-21) - Prime Cost & P&L
 
 **Prime Cost & P&L**

@@ -126,7 +126,7 @@ class PLScreen(tk.Frame):
         act = tk.Frame(self, bg=BG)
         act.pack(fill="x", padx=18, pady=(4, 8))
 
-        ttk.Button(act, text="Enter Sales & Invoices...",
+        ttk.Button(act, text="Enter Sales & Purchases...",
                    command=self.open_sales_dialog,
                    style="Small.TButton").pack(side="left", padx=(0, 6))
         ttk.Button(act, text="Labor & Schedule...",
@@ -692,15 +692,105 @@ class PLScreen(tk.Frame):
 
 
 # ==============================================================================
-# Enter Sales & Invoices... Dialog (Sun-Sat grid + Month Inv + Week override)
+# 0.3.24: Enter Sales & Purchases... Dialog
+# Daily Sales tab (Sun-Sat grid + Month Inv + Week override) and
+# Invoices & Purchases tab (Purchase Log: one invoice or receipt per row).
 # ==============================================================================
 
+PURCHASE_TYPES = [
+    ("food_direct", "Food - Direct"),
+    ("food_storeroom", "Food - Storeroom"),
+    ("beverage", "Beverage"),
+]
+PURCHASE_TYPE_LABEL = dict(PURCHASE_TYPES)
+PURCHASE_LABEL_TYPE = {lbl: key for key, lbl in PURCHASE_TYPES}
+VENDOR_PRESETS = ["Prime Vendor", "Coca-Cola", "Local / Specialty", "Grocery Run"]
+
+
+def _bind_select_all_on_focus(entry):
+    """0.3.24: clicking or tabbing into a money box selects what is there, so typing
+    8000 over 0.00 replaces it instead of making 80000.00. after_idle lets the click
+    place its cursor first, then selects everything."""
+    def select_all(_e=None):
+        def do():
+            try:
+                if entry.winfo_exists() and str(entry.cget("state")) != "disabled":
+                    entry.select_range(0, "end")
+                    entry.icursor("end")
+            except tk.TclError:
+                pass
+        entry.after_idle(do)
+    entry.bind("<FocusIn>", select_all, add="+")
+    entry.bind("<Button-1>", select_all, add="+")
+    return entry
+
+
+class PurchaseEditDialog(tk.Toplevel):
+    """Edit one logged invoice or receipt."""
+    def __init__(self, parent, app, row, on_save=None):
+        super().__init__(app)
+        self.app = app
+        self.db = app.db
+        self.row = row
+        self.on_save = on_save
+        self.title("Edit Purchase")
+        self.configure(bg=BG)
+        self.resizable(False, False)
+        f = app.family
+        pad = tk.Frame(self, bg=BG, padx=16, pady=12)
+        pad.pack(fill="both", expand=True)
+        tk.Label(pad, text="Edit Purchase", font=(f, 13, "bold"), fg=CHARCOAL, bg=BG).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        cur = (self.db.currency() or "$") or "$"
+        self.date_var = tk.StringVar(value=row["purchase_date"])
+        self.vendor_var = tk.StringVar(value=row["vendor"])
+        self.type_var = tk.StringVar(value=PURCHASE_TYPE_LABEL.get(row["category"], "Food - Direct"))
+        self.amount_var = tk.StringVar(value=money_text(row["amount"], cur))
+        self.note_var = tk.StringVar(value=row["note"])
+        labels = ["Date (YYYY-MM-DD):", "Vendor / Source:", "Type:", f"Amount ({cur}):",
+                  "Invoice # / Note:"]
+        widgets = [
+            ttk.Entry(pad, textvariable=self.date_var, width=24),
+            ttk.Combobox(pad, textvariable=self.vendor_var, values=VENDOR_PRESETS, width=24),
+            ttk.Combobox(pad, textvariable=self.type_var, values=[l for _, l in PURCHASE_TYPES],
+                         state="readonly", width=24),
+            ttk.Entry(pad, textvariable=self.amount_var, width=24, justify="right"),
+            ttk.Entry(pad, textvariable=self.note_var, width=24),
+        ]
+        for i, (lbl, w) in enumerate(zip(labels, widgets), 1):
+            tk.Label(pad, text=lbl, font=(f, 10), fg=CHARCOAL, bg=BG).grid(
+                row=i, column=0, sticky="e", padx=(0, 8), pady=3)
+            w.grid(row=i, column=1, sticky="w", pady=3)
+        _bind_select_all_on_focus(widgets[3])
+        btns = tk.Frame(pad, bg=BG)
+        btns.grid(row=6, column=0, columnspan=2, sticky="e", pady=(10, 0))
+        ttk.Button(btns, text="Save", command=self._save).pack(side="left", padx=(0, 8))
+        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="left")
+        self.bind("<Return>", lambda _e: self._save())
+        _center_dialog(self, app)
+        modal(self, app)
+
+    def _save(self):
+        try:
+            amount = _parse_money_opt(self.amount_var.get())
+            if amount is None:
+                raise ValueError("Please type the amount.")
+            cat = PURCHASE_LABEL_TYPE.get(self.type_var.get())
+            self.db.update_pl_purchase(self.row["id"], self.date_var.get(), self.vendor_var.get(),
+                                       cat, amount, self.note_var.get())
+        except ValueError as e:
+            messagebox.showerror("Edit Purchase", str(e), parent=self)
+            return
+        if self.on_save:
+            self.on_save()
+        self.destroy()
+
+
 class SalesInvoicesDialog(tk.Toplevel):
+    """Enter Sales & Purchases (kept the 0.3.23 class name so older callers still work)."""
     ROWS = [
         ("food_sales", "Food Sales"),
         ("bev_sales", "Beverage Sales"),
-        ("direct_food_invoices", "Direct Food Invoices"),
-        ("bev_invoices", "Beverage Invoices"),
     ]
 
     def __init__(self, parent, app, week_start, year, month, on_save=None):
@@ -713,13 +803,14 @@ class SalesInvoicesDialog(tk.Toplevel):
         self.year = year
         self.month = month
 
-        self.title("Enter Sales & Invoices")
+        self.title("Enter Sales & Purchases")
         self.configure(bg=BG)
         self.resizable(False, False)
 
         self._build_ui()
         self._load_week()
         self._load_month_meta()
+        self._refresh_purchases()
         _center_dialog(self, app)
         modal(self, app)
 
@@ -731,7 +822,7 @@ class SalesInvoicesDialog(tk.Toplevel):
         # Header + Week navigation
         top = tk.Frame(pad, bg=BG)
         top.pack(fill="x", pady=(0, 8))
-        tk.Label(top, text="Enter Sales & Invoices (Sun - Sat)",
+        tk.Label(top, text="Enter Sales & Purchases",
                  font=(f, 14, "bold"), fg=CHARCOAL, bg=BG).pack(side="left")
 
         nav = tk.Frame(top, bg=BG)
@@ -744,9 +835,27 @@ class SalesInvoicesDialog(tk.Toplevel):
         ttk.Button(nav, text="Next Week >", style="Small.TButton",
                    command=lambda: self._step_week(1)).pack(side="left")
 
-        # Sun-Sat Grid
+        # Bottom buttons packed BEFORE the expanding notebook so they are never clipped
+        btns = tk.Frame(pad, bg=BG)
+        btns.pack(side="bottom", fill="x", pady=(10, 0))
+        ttk.Button(btns, text="Close", command=self._close).pack(side="right")
+        ttk.Button(btns, text="Save", command=self._save).pack(side="right", padx=(0, 8))
+
+        self.nb = ttk.Notebook(pad)
+        self.nb.pack(fill="both", expand=True)
+        self.tab_sales = tk.Frame(self.nb, bg=BG, padx=10, pady=10)
+        self.tab_purch = tk.Frame(self.nb, bg=BG, padx=10, pady=10)
+        self.nb.add(self.tab_sales, text="  Daily Sales  ")
+        self.nb.add(self.tab_purch, text="  Invoices & Purchases  ")
+        self._build_sales_tab()
+        self._build_purchases_tab()
+
+    # ---- Daily Sales tab ----
+    def _build_sales_tab(self):
+        f = self.f
+        pad = self.tab_sales
         grid = tk.Frame(pad, bg=WHITE, bd=1, relief="solid", padx=8, pady=8)
-        grid.pack(fill="x", pady=(0, 10))
+        grid.pack(fill="x", pady=(0, 6))
 
         tk.Label(grid, text="Line", font=(f, 10, "bold"), fg=CHARCOAL, bg=WHITE,
                  width=20, anchor="w").grid(row=0, column=0, padx=4, pady=3, sticky="w")
@@ -769,6 +878,7 @@ class SalesInvoicesDialog(tk.Toplevel):
                 v.trace_add("write", lambda *_a, fld=field: self._update_row_total(fld))
                 e = ttk.Entry(grid, textvariable=v, width=9, justify="right")
                 e.grid(row=r_idx, column=d_idx + 1, padx=2, pady=3)
+                _bind_select_all_on_focus(e)
                 row_vars.append(v)
             self.vars[field] = row_vars
             tl = tk.Label(grid, text="0.00", font=(f, 10, "bold"), fg=CHARCOAL, bg=WHITE,
@@ -776,22 +886,28 @@ class SalesInvoicesDialog(tk.Toplevel):
             tl.grid(row=r_idx, column=8, padx=4, pady=3, sticky="e")
             self.tot_lbls[field] = tl
 
+        tk.Label(pad, text="Food and beverage purchases are logged one invoice at a time on the "
+                          "Invoices & Purchases tab.",
+                 font=(f, 9), fg=STEEL, bg=BG, anchor="w").pack(fill="x", pady=(0, 8))
+
         # Week food cost manual override
         wbox = tk.LabelFrame(pad, text="  Week Food Cost Override (optional)  ",
                              font=(f, 10, "bold"), fg=CHARCOAL, bg=BG, padx=10, pady=6)
         wbox.pack(fill="x", pady=(0, 8))
-        tk.Label(wbox, text="Leave blank to use Daily Pull Sheet pulls + Direct Food Invoices. "
+        tk.Label(wbox, text="Leave blank to use Daily Pull Sheet pulls + Food Purchases (Direct). "
                             "Or type a manual week food cost:",
                  font=(f, 9), fg=STEEL, bg=BG).pack(side="left", padx=(0, 8))
         self.override_var = tk.StringVar()
-        ttk.Entry(wbox, textvariable=self.override_var, width=12, justify="right").pack(side="left")
+        ov = ttk.Entry(wbox, textvariable=self.override_var, width=12, justify="right")
+        ov.pack(side="left")
+        _bind_select_all_on_focus(ov)
 
         # Month Inventory & Staff/Comp Meals
         mbox = tk.LabelFrame(
             pad, text=f"  Month Inventory & Deductions ({pl.format_month_full_label(self.year, self.month)})  ",
             font=(f, 10, "bold"), fg=CHARCOAL, bg=BG, padx=10, pady=8,
         )
-        mbox.pack(fill="x", pady=(0, 10))
+        mbox.pack(fill="x", pady=(0, 4))
 
         self.m_vars = {k: tk.StringVar() for k in (
             "beg_food_inv", "end_food_inv", "beg_bev_inv", "end_bev_inv", "staff_meals", "comp_meals"
@@ -807,8 +923,9 @@ class SalesInvoicesDialog(tk.Toplevel):
         for key, lbl, r, c in fields:
             tk.Label(mbox, text=lbl + ":", font=(f, 9), fg=CHARCOAL, bg=BG).grid(
                 row=r, column=c, sticky="e", padx=(4, 4), pady=3)
-            ttk.Entry(mbox, textvariable=self.m_vars[key], width=11, justify="right").grid(
-                row=r, column=c + 1, sticky="w", padx=(0, 10), pady=3)
+            e = ttk.Entry(mbox, textvariable=self.m_vars[key], width=11, justify="right")
+            e.grid(row=r, column=c + 1, sticky="w", padx=(0, 10), pady=3)
+            _bind_select_all_on_focus(e)
 
         live = pl.live_inventory_valuation(self.db)
         cur = (self.db.currency() or "$") or "$"
@@ -823,16 +940,210 @@ class SalesInvoicesDialog(tk.Toplevel):
             font=(f, 9), fg=STEEL, bg=BG,
         ).pack(side="left", padx=(10, 0))
 
-        # Bottom buttons
-        btns = tk.Frame(pad, bg=BG)
-        btns.pack(fill="x")
-        ttk.Button(btns, text="Close", command=self.destroy).pack(side="right")
-        ttk.Button(btns, text="Save", command=self._save).pack(side="right", padx=(0, 8))
+    # ---- Invoices & Purchases tab ----
+    def _default_purchase_date(self):
+        days = pl.week_days(self.week_start)
+        today = datetime.date.today()
+        return today if days[0] <= today <= days[-1] else days[0]
+
+    def _build_purchases_tab(self):
+        f = self.f
+        cur = (self.db.currency() or "$") or "$"
+        tab = self.tab_purch
+        qbox = tk.LabelFrame(tab, text="  Log a Purchase (one invoice or receipt at a time)  ",
+                             font=(f, 10, "bold"), fg=CHARCOAL, bg=BG, padx=10, pady=8)
+        qbox.pack(fill="x", pady=(0, 10))
+        heads = ["Date", "Vendor / Source", "Type", f"Amount ({cur})", "Invoice # / Note (optional)"]
+        for c, h in enumerate(heads):
+            tk.Label(qbox, text=h, font=(f, 9, "bold"), fg=CHARCOAL, bg=BG, anchor="w").grid(
+                row=0, column=c, sticky="w", padx=(0, 8), pady=(0, 2))
+        self.p_date_var = tk.StringVar(value=self._default_purchase_date().isoformat())
+        self.p_vendor_var = tk.StringVar()
+        self.p_type_var = tk.StringVar(value="Food - Direct")
+        self.p_amount_var = tk.StringVar(value="")
+        self.p_note_var = tk.StringVar()
+        ttk.Entry(qbox, textvariable=self.p_date_var, width=11).grid(
+            row=1, column=0, sticky="w", padx=(0, 8))
+        ttk.Combobox(qbox, textvariable=self.p_vendor_var, values=VENDOR_PRESETS, width=20).grid(
+            row=1, column=1, sticky="w", padx=(0, 8))
+        ttk.Combobox(qbox, textvariable=self.p_type_var, values=[l for _, l in PURCHASE_TYPES],
+                     state="readonly", width=16).grid(row=1, column=2, sticky="w", padx=(0, 8))
+        amt = ttk.Entry(qbox, textvariable=self.p_amount_var, width=11, justify="right")
+        amt.grid(row=1, column=3, sticky="w", padx=(0, 8))
+        _bind_select_all_on_focus(amt)
+        note = ttk.Entry(qbox, textvariable=self.p_note_var, width=22)
+        note.grid(row=1, column=4, sticky="w", padx=(0, 8))
+        ttk.Button(qbox, text="Add Purchase", style="Small.TButton",
+                   command=self._add_purchase).grid(row=1, column=5, sticky="w")
+        for w in qbox.winfo_children():
+            if isinstance(w, (ttk.Entry, ttk.Combobox)):
+                w.bind("<Return>", lambda _e: self._add_purchase(), add="+")
+        tk.Label(qbox, text="Pick a vendor from the list or type your own. "
+                            "Amount starts blank: just click and type.",
+                 font=(f, 9), fg=STEEL, bg=BG, anchor="w").grid(
+                     row=2, column=0, columnspan=6, sticky="w", pady=(6, 0))
+
+        fbar = tk.Frame(tab, bg=BG)
+        fbar.pack(fill="x", pady=(0, 6))
+        tk.Label(fbar, text="Show:", font=(f, 9, "bold"), fg=CHARCOAL, bg=BG).pack(
+            side="left", padx=(0, 6))
+        self.p_period = tk.StringVar(value="week")
+        self.p_filter_btns = {}
+        for val in ("week", "month"):
+            b = tk.Radiobutton(fbar, text="", value=val, variable=self.p_period, indicatoron=False,
+                               font=(f, 10), padx=12, pady=3, bg=WHITE, fg=CHARCOAL,
+                               selectcolor="#D6E4F0", activebackground="#E8EEF4", relief="groove",
+                               bd=1, highlightthickness=1, takefocus=False,
+                               command=self._refresh_purchases)
+            b.pack(side="left", padx=(0, 6))
+            self.p_filter_btns[val] = b
+        ttk.Button(fbar, text="Remove", style="Small.TButton",
+                   command=self._remove_purchase).pack(side="right")
+        ttk.Button(fbar, text="Edit", style="Small.TButton",
+                   command=self._edit_purchase).pack(side="right", padx=(0, 6))
+
+        cols = ("date", "vendor", "type", "amount", "note")
+        wrap = tk.Frame(tab, bg=WHITE)
+        wrap.pack(fill="both", expand=True)
+        self.p_tree = ttk.Treeview(wrap, columns=cols, show="headings", height=6,
+                                   selectmode="browse")
+        for cid, txt, w, anc in (("date", "Date", 100, "w"), ("vendor", "Vendor / Source", 230, "w"),
+                                 ("type", "Type", 150, "w"), ("amount", "Amount", 110, "e"),
+                                 ("note", "Invoice # / Note", 230, "w")):
+            self.p_tree.heading(cid, text=txt)
+            self.p_tree.column(cid, width=w, anchor=anc, stretch=True)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.p_tree.yview)
+        self.p_tree.configure(yscrollcommand=sb.set)
+        self.p_tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.p_tree.tag_configure("odd", background=ZEBRA_BG)
+        self.p_tree.bind("<Double-1>", lambda _e: self._edit_purchase())
+
+        self.p_tot_box = tk.LabelFrame(tab, text="", font=(f, 10, "bold"), fg=CHARCOAL, bg=BG,
+                                      padx=10, pady=6)
+        self.p_tot_box.pack(fill="x", pady=(8, 2))
+        self.p_tot_lbls = {}
+        tots = [
+            ("food_direct", "Food - Direct (feeds Week & Month):", 0, 0),
+            ("food_storeroom", "Food - Storeroom (feeds Month):", 1, 0),
+            ("food_all", "All Food Purchases:", 0, 2),
+            ("beverage", "Beverage Purchases:", 1, 2),
+        ]
+        for key, lbl, r, c in tots:
+            tk.Label(self.p_tot_box, text=lbl, font=(f, 9), fg=CHARCOAL, bg=BG, anchor="e").grid(
+                row=r, column=c, sticky="e", padx=(4, 6), pady=2)
+            v = tk.Label(self.p_tot_box, text="", font=(f, 10, "bold"), fg=CHARCOAL, bg=BG,
+                         width=12, anchor="e")
+            v.grid(row=r, column=c + 1, sticky="e", padx=(0, 30), pady=2)
+            self.p_tot_lbls[key] = v
+
+    def _purchase_period(self):
+        """(start, end, short label) for the selected filter."""
+        if self.p_period.get() == "month":
+            first, last = pl.month_bounds(self.year, self.month)
+            name = f"{pl.MONTH_SHORT[self.month - 1]} {self.year}"
+            return first, last, f"This Month ({name})", f"This Month ({pl.MONTH_NAMES[self.month - 1]} {self.year})"
+        days = pl.week_days(self.week_start)
+        a, b = days[0], days[-1]
+        if a.month == b.month:
+            span = f"{pl.MONTH_SHORT[a.month - 1]} {a.day} - {b.day}"
+        else:
+            span = f"{pl.MONTH_SHORT[a.month - 1]} {a.day} - {pl.MONTH_SHORT[b.month - 1]} {b.day}"
+        return a, b, f"This Week ({span})", f"This Week ({span})"
+
+    def _refresh_purchases(self):
+        first, last, week_or_month, tot_label = self._purchase_period()
+        days = pl.week_days(self.week_start)
+        a, b = days[0], days[-1]
+        if a.month == b.month:
+            wspan = f"{pl.MONTH_SHORT[a.month - 1]} {a.day} - {b.day}"
+        else:
+            wspan = f"{pl.MONTH_SHORT[a.month - 1]} {a.day} - {pl.MONTH_SHORT[b.month - 1]} {b.day}"
+        self.p_filter_btns["week"].config(text=f"This Week ({wspan})")
+        self.p_filter_btns["month"].config(
+            text=f"This Month ({pl.MONTH_SHORT[self.month - 1]} {self.year})")
+        cur = (self.db.currency() or "$") or "$"
+        sel = self.p_tree.selection()
+        for i in self.p_tree.get_children():
+            self.p_tree.delete(i)
+        for n, r in enumerate(self.db.list_pl_purchases(first.isoformat(), last.isoformat())):
+            self.p_tree.insert("", "end", iid=str(r["id"]), values=(
+                r["purchase_date"], r["vendor"], PURCHASE_TYPE_LABEL.get(r["category"], r["category"]),
+                rules.format_money(r["amount"], cur), ("  " + r["note"]) if r["note"] else "",
+            ), tags=("odd",) if n % 2 else ())
+        for s in sel:
+            if self.p_tree.exists(s):
+                self.p_tree.selection_set(s)
+        buy = pl.purchases_for_range(self.db, first, last)
+        for key, lbl in self.p_tot_lbls.items():
+            lbl.config(text=rules.format_money(buy[key], cur))
+        self.p_tot_box.config(text=f"  Totals for {tot_label}  ")
+
+    def _add_purchase(self):
+        try:
+            amount = _parse_money_opt(self.p_amount_var.get())
+            if amount is None:
+                raise ValueError("Please type the amount.")
+            cat = PURCHASE_LABEL_TYPE.get(self.p_type_var.get())
+            new_id = self.db.add_pl_purchase(self.p_date_var.get(), self.p_vendor_var.get(), cat,
+                                             amount, self.p_note_var.get())
+        except ValueError as e:
+            messagebox.showerror("Invoices & Purchases", str(e), parent=self)
+            return
+        self.p_vendor_var.set("")
+        self.p_amount_var.set("")
+        self.p_note_var.set("")
+        self._refresh_purchases()
+        if self.p_tree.exists(str(new_id)):
+            self.p_tree.selection_set(str(new_id))
+            self.p_tree.see(str(new_id))
+        self._notify()
+
+    def _selected_purchase(self):
+        sel = self.p_tree.selection()
+        if not sel:
+            messagebox.showinfo("Invoices & Purchases", "Pick a purchase in the list first.",
+                                parent=self)
+            return None
+        return self.db.get_pl_purchase(int(sel[0]))
+
+    def _edit_purchase(self):
+        row = self._selected_purchase()
+        if row:
+            PurchaseEditDialog(self, self.app, row, on_save=self._after_purchase_change)
+
+    def _remove_purchase(self):
+        row = self._selected_purchase()
+        if not row:
+            return
+        cur = (self.db.currency() or "$") or "$"
+        what = row["vendor"] or PURCHASE_TYPE_LABEL.get(row["category"], "purchase")
+        if confirm(self, "Remove Purchase",
+                   f"Remove {what} {rules.format_money(row['amount'], cur)} "
+                   f"on {row['purchase_date']}?"):
+            self.db.delete_pl_purchase(row["id"])
+            self._after_purchase_change()
+
+    def _after_purchase_change(self):
+        self._refresh_purchases()
+        self._notify()
+
+    def _notify(self):
+        if self.on_save:
+            self.on_save()
 
     def _step_week(self, delta):
-        self._save_week_silent()
+        try:
+            self._save_week_silent()
+        except ValueError as e:
+            messagebox.showerror("Enter Sales & Purchases", f"Check your numbers: {e}", parent=self)
+            return
+        self._notify()
         self.week_start += datetime.timedelta(days=7 * delta)
         self._load_week()
+        # keep the purchase date inside the week now shown
+        self.p_date_var.set(self._default_purchase_date().isoformat())
+        self._refresh_purchases()
 
     def _load_week(self):
         days = pl.week_days(self.week_start)
@@ -883,33 +1194,51 @@ class SalesInvoicesDialog(tk.Toplevel):
         self.tot_lbls[field].config(text=rules.format_money(tot, (self.db.currency() or "$")))
 
     def _save_week_silent(self):
+        """Save the sales grid. 0.3.24: the old daily invoice columns are written back
+        unchanged, so saving sales never wipes 0.3.23 invoice totals."""
         days = pl.week_days(self.week_start)
+        saved = self.db.list_pl_daily_sales(days[0].isoformat(), days[-1].isoformat())
         for i, d in enumerate(days):
-            vals = {}
-            for field, _ in self.ROWS:
-                vals[field] = _parse_money_zero(self.vars[field][i].get())
-            self.db.save_pl_daily_sale(d.isoformat(), **vals)
+            old = saved.get(d.isoformat()) or {}
+            vals = {field: _parse_money_zero(self.vars[field][i].get()) for field, _ in self.ROWS}
+            self.db.save_pl_daily_sale(
+                d.isoformat(),
+                direct_food_invoices=old.get("direct_food_invoices", 0.0),
+                bev_invoices=old.get("bev_invoices", 0.0),
+                notes=old.get("notes", ""),
+                **vals)
         ov = _parse_money_opt(self.override_var.get())
         self.db.save_pl_week_meta(days[0].isoformat(), food_cost_override=ov)
 
+    def _save_all(self):
+        self._save_week_silent()
+        mk = pl.month_key(self.year, self.month)
+        self.db.save_pl_month_meta(
+            mk,
+            beg_food_inv=_parse_money_opt(self.m_vars["beg_food_inv"].get()),
+            end_food_inv=_parse_money_opt(self.m_vars["end_food_inv"].get()),
+            beg_bev_inv=_parse_money_opt(self.m_vars["beg_bev_inv"].get()),
+            end_bev_inv=_parse_money_opt(self.m_vars["end_bev_inv"].get()),
+            staff_meals=_parse_money_zero(self.m_vars["staff_meals"].get()),
+            comp_meals=_parse_money_zero(self.m_vars["comp_meals"].get()),
+        )
+
     def _save(self):
         try:
-            self._save_week_silent()
-            mk = pl.month_key(self.year, self.month)
-            self.db.save_pl_month_meta(
-                mk,
-                beg_food_inv=_parse_money_opt(self.m_vars["beg_food_inv"].get()),
-                end_food_inv=_parse_money_opt(self.m_vars["end_food_inv"].get()),
-                beg_bev_inv=_parse_money_opt(self.m_vars["beg_bev_inv"].get()),
-                end_bev_inv=_parse_money_opt(self.m_vars["end_bev_inv"].get()),
-                staff_meals=_parse_money_zero(self.m_vars["staff_meals"].get()),
-                comp_meals=_parse_money_zero(self.m_vars["comp_meals"].get()),
-            )
+            self._save_all()
         except ValueError as e:
-            messagebox.showerror("Enter Sales & Invoices", f"Check your numbers: {e}", parent=self)
+            messagebox.showerror("Enter Sales & Purchases", f"Check your numbers: {e}", parent=self)
             return
-        if self.on_save:
-            self.on_save()
+        self._notify()
+        self.destroy()
+
+    def _close(self):
+        # Purchases are saved as they are added; keep typed sales too, like Labor & Schedule.
+        try:
+            self._save_all()
+        except ValueError:
+            pass
+        self._notify()
         self.destroy()
 
 
@@ -928,12 +1257,14 @@ class LaborScheduleDialog(tk.Toplevel):
 
         self.title("Labor & Schedule")
         self.configure(bg=BG)
-        self.geometry("880x540")
+        # 0.3.24: a little larger, and shrinkable only down to a size that still fits
+        self.geometry("920x600")
+        self.minsize(820, 520)
 
         self._build_ui()
         self._refresh_employees()
         self._load_schedule()
-        _center_dialog(self, app, 880, 540)
+        _center_dialog(self, app, 920, 600)
         modal(self, app)
 
     def _build_ui(self):
@@ -944,6 +1275,12 @@ class LaborScheduleDialog(tk.Toplevel):
                  fg=CHARCOAL, bg=BG).pack(side="left")
         tk.Label(top, text="Hours only - no wages or salaries shown here",
                  font=(f, 9), fg=STEEL, bg=BG).pack(side="right")
+
+        # 0.3.24: bottom Close bar packed BEFORE the expanding notebook, so Windows
+        # display scaling (125%/150%) can never push Close off the bottom.
+        bot = tk.Frame(self, bg=BG)
+        bot.pack(side="bottom", fill="x", padx=16, pady=(0, 12))
+        ttk.Button(bot, text="Close", command=self._close).pack(side="right")
 
         self.nb = ttk.Notebook(self)
         self.nb.pack(fill="both", expand=True, padx=16, pady=(4, 8))
@@ -956,10 +1293,6 @@ class LaborScheduleDialog(tk.Toplevel):
         self._build_employees_tab()
         self._build_schedule_tab()
 
-        bot = tk.Frame(self, bg=BG)
-        bot.pack(fill="x", padx=16, pady=(0, 10))
-        ttk.Button(bot, text="Close", command=self._close).pack(side="right")
-
     def _build_employees_tab(self):
         f = self.f
         tk.Label(
@@ -969,17 +1302,9 @@ class LaborScheduleDialog(tk.Toplevel):
             font=(f, 9), fg=STEEL, bg=WHITE, anchor="w",
         ).pack(fill="x", pady=(0, 8))
 
-        cols = ("name", "position", "role", "pay_type", "active")
-        self.emp_tree = ttk.Treeview(self.tab_emp, columns=cols, show="headings", height=12)
-        for cid, txt, w in (("name", "Name", 200), ("position", "Position", 180),
-                            ("role", "Role Group", 120), ("pay_type", "Pay Type", 110),
-                            ("active", "Active", 80)):
-            self.emp_tree.heading(cid, text=txt)
-            self.emp_tree.column(cid, width=w, anchor="w")
-        self.emp_tree.pack(fill="both", expand=True)
-
-        bar = tk.Frame(self.tab_emp, bg=WHITE, pady=8)
-        bar.pack(fill="x")
+        # 0.3.24: buttons pinned ABOVE the table so display scaling never hides them
+        bar = tk.Frame(self.tab_emp, bg=WHITE)
+        bar.pack(fill="x", pady=(0, 8))
         ttk.Button(bar, text="Add Employee", style="Small.TButton",
                    command=self._add_employee).pack(side="left", padx=(0, 6))
         ttk.Button(bar, text="Edit", style="Small.TButton",
@@ -988,6 +1313,15 @@ class LaborScheduleDialog(tk.Toplevel):
                    command=self._toggle_employee).pack(side="left", padx=(0, 6))
         ttk.Button(bar, text="Remove", style="Small.TButton",
                    command=self._remove_employee).pack(side="left")
+
+        cols = ("name", "position", "role", "pay_type", "active")
+        self.emp_tree = ttk.Treeview(self.tab_emp, columns=cols, show="headings", height=12)
+        for cid, txt, w in (("name", "Name", 200), ("position", "Position", 180),
+                            ("role", "Role Group", 120), ("pay_type", "Pay Type", 110),
+                            ("active", "Active", 80)):
+            self.emp_tree.heading(cid, text=txt)
+            self.emp_tree.column(cid, width=w, anchor="w")
+        self.emp_tree.pack(fill="both", expand=True)
 
     def _build_schedule_tab(self):
         f = self.f
@@ -1003,9 +1337,11 @@ class LaborScheduleDialog(tk.Toplevel):
                    command=lambda: self._step_week(1)).pack(side="left")
 
         self.lock_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(bar, text="Lock Week (Notes Stay Editable)",
-                        variable=self.lock_var,
-                        command=self._on_lock_toggle).pack(side="left", padx=(16, 0))
+        # 0.3.24: takefocus off, so the dotted focus ring does not stay around Lock Week
+        self.lock_chk = ttk.Checkbutton(bar, text="Lock Week (Notes Stay Editable)",
+                                        variable=self.lock_var, takefocus=False,
+                                        command=self._on_lock_toggle)
+        self.lock_chk.pack(side="left", padx=(16, 0))
 
         ttk.Button(bar, text="Print Schedule PDF", style="Small.TButton",
                    command=self._print_schedule_pdf).pack(side="right")
@@ -1022,9 +1358,13 @@ class LaborScheduleDialog(tk.Toplevel):
         ttk.Entry(nrow, textvariable=self.notes_var, width=52).pack(side="left", fill="x", expand=True)
         ttk.Button(nrow, text="Save Schedule", style="Small.TButton",
                    command=self._save_schedule).pack(side="right", padx=(8, 0))
+        # 0.3.24: Repeat Week, right beside Save Schedule
+        self.repeat_btn = ttk.Button(nrow, text="Repeat Week", style="Small.TButton",
+                                     command=self._repeat_week)
+        self.repeat_btn.pack(side="right", padx=(8, 0))
 
-        tk.Label(self.tab_sch, text="Type a shift like 8a-4p, hours like 8 or 7.5, or Off. "
-                                    "Week runs Sunday to Saturday.",
+        tk.Label(self.tab_sch, text="Repeat Week copies last week's shifts. "
+                                    "Type a shift like 8a-4p or 8-4, hours like 8, or Off.",
                  font=(f, 9), fg=STEEL, bg=WHITE, anchor="w").pack(fill="x")
 
     # -- Employees actions --
@@ -1150,6 +1490,30 @@ class LaborScheduleDialog(tk.Toplevel):
         self.grand_tot_lbl.grid(row=tot_r, column=8, sticky="ew", pady=(4, 0))
 
         self._recalc_schedule_totals()
+        self._sync_lock_buttons()
+
+    def _sync_lock_buttons(self):
+        locked = bool(self.lock_var.get())
+        if hasattr(self, "repeat_btn"):
+            self.repeat_btn.config(state="disabled" if locked else "normal")
+
+    def _repeat_week(self):
+        """0.3.24: copy last week's shifts for every active employee into this week's boxes.
+        Nothing is saved until Save Schedule (or Close)."""
+        if bool(self.lock_var.get()):
+            messagebox.showinfo("Repeat Week", "This week is locked. Unlock it to repeat last week.",
+                                parent=self)
+            return
+        prev_days = pl.week_days(self.week_start - datetime.timedelta(days=7))
+        shifts = self.db.list_pl_shifts_range(prev_days[0].isoformat(), prev_days[-1].isoformat())
+        prev_map = {(s["employee_id"], s["day"]): s["shift_text"] for s in shifts}
+        if not any((txt or "").strip() for txt in prev_map.values()):
+            messagebox.showinfo("Repeat Week", "Last week has no shifts to copy yet.", parent=self)
+            return
+        for eid, row_vars in self.sch_vars.items():
+            for i, d in enumerate(prev_days):
+                row_vars[i].set(prev_map.get((eid, d.isoformat()), "") or "")
+        self._recalc_schedule_totals()
 
     def _on_lock_toggle(self):
         locked = bool(self.lock_var.get())
@@ -1159,6 +1523,11 @@ class LaborScheduleDialog(tk.Toplevel):
                                   food_cost_override=False,
                                   schedule_locked=locked,
                                   schedule_notes=self.notes_var.get())
+        self._sync_lock_buttons()
+        try:
+            self.focus_set()
+        except tk.TclError:
+            pass
 
     def _recalc_schedule_totals(self):
         day_tots = [0.0] * 7
@@ -1344,7 +1713,9 @@ class PayRatesDialog(tk.Toplevel):
                      anchor="w", padx=4).grid(row=r, column=2, sticky="w", pady=3)
 
             rv = tk.StringVar(value=money_text(emp["pay_rate"], cur))
-            ttk.Entry(tbl, textvariable=rv, width=11, justify="right").grid(row=r, column=3, padx=4, pady=3)
+            rate_ent = ttk.Entry(tbl, textvariable=rv, width=11, justify="right")
+            rate_ent.grid(row=r, column=3, padx=4, pady=3)
+            _bind_select_all_on_focus(rate_ent)
             self.rate_vars[eid] = rv
 
             if emp["pay_type"] == "Salaried":

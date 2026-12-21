@@ -191,7 +191,7 @@ def format_year_label(fy, fy_start_month=1):
 # ---- Shift text parsing -------------------------------------------------------
 
 _TIME_RE = re.compile(
-    r"^\s*(\d{1,2})(?::(\d{2}))?\s*(a|am|p|pm)?\s*[-to]+\s*"
+    r"^\s*(\d{1,2})(?::(\d{2}))?\s*(a|am|p|pm)?\s*(?:-|to)\s*"
     r"(\d{1,2})(?::(\d{2}))?\s*(a|am|p|pm)?\s*$",
     re.IGNORECASE,
 )
@@ -219,6 +219,11 @@ def _to_minutes(hour, minute, mer):
 def parse_shift_hours(text):
     """Parse kitchen shift text into hours.
     Accepts: '', 'Off', '-', '8', '7.5', '8a-4p', '10:30a-6:30p', '14:00-22:00', '6p-2a'.
+    0.3.24: a plain range with no a/p on either side, both hours 1-12, whose end is not
+    later than its start (8-4, 7-4, 9-5, 10-6, 11-7) is read as a daytime shift that ends
+    in the afternoon/evening: 8-4 = 8 hrs, 7-4 = 9 hrs. 24-hour overnight ranges such as
+    22:00-06:00 or 22-6 still roll over midnight (8 hrs), and 6p-2a = 8 hrs.
+    The separator must be '-' or 'to', so typos like 8t-4p or 8a-4o are refused.
     """
     s = (text or "").strip()
     if not s or s.lower() in ("off", "-", "x", "none", "0", "0h", "0.0"):
@@ -240,7 +245,8 @@ def parse_shift_hours(text):
     t2 = _to_minutes(h2, min2, mer2)
     diff = t2 - t1
     if diff <= 0:
-        diff += 24 * 60
+        plain_12h = (not mer1 and not mer2 and 1 <= int(h1) <= 12 and 1 <= int(h2) <= 12)
+        diff += 12 * 60 if plain_12h else 24 * 60
     return round(diff / 60.0, 2)
 
 
@@ -628,28 +634,53 @@ def _expense_groups_for_month(db, section, mk, total_sales):
     return out
 
 
+def purchases_for_range(db, start_day, end_day):
+    """0.3.24: food and beverage purchases for [start_day, end_day].
+    Purchase Log rows plus any 0.3.23 daily invoice totals still in pl_daily_sales
+    (those are moved into the Purchase Log when the database opens, but counting them
+    here too keeps older callers and data safe, with no double counting after the move).
+    """
+    s_iso = to_date(start_day).isoformat()
+    e_iso = to_date(end_day).isoformat()
+    log = db.sum_pl_purchases(s_iso, e_iso)
+    legacy = db.sum_pl_daily_sales(s_iso, e_iso)
+    food_direct = round(log["food_direct"] + legacy["direct_food_invoices"], 2)
+    food_storeroom = round(log["food_storeroom"], 2)
+    return {
+        "food_direct": food_direct,
+        "food_storeroom": food_storeroom,
+        "food_all": round(food_direct + food_storeroom, 2),
+        "beverage": round(log["beverage"] + legacy["bev_invoices"], 2),
+        "legacy_food": legacy["direct_food_invoices"],
+        "legacy_bev": legacy["bev_invoices"],
+    }
+
+
 def compute_week_pl(db, week_start):
     """Compute P&L for one Sun-Sat week.
     Food cost (HOSP203 p. 259): Daily Pull Sheet pulls (excl. Transfer & Staff Meal)
-    + Direct Food Invoices, or manual override if set.
+    + Food - Direct purchases (Purchase Log, plus any 0.3.23 Direct Food Invoices),
+    or manual override if set. Food - Storeroom purchases are NOT added to the Week.
+    Beverage cost: Beverage purchases.
     """
     sun, sat = week_bounds(week_start)
     s_iso, e_iso = sun.isoformat(), sat.isoformat()
     daily = db.sum_pl_daily_sales(s_iso, e_iso)
     meta = db.get_pl_week_meta(s_iso)
+    buy = purchases_for_range(db, sun, sat)
 
     pulls_info = pull_sheet_food_cost(db, sun, sat)
     if meta["food_cost_override"] is not None:
         food_cost = float(meta["food_cost_override"])
-        food_note = "Week food cost: manual override entered in Sales & Invoices."
+        food_note = "Week food cost: manual override entered in Sales & Purchases."
     else:
-        food_cost = round(pulls_info["total"] + daily["direct_food_invoices"], 2)
+        food_cost = round(pulls_info["total"] + buy["food_direct"], 2)
         food_note = (
             f"Week food cost: Daily Pull Sheet ({pulls_info['priced_count']} priced pulls, "
-            f"excl. transfers & staff meals) + Direct Food Invoices."
+            f"excl. transfers & staff meals) + Food Purchases (Direct)."
         )
 
-    bev_cost = round(daily["bev_invoices"], 2)
+    bev_cost = round(buy["beverage"], 2)
     labor = compute_labor(db, sun, sat)
     targets = db.get_pl_targets()
 
@@ -750,19 +781,21 @@ def compute_month_pl(db, year, month):
     mk = month_key(year, month)
     daily = db.sum_pl_daily_sales(first_d.isoformat(), last_d.isoformat())
     inv = resolve_month_inventory(db, year, month)
+    # 0.3.24: all food purchases = Food - Direct + Food - Storeroom (+ any 0.3.23 directs)
+    buy = purchases_for_range(db, first_d, last_d)
 
     food_cost = round(
-        inv["beg_food_inv"] + daily["direct_food_invoices"] - inv["end_food_inv"]
+        inv["beg_food_inv"] + buy["food_all"] - inv["end_food_inv"]
         - inv["staff_meals"] - inv["comp_meals"],
         2,
     )
     bev_cost = round(
-        inv["beg_bev_inv"] + daily["bev_invoices"] - inv["end_bev_inv"],
+        inv["beg_bev_inv"] + buy["beverage"] - inv["end_bev_inv"],
         2,
     )
     food_note = (
         f"Month food cost: Beg Inv ({inv['beg_food_inv']:,.2f}) + Purchases "
-        f"({daily['direct_food_invoices']:,.2f}) - End Inv ({inv['end_food_inv']:,.2f}) "
+        f"({buy['food_all']:,.2f}) - End Inv ({inv['end_food_inv']:,.2f}) "
         f"- Staff/Comp ({inv['staff_meals'] + inv['comp_meals']:,.2f})."
     )
 
