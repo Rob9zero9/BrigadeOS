@@ -117,9 +117,9 @@ class PackSizeOnScreen(unittest.TestCase):
 
 # ======================================================================
 class HomeMenuOrder(unittest.TestCase):
-    ORDER = ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count", "Order Sheet",
-             "Baker's Percentage", "Recipe Book", "Catering", "Prime Cost & P&L", "Settings & Backup",
-             "How to Use BrigadeOS"]
+    ORDER = ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Catering", "Prime Cost & P&L",
+             "Inventory Count", "Order Sheet", "Nutrition", "Recipe Book", "Baker's Percentage",
+             "Settings & Backup", "How to Use BrigadeOS"]
 
     def test_menu_order(self):
         self.assertEqual([m[0] for m in rules.MENU], self.ORDER)

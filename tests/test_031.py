@@ -292,10 +292,9 @@ class FriendlyNumberErrors(unittest.TestCase):
 class MenuCurrencyAndOrderText(unittest.TestCase):
     def test_home_menu_order_and_the_how_to_page(self):
         self.assertEqual([l for l, _ in rules.MENU],
-                         ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count",
-                          "Order Sheet", "Baker's Percentage", "Recipe Book", "Catering", "Prime Cost & P&L",
-                          "Settings & Backup",
-                          "How to Use BrigadeOS"])
+                         ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Catering", "Prime Cost & P&L",
+                          "Inventory Count", "Order Sheet", "Nutrition", "Recipe Book",
+                          "Baker's Percentage", "Settings & Backup", "How to Use BrigadeOS"])
         self.assertTrue(all(b for _, b in rules.MENU))
 
     def test_currency_can_change_and_nothing_is_converted(self):
@@ -910,13 +909,11 @@ class SettingsCurrencyAndHome(unittest.TestCase):
         from brigadeos.ui_help import HowToScreen
         app, db = make_app()
         app.show(HomeScreen)
-        buttons = [w for w in app.current.winfo_children()[0].winfo_children()
-                   if w.winfo_class() == "TButton"]
+        buttons = list(app.current.menu_buttons)
         self.assertEqual([b.cget("text") for b in buttons],
-                         ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Inventory Count",
-                          "Order Sheet", "Baker's Percentage", "Recipe Book", "Catering", "Prime Cost & P&L",
-                          "Settings & Backup",
-                          "How to Use BrigadeOS"])
+                         ["Inventory", "Recipe Manager", "Cost Cards", "Menu", "Catering", "Prime Cost & P&L",
+                          "Inventory Count", "Order Sheet", "Nutrition", "Recipe Book",
+                          "Baker's Percentage", "Settings & Backup", "How to Use BrigadeOS"])
         buttons[-1].invoke(); app.update()
         self.assertIsInstance(app.current, HowToScreen)
         app.destroy()

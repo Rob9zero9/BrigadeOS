@@ -292,7 +292,7 @@ class Storage(unittest.TestCase):
         db.close()
 
     def test_version(self):
-        self.assertEqual(__version__, "0.3.24-beta")
+        self.assertEqual(__version__, "0.3.25-beta")
         self.assertIn(("Catering", True), rules.MENU)
 
 
@@ -437,7 +437,7 @@ class CateringScreenTests(unittest.TestCase):
         self.db.set_restaurant_name("Sample Kitchen Catering")
         self.app.show(HomeScreen); self.app.update(); self.app.update()
         center = self.app.current.winfo_children()[0]
-        self.assertTrue(backup.reminder(self.db) is None or len(center.winfo_children()) >= 14)
+        self.assertTrue(backup.reminder(self.db) is None or len(self.app.current.menu_buttons) == 13)
         for w in center.winfo_children():
             self.assertTrue(fully_visible(self.app, w), w.winfo_class())
 

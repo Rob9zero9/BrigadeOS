@@ -8,10 +8,10 @@ You need Python 3.9 or later, with the window toolkit that comes with it
 
 ## 1. Unzip BrigadeOS
 
-1. Download `BrigadeOS-0.3.24-beta.zip`.
+1. Download `BrigadeOS-0.3.25-beta.zip`.
 2. Unzip it (Windows: right-click and choose **Extract All…**; Mac: double-click
    the zip; Linux: right-click and choose **Extract Here**).
-3. Open the new folder, named `BrigadeOS-0.3.24-beta`. Leave this folder where
+3. Open the new folder, named `BrigadeOS-0.3.25-beta`. Leave this folder where
    you can find it; the app runs from it.
 
 ## 2. Start the app
@@ -100,3 +100,12 @@ handled in **Settings & Backup**. To use a different file, set the
 Updating is the same idea on every computer: unzip the new copy, start it the
 same way as above. Your data stays in that BrigadeOS folder in your home
 folder, so it carries over.
+
+
+## Optional: USDA Nutrition Add-on
+
+The Nutrition screen works offline using the optional `usda_sr_legacy.db`
+add-on (USDA FoodData Central SR Legacy, April 2018). If you do not install
+it, the rest of BrigadeOS still opens and runs normally. To enable USDA food
+search, drop `usda_sr_legacy.db` into your `~/BrigadeOS/` folder or into
+the app's `addons/` folder.

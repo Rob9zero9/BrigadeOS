@@ -107,20 +107,26 @@ def unit_cost_text(v, unit, cur):
 # Home menu: (label, built yet?)
 # 0.3.9: Cost Cards sits right under Recipe Manager (same dishes, two views).
 # 0.3.12: Menu sits right under Cost Cards.
-MENU = [
-    ("Inventory", True),
-    ("Recipe Manager", True),
-    ("Cost Cards", True),
-    ("Menu", True),
-    ("Inventory Count", True),
-    ("Order Sheet", True),
-    ("Baker's Percentage", True),
-    ("Recipe Book", True),
-    ("Catering", True),             # 0.3.17: Event | Cost Card | Checklist
-    ("Prime Cost & P&L", True),     # 0.3.23: Prime Cost & P&L, Labor & Schedule, FY/Quarters
-    ("Settings & Backup", True),
-    ("How to Use BrigadeOS", True),
+# 0.3.25: two-column Home screen with Nutrition on the right and How to Use across the bottom.
+HOME_LEFT = [
+    "Inventory",
+    "Recipe Manager",
+    "Cost Cards",
+    "Menu",
+    "Catering",
+    "Prime Cost & P&L",
 ]
+HOME_RIGHT = [
+    "Inventory Count",
+    "Order Sheet",
+    "Nutrition",
+    "Recipe Book",
+    "Baker's Percentage",
+    "Settings & Backup",
+]
+HOME_BOTTOM = "How to Use BrigadeOS"
+
+MENU = [(label, True) for label in HOME_LEFT + HOME_RIGHT + [HOME_BOTTOM]]
 
 
 def unit_label(qty, unit):

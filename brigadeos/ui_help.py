@@ -15,8 +15,9 @@ EDIT_ITEM_IMAGE = os.path.join(ASSETS, "help_edit_item.png")
 
 INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one place, on this "
          "computer only. Nothing goes on the internet and nothing is sent anywhere. "
-         "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Menu, Inventory "
-         "Count, Order Sheet, Baker's Percentage, Recipe Book, Catering, Prime Cost & P&L, Settings & Backup, How to Use BrigadeOS. "
+         "The Home menu runs in this order: Inventory, Recipe Manager, Cost Cards, Menu, Catering, "
+         "Prime Cost & P&L, Inventory Count, Order Sheet, Nutrition, Recipe Book, Baker's Percentage, "
+         "Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
 SETUP = [

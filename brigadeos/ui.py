@@ -230,6 +230,12 @@ class App(tk.Tk):
         st.map("Menu.TButton",
                background=[("disabled", "#ECEEF0"), ("active", "#E6E9EC")],
                foreground=[("disabled", DISABLED_FG)])
+        st.configure("MenuWide.TButton", font=(f, 14), padding=(18, 4), anchor="center",
+                     background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
+                     relief="solid", bordercolor="#C9CDD2")
+        st.map("MenuWide.TButton",
+               background=[("disabled", "#ECEEF0"), ("active", "#E6E9EC")],
+               foreground=[("disabled", DISABLED_FG)])
         st.configure("TButton", padding=(12, 6), background="#E6E9EC")
         st.map("TButton", background=[("active", "#D8DCE0")])
         st.configure("Small.TButton", padding=(5, 3), font=(f, 10))
@@ -337,17 +343,44 @@ class HomeScreen(tk.Frame):
                  font=(app.family, 11), fg=STEEL, bg=BG).pack()
         tk.Label(center, text=f"{__version__}", font=(app.family, 10), fg=STEEL,
                  bg=BG).pack(pady=(2, 14))
+        # 0.3.25: two-column Home layout with wide How to Use button across the bottom.
+        grid = tk.Frame(center, bg=BG)
+        grid.pack()
+        built_map = dict(rules.MENU)
         self.menu_buttons = []
-        for label, built in rules.MENU:
+        left_btns, right_btns = [], []
+
+        def _make_btn(label, row, col, colspan=1, style="Menu.TButton", width=26):
+            built = built_map.get(label, True)
             text = label if built else f"{label}   (not built yet)"
-            btn = ttk.Button(center, text=text, style="Menu.TButton", width=34,
+            btn = ttk.Button(grid, text=text, style=style, width=width,
                              state="normal" if built else "disabled",
                              command=(lambda l=label: self.open(l)) if built else None)
-            btn.pack(pady=2, fill="x")
-            self.menu_buttons.append(btn)
+            padx = (0, 6) if (col == 0 and colspan == 1) else ((6, 0) if col == 1 else (0, 0))
+            btn.grid(row=row, column=col, columnspan=colspan, sticky="ew", padx=padx, pady=3)
             btn.bind("<Down>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
             btn.bind("<Up>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
             btn.bind("<Return>", lambda e: e.widget.invoke())
+            return btn
+
+        for r_idx, label in enumerate(rules.HOME_LEFT):
+            b = _make_btn(label, r_idx, 0)
+            left_btns.append(b)
+            self.menu_buttons.append(b)
+        for r_idx, label in enumerate(rules.HOME_RIGHT):
+            b = _make_btn(label, r_idx, 1)
+            right_btns.append(b)
+            self.menu_buttons.append(b)
+        for lb, rb in zip(left_btns, right_btns):
+            lb.bind("<Right>", lambda e, t=rb: (t.focus_set(), "break")[1])
+            rb.bind("<Left>", lambda e, t=lb: (t.focus_set(), "break")[1])
+        bottom_row = max(len(rules.HOME_LEFT), len(rules.HOME_RIGHT))
+        self.menu_buttons.append(
+            _make_btn(rules.HOME_BOTTOM, bottom_row, 0, colspan=2,
+                      style="MenuWide.TButton", width=54)
+        )
+        grid.columnconfigure(0, weight=1, uniform="homecol")
+        grid.columnconfigure(1, weight=1, uniform="homecol")
         self.menu_buttons[0].focus_set()          # arrow keys and Enter work straight away
         msg = backup.reminder(app.db)
         if msg:
@@ -378,6 +411,9 @@ class HomeScreen(tk.Frame):
         elif label == "Order Sheet":
             from .ui_count import OrderScreen
             self.app.show(OrderScreen)
+        elif label == "Nutrition":
+            from .ui_nutrition import NutritionScreen
+            self.app.show(NutritionScreen)
         elif label == "Baker's Percentage":
             from .ui_bakers import BakersScreen
             self.app.show(BakersScreen)

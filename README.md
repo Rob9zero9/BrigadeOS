@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.24-beta
+# BrigadeOS 0.3.25-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.24-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.25-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -404,3 +404,17 @@ regenerates the picture bundled with the tutorial page
 ## License
 
 GNU General Public License v3.0 or later. See `LICENSE`.
+
+
+## Optional Nutrition Add-on (USDA SR Legacy, April 2018)
+
+BrigadeOS opens and runs normally without the USDA food database. To search
+and link purchased inventory items on the **Nutrition** screen, place the
+optional `usda_sr_legacy.db` add-on file in `~/BrigadeOS/usda_sr_legacy.db`
+(next to your `brigadeos.db`) or in the app's `addons/usda_sr_legacy.db`
+folder (or point `BRIGADEOS_USDA_DB` at it). You can build it from the
+official USDA FoodData Central SR Legacy (April 2018) CSV release with:
+
+```bash
+python3 tools/build_usda_addon.py <sr_legacy_csv_dir> addons/usda_sr_legacy.db
+```

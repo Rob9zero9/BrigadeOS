@@ -14,18 +14,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class Test0323VersionAndMenu(unittest.TestCase):
     def test_version_and_changelog(self):
-        self.assertEqual(__version__, "0.3.24-beta")
+        self.assertEqual(__version__, "0.3.25-beta")
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertIn("## 0.3.23-beta (2026-12-21)", log)
 
     def test_home_menu_button_10(self):
         labels = [label for label, _ in rules.MENU]
-        self.assertEqual(labels[8], "Catering")
-        self.assertEqual(labels[9], "Prime Cost & P&L")
-        self.assertEqual(labels[10], "Settings & Backup")
-        self.assertEqual(labels[11], "How to Use BrigadeOS")
-        self.assertEqual(len(labels), 12)
+        self.assertIn("Catering", labels)
+        self.assertIn("Prime Cost & P&L", labels)
+        self.assertIn("Nutrition", labels)
+        self.assertEqual(labels[-2], "Settings & Backup")
+        self.assertEqual(labels[-1], "How to Use BrigadeOS")
+        self.assertEqual(len(labels), 13)
 
     def test_no_forbidden_name_in_new_files(self):
         for rel in ("brigadeos/pl.py", "brigadeos/pl_export.py", "brigadeos/ui_pl.py",

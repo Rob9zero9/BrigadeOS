@@ -11,7 +11,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import costing, pdf, purchase, rules, units
+from . import costing, pdf, purchase, rules, units, nutrition
 from .labels import title_case  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
 from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG, STEEL, StripedTreeview,
@@ -578,6 +578,13 @@ class DishScreen(tk.Frame):
         name.pack(side="left", padx=6, fill="x", expand=True)
         self.name_box = name
         self.bind_save(name, "name", self.name_var)
+        # 0.3.25: per-portion nutrition line directly under the recipe name (own row, never
+        # colliding with Show units; omitted on Recipe Book recipes).
+        self.nutr_bar = None
+        self.nutr_text = ""
+        if not self.BOOK:
+            self.nutr_bar = tk.Frame(self, bg=BG)
+            self.nutr_bar.pack(fill="x", pady=(4, 0))
         tools = tk.Frame(self, bg=BG)
         tools.pack(fill="x", pady=(6, 0))
         self.tools = tools
@@ -1222,6 +1229,39 @@ class DishScreen(tk.Frame):
                                  padx=8, pady=3, wraplength=440)
         return box
 
+    def update_nutrition_bar(self):
+        if self.BOOK or self.nutr_bar is None:
+            return
+        for w in self.nutr_bar.winfo_children():
+            w.destroy()
+        nutr = nutrition.recipe_nutrition(self.app.db, self.rid)
+        self.nutr_text = nutrition.format_per_portion_line(nutr)
+        f = self.app.family
+        # Indent to align cleanly under the recipe name box (past the ‹ Recipes button)
+        pad_left = 96
+        tk.Label(self.nutr_bar, text="Per portion:", font=(f, 10, "bold"),
+                 fg=STEEL, bg=BG).pack(side="left", padx=(pad_left, 8))
+        if not nutr or not nutr["has_any"] or not nutr["per_portion"]:
+            tk.Label(self.nutr_bar, text="—", font=(f, 10), fg=STEEL, bg=BG).pack(side="left")
+            return
+        p = nutr["per_portion"]
+        star = "*" if nutr["incomplete"] else ""
+        items = [
+            ("Calories", f"{nutrition.fmt_kcal(p['kcal'])}{star} kcal" if p["kcal"] is not None else "—"),
+            ("Protein", f"{nutrition.fmt_macro(p['protein'])}{star} g" if p["protein"] is not None else "—"),
+            ("Fat", f"{nutrition.fmt_macro(p['fat'])}{star} g" if p["fat"] is not None else "—"),
+            ("Carbs", f"{nutrition.fmt_macro(p['carbs'])}{star} g" if p["carbs"] is not None else "—"),
+            ("Sodium", f"{nutrition.fmt_sodium(p['sodium'])}{star} mg" if p["sodium"] is not None else "—"),
+        ]
+        for idx, (lbl, val) in enumerate(items):
+            tk.Label(self.nutr_bar, text=lbl, font=(f, 10), fg=STEEL, bg=BG).pack(
+                side="left", padx=(0 if idx == 0 else 10, 3))
+            tk.Label(self.nutr_bar, text=val, font=(f, 10, "bold"), fg=CHARCOAL, bg=BG).pack(
+                side="left")
+        if nutr["incomplete"]:
+            tk.Label(self.nutr_bar, text="* incomplete", font=(f, 9), fg=LOW_FG, bg=BG).pack(
+                side="left", padx=(10, 0))
+
     def show_contains(self, names):
         text = costing.contains_text(names)
         self.contains.config(text=text)
@@ -1265,6 +1305,8 @@ class DishScreen(tk.Frame):
         self.card = card
         # 0.3.9: every allergen, rolled up from the ingredients (House-Made ones included)
         self.show_contains(card["contains"])
+        # 0.3.25: per-portion macros directly under the recipe name (both Recipe and Cost Card)
+        self.update_nutrition_bar()
         self.status.config(text="  ·  ".join("Not costed: " + e for e in card["errors"]))
         sel = self.lines.selection()
         self.lines.delete(*self.lines.get_children())

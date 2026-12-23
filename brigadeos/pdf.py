@@ -5,7 +5,7 @@
 import datetime
 import math
 
-from . import rules, units
+from . import rules, units, nutrition
 from .labels import title_case
 
 # PDF points: 1 inch = 72 pt.
@@ -275,6 +275,44 @@ def _plan_block(pdf, plan):
     pdf.y -= 10
 
 
+def _nutrition_block(pdf, nutr):
+    """0.3.25: 5-card NUTRITION PER PORTION block for printed recipe PDFs."""
+    W = pdf.size[0]
+    p = nutr["per_portion"]
+    star = "*" if nutr["incomplete"] else ""
+    note = nutrition.incomplete_note_text(nutr) if nutr["incomplete"] else ""
+    note_lines = wrap(note, 8.5, W - 2 * MARGIN, bold=True) if note else []
+    need_h = 74 + (14 * len(note_lines) + 8 if note_lines else 0)
+    pdf.need(need_h)
+    pdf.text(MARGIN, pdf.y, "NUTRITION PER PORTION", 10, bold=True, color=STEEL)
+    pdf.y -= 10
+    cards = [
+        ("Calories", f"{nutrition.fmt_kcal(p['kcal'])}{star} kcal" if p["kcal"] is not None else "—"),
+        ("Protein", f"{nutrition.fmt_macro(p['protein'])}{star} g" if p["protein"] is not None else "—"),
+        ("Fat", f"{nutrition.fmt_macro(p['fat'])}{star} g" if p["fat"] is not None else "—"),
+        ("Carbs", f"{nutrition.fmt_macro(p['carbs'])}{star} g" if p["carbs"] is not None else "—"),
+        ("Sodium", f"{nutrition.fmt_sodium(p['sodium'])}{star} mg" if p["sodium"] is not None else "—"),
+    ]
+    gap = 6
+    total_w = W - 2 * MARGIN
+    card_w = (total_w - gap * (len(cards) - 1)) / len(cards)
+    card_h = 44
+    top_y = pdf.y
+    for i, (lbl, val) in enumerate(cards):
+        x = MARGIN + i * (card_w + gap)
+        pdf.rect(x, top_y - card_h, card_w, card_h, (0.945, 0.953, 0.961))
+        cx = x + card_w / 2.0
+        pdf.text(cx, top_y - 14, lbl, 9, color=STEEL, align="center")
+        pdf.text(cx, top_y - 33, val, 13, bold=True, color=CHARCOAL, align="center")
+    pdf.y = top_y - card_h - 14
+    if note_lines:
+        for ln in note_lines:
+            pdf.text(MARGIN, pdf.y, ln, 8.5, bold=True, color=FLAG)
+            pdf.y -= 12
+        pdf.y -= 6
+    pdf.y -= 8
+
+
 def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None, plan=None):
     from .costing import cost_card
     from . import purchase
@@ -301,6 +339,11 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None, plan
         pdf.text(MARGIN, pdf.y, note, 9, bold=True, color=STEEL)
         pdf.y -= 26
     _plan_block(pdf, plan)              # 0.3.19: Portion Calculator only (None for Scale…)
+    # 0.3.25: Nutrition Per Portion cards on printed recipe PDF (omitted for Recipe Book).
+    nutr = None if r.get("is_uncosted") else nutrition.recipe_nutrition(db, recipe_id)
+    incomplete_ids = nutr["incomplete_line_ids"] if nutr else set()
+    if nutr and nutr["has_any"] and nutr["per_portion"]:
+        _nutrition_block(pdf, nutr)
     pdf.text(MARGIN, pdf.y, "INGREDIENTS", 10, bold=True, color=STEEL)
     pdf.y -= 16
     _contains(pdf, card, gap=6)          # 0.3.9: right under the Ingredients header
@@ -309,7 +352,8 @@ def recipe_pdf(db, recipe_id, path, system="Metric", factor=1.0, size=None, plan
         pdf.need(16)
         if ln["kind"] == "costed":
             c = costed[ln["id"]]
-            pdf.text(MARGIN + 110, pdf.y, c["name"], 10.5)
+            nm = c["name"] + (" *" if ln["id"] in incomplete_ids else "")
+            pdf.text(MARGIN + 110, pdf.y, nm, 10.5)
             pdf.text(MARGIN + 95, pdf.y, _shown(c["amount"], c["unit"], system, c["pack_count"],
                                                 scaled=factor != 1, kitchen=True),
                      10.5, bold=True, align="right")

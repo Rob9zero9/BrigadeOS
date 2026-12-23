@@ -270,7 +270,7 @@ class HomeAndToggles(unittest.TestCase):
             labels = [b.cget("text") for b in app.current.menu_buttons]
             self.assertEqual(labels[2], "Cost Cards")
             self.assertEqual(labels[3], "Menu")
-            self.assertEqual(len(labels), 12)       # 0.3.16: Recipe Book; 0.3.17: Catering; 0.3.23: Prime Cost & P&L
+            self.assertEqual(len(labels), 13)       # 0.3.16: Recipe Book; 0.3.17: Catering; 0.3.23: Prime Cost & P&L; 0.3.25: Nutrition
             for b in app.current.menu_buttons:
                 self.assertTrue(fully_visible(app, b), b.cget("text"))
             _button(app.current, "Menu").invoke()

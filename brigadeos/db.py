@@ -52,7 +52,17 @@ CREATE TABLE IF NOT EXISTS {name} (
     pour_size REAL,
     pour_unit TEXT,
     sds TEXT,
-    allergens TEXT
+    allergens TEXT,
+    usda_fdc_id INTEGER,
+    usda_description TEXT,
+    nutr_kcal REAL,
+    nutr_protein REAL,
+    nutr_fat REAL,
+    nutr_carbs REAL,
+    nutr_sodium REAL,
+    nutr_basis TEXT,
+    nutr_grams_per_each REAL,
+    nutr_grams_per_ml REAL
 );
 """
 
@@ -618,6 +628,7 @@ class Database:
         self.add_section_columns()
         self.rename_recipe_categories_once()
         self.rebuild_items_if_old()
+        self.add_nutrition_columns()
         self.write_unit_names()
         self.seed_yields_once()
         self.conn.executescript(SCHEMA_CATERING)   # 0.3.17
@@ -856,6 +867,40 @@ class Database:
             raise
         return True
 
+    NUTRITION_COLUMNS = (
+        ("usda_fdc_id", "INTEGER"),
+        ("usda_description", "TEXT"),
+        ("nutr_kcal", "REAL"),
+        ("nutr_protein", "REAL"),
+        ("nutr_fat", "REAL"),
+        ("nutr_carbs", "REAL"),
+        ("nutr_sodium", "REAL"),
+        ("nutr_basis", "TEXT"),
+        ("nutr_grams_per_each", "REAL"),
+        ("nutr_grams_per_ml", "REAL"),
+    )
+
+    def add_nutrition_columns(self):
+        """0.3.25: optional nutrition link and per-100 g values on items. Blank (NULL) means
+        not linked, never zero. Uses ALTER TABLE on existing files after a safety copy."""
+        icols = {r["name"] for r in self.conn.execute("PRAGMA table_info(items)")}
+        missing = [(col, typ) for col, typ in self.NUTRITION_COLUMNS if col not in icols]
+        if not missing:
+            return False
+        self.conn.commit()
+        if self.has_data():
+            self.safety_copy()
+        try:
+            self.conn.execute("BEGIN")
+            for col, typ in missing:
+                self.conn.execute(f"ALTER TABLE items ADD COLUMN {col} {typ}")
+            self.conn.commit()
+        except Exception:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            raise
+        return True
+
     def rebuild_items_if_old(self):
         """Files made before 0.3.2 lock the unit column to the old unit list. Rebuild the items
         table without that lock (every row, id and link kept), after saving a safety copy of
@@ -997,6 +1042,33 @@ class Database:
         sets = ",".join(f"{k}=?" for k in ALL_FIELDS)
         cur = self.conn.execute(f"UPDATE items SET {sets} WHERE id=?",
                                 [item[k] for k in ALL_FIELDS] + [item_id])
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError("That item no longer exists.")
+
+    def set_item_nutrition(self, item_id, fdc_id, description, kcal, protein, fat, carbs, sodium,
+                           basis="100g", grams_per_each=None, grams_per_ml=None):
+        """Save a USDA food match and its per-100 g numbers on an inventory item."""
+        cur = self.conn.execute(
+            "UPDATE items SET usda_fdc_id=?, usda_description=?, "
+            "nutr_kcal=?, nutr_protein=?, nutr_fat=?, nutr_carbs=?, nutr_sodium=?, "
+            "nutr_basis=?, nutr_grams_per_each=?, nutr_grams_per_ml=? WHERE id=?",
+            (fdc_id, description, kcal, protein, fat, carbs, sodium,
+             basis, grams_per_each, grams_per_ml, item_id),
+        )
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError("That item no longer exists.")
+
+    def clear_item_nutrition(self, item_id):
+        """Clear a purchased item's USDA nutrition link back to blank (not zero)."""
+        cur = self.conn.execute(
+            "UPDATE items SET usda_fdc_id=NULL, usda_description=NULL, "
+            "nutr_kcal=NULL, nutr_protein=NULL, nutr_fat=NULL, nutr_carbs=NULL, "
+            "nutr_sodium=NULL, nutr_basis=NULL, nutr_grams_per_each=NULL, "
+            "nutr_grams_per_ml=NULL WHERE id=?",
+            (item_id,),
+        )
         self.conn.commit()
         if cur.rowcount == 0:
             raise ValueError("That item no longer exists.")

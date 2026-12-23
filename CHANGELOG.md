@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.25-beta (not released) - Nutrition
+
+**Home screen (two-column layout)**
+- Moved the Home menu to a two-column layout with **Nutrition** on the right column
+  (Left: Inventory, Recipe Manager, Cost Cards, Menu, Catering, Prime Cost & P&L;
+  Right: Inventory Count, Order Sheet, Nutrition, Recipe Book, Baker's Percentage,
+  Settings & Backup; Bottom wide: How to Use BrigadeOS).
+
+**Nutrition screen & optional USDA SR Legacy add-on**
+- New **Nutrition** screen listing inventory items with **Nutrition source**,
+  **Numbers are**, **Calories**, **Protein g**, **Fat g**, **Carbs g**, and **Sodium mg**.
+- Blank numbers mean not linked yet (never zero). Includes **All items** / **Not linked yet**
+  filters, live search, **Match or Change USDA Food…**, and **Clear Link**.
+- Purchased items match to USDA FoodData Central SR Legacy (April 2018) via an optional
+  offline add-on (`usda_sr_legacy.db` in `~/BrigadeOS/` or `addons/`). BrigadeOS opens
+  and works normally when the add-on is absent.
+- House-Made items with a linked prep recipe show **From prep recipe** and open that prep
+  recipe directly with **Open Prep Recipe ›** (**Clear Link** is disabled). Their per-100 g
+  numbers are calculated from the prep recipe's raw ingredients divided by finished batch
+  weight (typed yield overrides automatic yield; costing `yield_pct` and cooked yield are
+  never applied; unconvertible lines stay incomplete rather than guessed). A USDA stand-in
+  is allowed only for a House-Made item with no prep recipe.
+
+**Recipe page, Cost Card, and Recipe PDF**
+- Recipe page and Cost Card show a single **Per portion:** nutrition line directly under
+  the dish name (for regular, Prep, and Batch / Catering recipes), with an asterisk when
+  any ingredient is unlinked or cannot be converted to weight.
+- Printed/exported Recipe PDF shows a **NUTRITION PER PORTION** five-card block and an
+  incomplete footnote + ingredient asterisk when any line is missing.
+- Recipe Book, Menu / Menu Mix, Catering, and Catering Quote PDF stay without macros.
+- Nutrition math is completely separate from costing formulas, inventory yield costing,
+  and Prime Cost & P&L.
+
 ## 0.3.24-beta (2026-12-21) - Purchase Log, plain 8-4 shifts, Repeat Week, Windows polish
 
 **Invoices & Purchases (Purchase Log)**
