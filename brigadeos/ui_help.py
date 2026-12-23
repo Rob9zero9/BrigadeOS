@@ -315,6 +315,23 @@ PORTION_STEPS = [
     "as Scale…, with the plan and the date on top.",
 ]
 
+NUTRITION_INTRO = ("Open Nutrition on the Home menu to link your inventory items so "
+                   "Recipe pages, Cost Cards and Recipe PDFs show per-portion calories, protein, "
+                   "fat, carbs and sodium. Blank is not zero. Every item gets its numbers in one "
+                   "of three ways:")
+
+NUTRITION_STEPS = [
+    ("1. Match a USDA food (optional add-on). Pick a purchased item and click Match or Change "
+     "USDA Food… to pull its numbers from the offline USDA SR Legacy list."),
+    ("2. House-Made items with a prep recipe. They calculate automatically from their prep "
+     "recipe's ingredients and finished batch weight. If an ingredient inside the prep recipe "
+     "is missing its link, BrigadeOS shows the numbers it can calculate with an *."),
+    ("3. Enter from Label…. For store brands, specialty spices or items not in USDA, click "
+     "Enter from Label… and copy the serving size and the five numbers (Calories, Total Fat, "
+     "Sodium, Total Carbohydrate, Protein). If the label says \"1 package,\" type the net "
+     "weight from the front of the package."),
+]
+
 HOUSE_INTRO = ("A dish you make in-house, such as a loaf of ciabatta, can become a "
                "House-Made item so other dishes can use it at its real cost.")
 HOUSE_STEPS = [
@@ -581,6 +598,11 @@ class HowToScreen(tk.Frame):
 
         heading("Catering: event costing, quote and packing checklist")
         para(CATERING_INTRO)
+
+        heading("Nutrition: three ways an item gets its numbers")
+        para(NUTRITION_INTRO)
+        for line in NUTRITION_STEPS:
+            para("•  " + line, indent=8)
 
         heading("Example: green beans, from the shelf to the Order Sheet")
         para(EXAMPLE_INTRO)

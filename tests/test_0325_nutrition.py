@@ -338,6 +338,192 @@ class Test0325NutritionMathAndDB(unittest.TestCase):
                 os.environ["BRIGADEOS_USDA_DB"] = old
 
 
+
+    def test_label_conversion_pretzels_crisps_oz_ml_and_missing(self):
+        # 14.1 g pretzel pack ("1 package")
+        p = nutrition.convert_label_to_per_100(14.1, "g", 60, 1, 0.5, 11, 180)
+        self.assertIsNotNone(p)
+        self.assertEqual(p["basis"], "100g")
+        self.assertEqual(p["basis_label"], "per 100 g")
+        self.assertAlmostEqual(p["per_100"]["kcal"], 60 * 100 / 14.1, places=3)
+        self.assertAlmostEqual(p["per_100"]["protein"], 1 * 100 / 14.1, places=3)
+        self.assertAlmostEqual(p["per_100"]["fat"], 0.5 * 100 / 14.1, places=3)
+        self.assertAlmostEqual(p["per_100"]["carbs"], 11 * 100 / 14.1, places=3)
+        self.assertAlmostEqual(p["per_100"]["sodium"], 180 * 100 / 14.1, places=3)
+        self.assertEqual(len(p["math_lines"]), 5)
+        self.assertIn("14.1", p["math_lines"][0])
+
+        # 28 g crisps
+        c = nutrition.convert_label_to_per_100(28, "g", 140, 2, 9, 15, 180)
+        self.assertIsNotNone(c)
+        self.assertAlmostEqual(c["per_100"]["kcal"], 500.0, places=3)
+        self.assertAlmostEqual(c["per_100"]["fat"], 900.0 / 28.0, places=3)
+
+        # oz conversion (1 oz = 28.3495 g)
+        o = nutrition.convert_label_to_per_100(1, "oz", 100, 5, 2, 15, 200)
+        self.assertIsNotNone(o)
+        self.assertEqual(o["basis"], "100g")
+        self.assertAlmostEqual(o["base_amount"], 28.3495, places=4)
+        self.assertAlmostEqual(o["per_100"]["kcal"], 100 * 100 / 28.3495, places=3)
+
+        # mL conversion (per 100 mL)
+        m = nutrition.convert_label_to_per_100(240, "mL", 120, 0, 0, 30, 48)
+        self.assertIsNotNone(m)
+        self.assertEqual(m["basis"], "100mL")
+        self.assertEqual(m["basis_label"], "per 100 mL")
+        self.assertAlmostEqual(m["per_100"]["kcal"], 50.0, places=3)
+        self.assertAlmostEqual(m["per_100"]["sodium"], 20.0, places=3)
+
+        # Missing / invalid serving weight or negative nutrients -> None (never guessed)
+        self.assertIsNone(nutrition.convert_label_to_per_100(None, "g", 60, 1, 0.5, 11, 180))
+        self.assertIsNone(nutrition.convert_label_to_per_100("", "g", 60, 1, 0.5, 11, 180))
+        self.assertIsNone(nutrition.convert_label_to_per_100(0, "g", 60, 1, 0.5, 11, 180))
+        self.assertIsNone(nutrition.convert_label_to_per_100(-10, "g", 60, 1, 0.5, 11, 180))
+        self.assertIsNone(nutrition.convert_label_to_per_100("abc", "g", 60, 1, 0.5, 11, 180))
+        self.assertIsNone(nutrition.convert_label_to_per_100(28, "g", -1, 1, 0.5, 11, 180))
+        self.assertIsNone(nutrition.convert_label_to_per_100(28, "g", None, 1, 0.5, 11, 180))
+
+    def test_label_db_save_reopen_clear_and_ml_recipe(self):
+        pretzels = self.db.add_item({"area": "Dry", "description": "Sample Pretzels", "unit": "ea"})
+        calc = nutrition.convert_label_to_per_100(14.1, "g", 60, 1, 0.5, 11, 180)
+        p100 = calc["per_100"]
+        self.db.set_item_label_nutrition(
+            pretzels, "pkg", "1 package", 14.1, "g",
+            60, 1, 0.5, 11, 180,
+            p100["kcal"], p100["protein"], p100["fat"], p100["carbs"], p100["sodium"],
+            basis="100g", grams_per_each=14.1,
+        )
+        row = self.db.get_item(pretzels)
+        self.assertEqual(row["nutr_source"], "label")
+        self.assertEqual(row["label_serving_mode"], "pkg")
+        self.assertEqual(row["label_serving_text"], "1 package")
+        self.assertAlmostEqual(row["label_serving_weight"], 14.1, places=3)
+        self.assertEqual(row["label_serving_unit"], "g")
+        self.assertAlmostEqual(row["label_kcal"], 60.0, places=3)
+        self.assertIsNone(row["usda_fdc_id"])
+
+        info = nutrition.item_nutrition(self.db, row)
+        self.assertEqual(info["status"], "label")
+        self.assertEqual(info["source_text"], "From label")
+        self.assertEqual(info["display_basis"], "per 100 g")
+        self.assertAlmostEqual(info["display_values"]["kcal"], 60 * 100 / 14.1, places=2)
+
+        # Clear link resets label fields back to None / unlinked
+        self.db.clear_item_nutrition(pretzels)
+        cleared = self.db.get_item(pretzels)
+        self.assertIsNone(cleared["nutr_source"])
+        self.assertIsNone(cleared["label_serving_weight"])
+        self.assertIsNone(cleared["nutr_kcal"])
+        self.assertEqual(nutrition.item_nutrition(self.db, cleared)["status"], "unlinked")
+
+        # mL label item used in a recipe by volume
+        syrup = self.db.add_item({"area": "Dry", "description": "Sample Simple Syrup", "unit": "L"})
+        mcalc = nutrition.convert_label_to_per_100(30, "mL", 60, 0, 0, 15, 0)
+        mp = mcalc["per_100"]
+        self.db.set_item_label_nutrition(
+            syrup, "wt", "30 mL", 30, "mL",
+            60, 0, 0, 15, 0,
+            mp["kcal"], mp["protein"], mp["fat"], mp["carbs"], mp["sodium"],
+            basis="100mL",
+        )
+        sinfo = nutrition.item_nutrition(self.db, self.db.get_item(syrup))
+        self.assertEqual(sinfo["display_basis"], "per 100 mL")
+        self.assertAlmostEqual(sinfo["display_values"]["kcal"], 200.0, places=2)
+        rid = self.db.add_recipe("Sample Drink", portions=1)
+        self.db.add_costed_line(rid, syrup, 50, "mL")
+        rn = nutrition.recipe_nutrition(self.db, rid)
+        self.assertTrue(rn["complete"])
+        self.assertAlmostEqual(rn["per_portion"]["kcal"], 100.0, places=2)
+        self.assertAlmostEqual(rn["per_portion"]["carbs"], 25.0, places=2)
+
+    def test_label_item_inside_prep_recipe_flows_to_dish(self):
+        # Spice blend prep recipe using a USDA salt + a "From label" spice
+        salt = self.db.add_item({"area": "Dry", "description": "Sample Salt", "unit": "kg"})
+        self.db.set_item_nutrition(salt, 200, "Salt, table", 0.0, 0.0, 0.0, 0.0, 38758.0)
+
+        spice = self.db.add_item({"area": "Dry", "description": "Sample House Chili Mix", "unit": "kg"})
+        sc = nutrition.convert_label_to_per_100(10, "g", 30, 1.5, 1.0, 5.0, 100)
+        sp = sc["per_100"]  # 300 kcal, 15 pro, 10 fat, 50 carb, 1000 sod per 100 g
+        self.db.set_item_label_nutrition(
+            spice, "wt", "10 g", 10, "g",
+            30, 1.5, 1.0, 5.0, 100,
+            sp["kcal"], sp["protein"], sp["fat"], sp["carbs"], sp["sodium"],
+            basis="100g",
+        )
+
+        blend_rid = self.db.add_recipe("Sample Taco Seasoning", portions=1, is_prep=1)
+        self.db.add_costed_line(blend_rid, salt, 50, "g")
+        self.db.add_costed_line(blend_rid, spice, 150, "g")
+        blend_hm = self.db.add_item({
+            "area": "House-Made", "description": "Sample Taco Seasoning",
+            "unit": "kg", "recipe_id": blend_rid,
+        })
+
+        # Batch = 200 g: kcal = 1.5 * 300 = 450 -> per 100 g = 225 kcal
+        binfo = nutrition.item_nutrition(self.db, self.db.get_item(blend_hm))
+        self.assertEqual(binfo["status"], "prep")
+        self.assertAlmostEqual(binfo["per_100g"]["kcal"], 225.0, places=2)
+
+        # Dish uses 25 g of the blend (1 portion) -> 225 * 0.25 = 56.25 kcal
+        dish_rid = self.db.add_recipe("Sample Seasoned Skillet", portions=1)
+        self.db.add_costed_line(dish_rid, blend_hm, 25, "g")
+        rn = nutrition.recipe_nutrition(self.db, dish_rid)
+        self.assertTrue(rn["complete"])
+        self.assertAlmostEqual(rn["per_portion"]["kcal"], 56.25, places=2)
+
+    def test_partial_prep_recipe_and_accurate_pdf_note(self):
+        tomato = self.db.add_item({"area": "Dry", "description": "Sample Tomato Paste", "unit": "kg"})
+        self.db.set_item_nutrition(tomato, 300, "Tomato products, canned, paste", 82.0, 4.3, 0.5, 18.9, 59.0)
+        spice = self.db.add_item({"area": "Dry", "description": "Sample Spice Blend", "unit": "kg"})
+        # spice intentionally unlinked
+
+        prep_rid = self.db.add_recipe("Sample House Sauce", portions=1, is_prep=1)
+        self.db.add_costed_line(prep_rid, tomato, 500, "g")
+        self.db.add_costed_line(prep_rid, spice, 10, "g")
+        sauce = self.db.add_item({
+            "area": "House-Made", "description": "Sample House Sauce",
+            "unit": "kg", "recipe_id": prep_rid,
+        })
+
+        # Partial per-100 g uses full known batch weight 510 g (500 g tomato + 10 g unlinked spice)
+        sinfo = nutrition.item_nutrition(self.db, self.db.get_item(sauce))
+        self.assertEqual(sinfo["status"], "prep_incomplete")
+        self.assertIsNotNone(sinfo["per_100g"])
+        self.assertAlmostEqual(sinfo["per_100g"]["kcal"], (5.0 * 82.0) / 510.0 * 100.0, places=2)
+        self.assertEqual(sinfo["missing_items"], ["Sample Spice Blend"])
+
+        # Dish uses beef (400 g) + Sample House Sauce (51 g), 1 portion
+        beef = self.db.add_item({"area": "Freezer", "description": "Sample Beef", "unit": "lb"})
+        self.db.set_item_nutrition(beef, 10, "Beef, ground, 80/20, raw", 254.0, 17.2, 20.0, 0.0, 66.0)
+        dish_rid = self.db.add_recipe("Sample Saucy Burger", portions=1)
+        self.db.add_costed_line(dish_rid, beef, 400, "g")
+        self.db.add_costed_line(dish_rid, sauce, 51, "g")
+
+        rn = nutrition.recipe_nutrition(self.db, dish_rid)
+        self.assertTrue(rn["has_any"])
+        self.assertTrue(rn["incomplete"])
+        # Beef (4 * 254 = 1016) + partial sauce (0.51 * (410/5.1) = 41) = 1057 kcal
+        self.assertAlmostEqual(rn["per_portion"]["kcal"], 1057.0, places=1)
+        self.assertEqual(rn["unlinked_items"], [])
+        self.assertEqual(rn["prep_missing"], [("Sample House Sauce", ["Sample Spice Blend"])])
+
+        note = nutrition.incomplete_note_text(rn)
+        self.assertIn("Sample House Sauce's prep recipe is missing Sample Spice Blend", note)
+        self.assertNotIn("not linked to a USDA food yet", note)
+
+        # Render PDF and verify accurate footnote text
+        fd, pdf_path = tempfile.mkstemp(suffix=".pdf")
+        os.close(fd)
+        try:
+            pdf.recipe_pdf(self.db, dish_rid, pdf_path)
+            raw = open(pdf_path, "rb").read().decode("latin-1", errors="ignore")
+            self.assertIn("Sample House Sauce's prep recipe is missing Sample Spice Blend", raw)
+            self.assertNotIn("Sample House Sauce is not linked to a USDA food yet", raw)
+        finally:
+            if os.path.exists(pdf_path):
+                os.remove(pdf_path)
+
+
 @unittest.skipUnless(_has_display(), "GUI tests need a DISPLAY")
 class Test0325NutritionGUI(unittest.TestCase):
     def test_home_two_columns_and_open_nutrition(self):
@@ -496,6 +682,140 @@ class Test0325NutritionGUI(unittest.TestCase):
                 os.environ.pop("BRIGADEOS_USDA_DB", None)
             else:
                 os.environ["BRIGADEOS_USDA_DB"] = old
+
+
+
+    def test_label_popup_ui_button_states_tags_and_partial_prep_row(self):
+        from unittest.mock import patch
+        from brigadeos.ui_nutrition import NutritionScreen, LabelEntryDialog
+        from brigadeos.ui_help import HowToScreen
+        app, database = _make_app()
+        try:
+            tomato = database.add_item({"area": "Dry", "description": "Sample Tomato Paste", "unit": "kg"})
+            database.set_item_nutrition(tomato, 300, "Tomato paste", 82.0, 4.3, 0.5, 18.9, 59.0)
+            spice = database.add_item({"area": "Dry", "description": "Sample Spice Blend", "unit": "kg"})
+            pretzels = database.add_item({"area": "Dry", "description": "Sample Pretzels", "unit": "ea"})
+
+            prep_rid = database.add_recipe("Sample House Sauce", portions=1, is_prep=1)
+            database.add_costed_line(prep_rid, tomato, 500, "g")
+            database.add_costed_line(prep_rid, spice, 10, "g")
+            sauce = database.add_item({
+                "area": "House-Made", "description": "Sample House Sauce",
+                "unit": "kg", "recipe_id": prep_rid,
+            })
+
+            app.show(NutritionScreen)
+            app.update()
+            scr = app.current
+
+            # 1. Partial prep recipe row shows partial numbers with '*' (not blank)
+            sauce_vals = scr.tree.item(str(sauce), "values")
+            self.assertEqual(sauce_vals[3], "From prep recipe")
+            self.assertTrue(str(sauce_vals[5]).endswith("*"))
+
+            # 2. Label button disabled for House-Made item with prep recipe
+            scr.tree.selection_set(str(sauce))
+            scr._sync_buttons()
+            self.assertEqual(str(scr.label_btn.cget("state")), "disabled")
+
+            # 3. Label button enabled for unlinked item; open popup
+            scr.tree.selection_set(str(pretzels))
+            scr._sync_buttons()
+            self.assertEqual(str(scr.label_btn.cget("state")), "normal")
+            self.assertEqual(scr.label_btn.cget("text"), "Enter from Label…")
+
+            dlg = LabelEntryDialog(scr, database.get_item(pretzels))
+            app.update()
+            # Missing weight -> dashes, "No serving weight yet.", Save Label disabled
+            self.assertEqual(dlg.result_labels["kcal"].cget("text"), "—")
+            self.assertIn("No serving weight yet", dlg.status_lbl.cget("text"))
+            self.assertEqual(str(dlg.save_btn.cget("state")), "disabled")
+
+            # Fill 1 package / 14.1 g pretzels
+            dlg.mode_var.set("pkg")
+            dlg._sync_mode()
+            dlg.serving_text_var.set("1 package")
+            dlg.pkg_val_var.set("14.1")
+            dlg.pkg_unit_var.set("g")
+            dlg.kcal_var.set("60")
+            dlg.fat_var.set("0.5")
+            dlg.carbs_var.set("11")
+            dlg.protein_var.set("1")
+            dlg.sodium_var.set("180")
+            app.update()
+            self.assertEqual(str(dlg.save_btn.cget("state")), "normal")
+            self.assertEqual(dlg.result_labels["kcal"].cget("text"), "425.5")
+            dlg.on_save()
+            app.update()
+
+            # 4. Row now says "From label", normal text (NOT red unlinked tag!), button says "Change Label…"
+            p_vals = scr.tree.item(str(pretzels), "values")
+            p_tags = scr.tree.item(str(pretzels), "tags")
+            self.assertEqual(p_vals[3], "From label")
+            self.assertNotIn("unlinked", p_tags)
+            self.assertNotIn("unlinked_zebra", p_tags)
+            self.assertIn("1 from label", scr.summary_lbl.cget("text"))
+            scr.tree.selection_set(str(pretzels))
+            scr._sync_buttons()
+            self.assertEqual(scr.label_btn.cget("text"), "Change Label…")
+            self.assertEqual(str(scr.clear_btn.cget("state")), "normal")
+
+            # 5. Reopen label popup restores raw typed inputs
+            dlg2 = LabelEntryDialog(scr, database.get_item(pretzels))
+            app.update()
+            self.assertEqual(dlg2.mode_var.get(), "pkg")
+            self.assertEqual(dlg2.serving_text_var.get(), "1 package")
+            self.assertEqual(dlg2.pkg_val_var.get(), "14.1")
+            self.assertEqual(dlg2.kcal_var.get(), "60")
+            dlg2.destroy()
+
+            # 6. Replacing a USDA match with a label asks confirmation
+            scr.tree.selection_set(str(tomato))
+            scr._sync_buttons()
+            dlg3 = LabelEntryDialog(scr, database.get_item(tomato))
+            app.update()
+            dlg3.wt_val_var.set("100")
+            dlg3.kcal_var.set("90")
+            dlg3.fat_var.set("0")
+            dlg3.carbs_var.set("20")
+            dlg3.protein_var.set("4")
+            dlg3.sodium_var.set("50")
+            app.update()
+            with patch("brigadeos.ui_nutrition.confirm", return_value=False) as mock_c:
+                dlg3.on_save()
+                self.assertTrue(mock_c.called)
+            # Declined -> still USDA
+            self.assertEqual(database.get_item(tomato)["nutr_source"], "usda")
+            dlg3.destroy()
+
+            # 7. Clear Link clears a "From label" item back to unlinked
+            scr.tree.selection_set(str(pretzels))
+            scr._sync_buttons()
+            with patch("brigadeos.ui_nutrition.confirm", return_value=True):
+                scr.on_clear()
+            app.update()
+            self.assertEqual(nutrition.item_nutrition(database, database.get_item(pretzels))["status"], "unlinked")
+
+            # 8. How to Use screen renders with Nutrition three-sources note
+            app.show(HowToScreen)
+            app.update()
+            def walk_texts(w):
+                out = []
+                try:
+                    t = str(w.cget("text"))
+                    if t:
+                        out.append(t)
+                except Exception:
+                    pass
+                for c in w.winfo_children():
+                    out.extend(walk_texts(c))
+                return out
+            help_text = " ".join(walk_texts(app.current))
+            self.assertIn("Enter from Label", help_text)
+            self.assertIn("1 package", help_text)
+        finally:
+            app.destroy()
+            database.conn.close()
 
 
 if __name__ == "__main__":

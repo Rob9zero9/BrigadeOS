@@ -62,7 +62,17 @@ CREATE TABLE IF NOT EXISTS {name} (
     nutr_sodium REAL,
     nutr_basis TEXT,
     nutr_grams_per_each REAL,
-    nutr_grams_per_ml REAL
+    nutr_grams_per_ml REAL,
+    nutr_source TEXT,
+    label_serving_mode TEXT,
+    label_serving_text TEXT,
+    label_serving_weight REAL,
+    label_serving_unit TEXT,
+    label_kcal REAL,
+    label_protein REAL,
+    label_fat REAL,
+    label_carbs REAL,
+    label_sodium REAL
 );
 """
 
@@ -878,6 +888,16 @@ class Database:
         ("nutr_basis", "TEXT"),
         ("nutr_grams_per_each", "REAL"),
         ("nutr_grams_per_ml", "REAL"),
+        ("nutr_source", "TEXT"),
+        ("label_serving_mode", "TEXT"),
+        ("label_serving_text", "TEXT"),
+        ("label_serving_weight", "REAL"),
+        ("label_serving_unit", "TEXT"),
+        ("label_kcal", "REAL"),
+        ("label_protein", "REAL"),
+        ("label_fat", "REAL"),
+        ("label_carbs", "REAL"),
+        ("label_sodium", "REAL"),
     )
 
     def add_nutrition_columns(self):
@@ -1052,7 +1072,12 @@ class Database:
         cur = self.conn.execute(
             "UPDATE items SET usda_fdc_id=?, usda_description=?, "
             "nutr_kcal=?, nutr_protein=?, nutr_fat=?, nutr_carbs=?, nutr_sodium=?, "
-            "nutr_basis=?, nutr_grams_per_each=?, nutr_grams_per_ml=? WHERE id=?",
+            "nutr_basis=?, nutr_grams_per_each=?, nutr_grams_per_ml=?, "
+            "nutr_source='usda', "
+            "label_serving_mode=NULL, label_serving_text=NULL, "
+            "label_serving_weight=NULL, label_serving_unit=NULL, "
+            "label_kcal=NULL, label_protein=NULL, label_fat=NULL, "
+            "label_carbs=NULL, label_sodium=NULL WHERE id=?",
             (fdc_id, description, kcal, protein, fat, carbs, sodium,
              basis, grams_per_each, grams_per_ml, item_id),
         )
@@ -1060,13 +1085,45 @@ class Database:
         if cur.rowcount == 0:
             raise ValueError("That item no longer exists.")
 
+    def set_item_label_nutrition(
+        self, item_id, serving_mode, serving_text, serving_weight, serving_unit,
+        label_kcal, label_protein, label_fat, label_carbs, label_sodium,
+        per100_kcal, per100_protein, per100_fat, per100_carbs, per100_sodium,
+        basis="100g", grams_per_each=None,
+    ):
+        """Save nutrition entered from a package label (both raw inputs and per-100 values)."""
+        cur = self.conn.execute(
+            "UPDATE items SET usda_fdc_id=NULL, usda_description=NULL, "
+            "nutr_kcal=?, nutr_protein=?, nutr_fat=?, nutr_carbs=?, nutr_sodium=?, "
+            "nutr_basis=?, nutr_grams_per_each=?, nutr_grams_per_ml=NULL, "
+            "nutr_source='label', "
+            "label_serving_mode=?, label_serving_text=?, "
+            "label_serving_weight=?, label_serving_unit=?, "
+            "label_kcal=?, label_protein=?, label_fat=?, "
+            "label_carbs=?, label_sodium=? WHERE id=?",
+            (
+                per100_kcal, per100_protein, per100_fat, per100_carbs, per100_sodium,
+                basis, grams_per_each,
+                serving_mode, serving_text, serving_weight, serving_unit,
+                label_kcal, label_protein, label_fat, label_carbs, label_sodium,
+                item_id,
+            ),
+        )
+        self.conn.commit()
+        if cur.rowcount == 0:
+            raise ValueError("That item no longer exists.")
+
     def clear_item_nutrition(self, item_id):
-        """Clear a purchased item's USDA nutrition link back to blank (not zero)."""
+        """Clear an item's USDA link or label nutrition back to blank (not zero)."""
         cur = self.conn.execute(
             "UPDATE items SET usda_fdc_id=NULL, usda_description=NULL, "
             "nutr_kcal=NULL, nutr_protein=NULL, nutr_fat=NULL, nutr_carbs=NULL, "
             "nutr_sodium=NULL, nutr_basis=NULL, nutr_grams_per_each=NULL, "
-            "nutr_grams_per_ml=NULL WHERE id=?",
+            "nutr_grams_per_ml=NULL, nutr_source=NULL, "
+            "label_serving_mode=NULL, label_serving_text=NULL, "
+            "label_serving_weight=NULL, label_serving_unit=NULL, "
+            "label_kcal=NULL, label_protein=NULL, label_fat=NULL, "
+            "label_carbs=NULL, label_sodium=NULL WHERE id=?",
             (item_id,),
         )
         self.conn.commit()

@@ -310,11 +310,142 @@ def line_to_grams(item, amount, unit):
     return None
 
 
+# ---- Label Nutrition Conversion (Enter from Label) ----------------------------------
+
+OZ_TO_GRAMS = 28.3495
+
+
+def _fmt_label_num(v):
+    """Format a number cleanly for step-by-step math lines."""
+    return f"{float(v):g}"
+
+
+def _fmt_label_result(v):
+    return f"{float(v):,.1f}"
+
+
+def convert_label_to_per_100(serving_weight, serving_unit, kcal, protein, fat, carbs, sodium):
+    """Convert per-serving Nutrition Facts label values to per 100 g (or per 100 mL).
+
+    Returns None when serving_weight is missing, <= 0, invalid, unit is unsupported,
+    or any nutrient value is missing/negative/invalid (never guesses).
+    """
+    try:
+        sw = float(serving_weight)
+    except (TypeError, ValueError):
+        return None
+    if not (sw > 0) or sw != sw or sw == float("inf"):
+        return None
+
+    unit = (serving_unit or "").strip()
+    if unit not in ("g", "oz", "mL"):
+        return None
+
+    vals = {}
+    for k, raw in (("kcal", kcal), ("protein", protein), ("fat", fat),
+                   ("carbs", carbs), ("sodium", sodium)):
+        try:
+            v = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if v < 0 or v != v or v == float("inf"):
+            return None
+        vals[k] = v
+
+    if unit == "oz":
+        base_amount = sw * OZ_TO_GRAMS
+        basis = "100g"
+        basis_unit = "g"
+        basis_label = "per 100 g"
+        base_disp = f"{base_amount:.2f}".rstrip("0").rstrip(".")
+        scale_note = (
+            f"{_fmt_label_num(sw)} oz × {OZ_TO_GRAMS:g} = {base_disp} g. "
+            f"Scaled from {base_disp} g to 100 g."
+        )
+    elif unit == "mL":
+        base_amount = sw
+        basis = "100mL"
+        basis_unit = "mL"
+        basis_label = "per 100 mL"
+        base_disp = _fmt_label_num(base_amount)
+        scale_note = f"Scaled from the {base_disp} mL serving to 100 mL."
+    else:
+        base_amount = sw
+        basis = "100g"
+        basis_unit = "g"
+        basis_label = "per 100 g"
+        base_disp = _fmt_label_num(base_amount)
+        scale_note = f"Scaled from the {base_disp} g serving to 100 g."
+
+    per_100 = {k: vals[k] * 100.0 / base_amount for k in NUTRIENT_KEYS}
+    math_lines = [
+        f"Calories: {_fmt_label_num(vals['kcal'])} × 100 ÷ {base_disp} = {_fmt_label_result(per_100['kcal'])}",
+        f"Protein: {_fmt_label_num(vals['protein'])} × 100 ÷ {base_disp} = {_fmt_label_result(per_100['protein'])}",
+        f"Fat: {_fmt_label_num(vals['fat'])} × 100 ÷ {base_disp} = {_fmt_label_result(per_100['fat'])}",
+        f"Carbs: {_fmt_label_num(vals['carbs'])} × 100 ÷ {base_disp} = {_fmt_label_result(per_100['carbs'])}",
+        f"Sodium: {_fmt_label_num(vals['sodium'])} × 100 ÷ {base_disp} = {_fmt_label_result(per_100['sodium'])}",
+    ]
+    return {
+        "basis": basis,
+        "basis_unit": basis_unit,
+        "basis_label": basis_label,
+        "base_amount": base_amount,
+        "per_100": per_100,
+        "scale_note": scale_note,
+        "math_lines": math_lines,
+    }
+
+
+def line_to_ml(item, amount, unit):
+    """Convert a recipe line (amount, unit) to mL, or None if not convertible."""
+    if amount is None or not unit:
+        return None
+    try:
+        amt = float(amount)
+    except (TypeError, ValueError):
+        return None
+    if amt <= 0:
+        return None
+    u = units.normalize(unit)
+    if u in units.MILLILITERS:
+        return amt * units.MILLILITERS[u]
+    if item is not None and not rules.is_house_made(item.get("area")):
+        tiers = costing.pack_tiers(item)
+        if tiers and tiers["dim"] == "volume" and u in tiers["per"]:
+            return amt * tiers["per"][u]
+    if u in units.GRAMS and item is not None:
+        g_per_ml = costing.grams_per_ml(item) or item.get("nutr_grams_per_ml")
+        if g_per_ml and float(g_per_ml) > 0:
+            return (amt * units.GRAMS[u]) / float(g_per_ml)
+    return None
+
+
+def line_nutrition_factor(item, info, amount, unit):
+    """Return multiplier (qty / 100.0) for applying info['per_100g'] to a recipe line, or None.
+
+    Handles both per-100 g items (USDA, prep recipes, weight labels) and per-100 mL label items.
+    """
+    if info is None or info.get("per_100g") is None:
+        return None
+    if info.get("status") == "label" and info.get("basis") == "100mL":
+        ml = line_to_ml(item, amount, unit)
+        return (ml / 100.0) if ml is not None else None
+    grams = line_to_grams(item, amount, unit)
+    return (grams / 100.0) if grams is not None else None
+
+
 # ---- Item & Prep-Recipe Nutrition ---------------------------------------------------
+
+def item_has_label(item):
+    """True if this item has nutrition entered from a package label."""
+    if not item:
+        return False
+    return (item.get("nutr_source") == "label") and (item.get("nutr_kcal") is not None)
+
 
 def item_has_usda(item):
     """True if this item has a direct USDA food link saved on its row."""
-    if not item:
+    if not item or item_has_label(item):
         return False
     return (item.get("usda_fdc_id") is not None) or (item.get("nutr_kcal") is not None)
 
@@ -333,10 +464,12 @@ def item_nutrition(db, item, _seen=None):
     """Compute nutrition info for one inventory item.
 
     Returns dict:
-      status:         'linked' | 'prep' | 'prep_incomplete' | 'unlinked'
+      status:         'linked' | 'label' | 'prep' | 'prep_incomplete' | 'unlinked'
       is_prep_linked: bool (True for House-Made item with a linked prep recipe)
-      source_text:    USDA description, 'From prep recipe', or ''
+      source_text:    USDA description, 'From label', 'From prep recipe', or ''
+      basis:          '100g' | '100mL' | 'ea' | ''
       per_100g:       dict(kcal, protein, fat, carbs, sodium) or None
+                      (for 100mL label items, holds the per-100 mL values)
       display_basis:  'per 100 g' | 'per 100 mL' | 'per each' | ''
       display_values: dict(kcal, protein, fat, carbs, sodium) scaled to display_basis, or None
       missing_items:  list of item names missing/unconvertible inside a prep recipe
@@ -351,22 +484,40 @@ def item_nutrition(db, item, _seen=None):
                 "status": "prep",
                 "is_prep_linked": True,
                 "source_text": "From prep recipe",
+                "basis": "100g",
                 "per_100g": prep["per_100g"],
                 "display_basis": "per 100 g",
                 "display_values": dict(prep["per_100g"]),
                 "missing_items": [],
             }
+        partial = prep["per_100g"]
         return {
             "status": "prep_incomplete",
             "is_prep_linked": True,
             "source_text": "From prep recipe",
-            "per_100g": None,
+            "basis": "100g",
+            "per_100g": partial,
             "display_basis": "per 100 g",
-            "display_values": None,
+            "display_values": dict(partial) if partial is not None else None,
             "missing_items": prep["missing_items"],
         }
 
-    # Purchased item, OR House-Made item with NO prep recipe (USDA stand-in allowed)
+    # Purchased item, OR House-Made item with NO prep recipe: label entry or USDA match
+    if item_has_label(item):
+        per_100 = {k: item.get(f"nutr_{k}") for k in NUTRIENT_KEYS}
+        basis = item.get("nutr_basis") or "100g"
+        display_basis = "per 100 mL" if basis == "100mL" else "per 100 g"
+        return {
+            "status": "label",
+            "is_prep_linked": False,
+            "source_text": "From label",
+            "basis": basis,
+            "per_100g": per_100,
+            "display_basis": display_basis,
+            "display_values": dict(per_100),
+            "missing_items": [],
+        }
+
     if item_has_usda(item):
         per_100g = {k: item.get(f"nutr_{k}") for k in NUTRIENT_KEYS}
         basis = item.get("nutr_basis") or "100g"
@@ -389,6 +540,7 @@ def item_nutrition(db, item, _seen=None):
             "status": "linked",
             "is_prep_linked": False,
             "source_text": item.get("usda_description") or "USDA food",
+            "basis": basis,
             "per_100g": per_100g,
             "display_basis": display_basis,
             "display_values": display_values,
@@ -399,6 +551,7 @@ def item_nutrition(db, item, _seen=None):
         "status": "unlinked",
         "is_prep_linked": False,
         "source_text": "",
+        "basis": "",
         "per_100g": None,
         "display_basis": "",
         "display_values": None,
@@ -409,13 +562,17 @@ def item_nutrition(db, item, _seen=None):
 def prep_recipe_per_100g(db, recipe_id, _seen=None):
     """Calculate a prep recipe's nutrition per 100 g of finished batch weight.
 
-    - Converts every costed ingredient line to grams (raw, no yield_pct).
-    - Sums their nutrition.
+    - Converts every costed ingredient line to grams (raw, no yield_pct) or mL for
+      per-100 mL label items.
+    - Sums the nutrition of all ingredients that have numbers.
     - Finished batch weight: typed yield (if yield_is_manual and weight unit) overrides
-      automatic yield (sum of ingredient grams).
-    - If ANY line is unlinked, has an incomplete prep recipe, or cannot convert to grams,
-      or if the recipe has no costed lines or batch weight cannot be determined in grams,
-      complete=False and per_100g=None (never guessed).
+      automatic yield (sum of grams of all lines whose weight in grams is known,
+      including unlinked lines whose unit is weight).
+    - When at least one ingredient contributed and batch weight is known, returns
+      per_100g with partial numbers and complete=False (plus missing_items) if any
+      line was unlinked, incomplete, or unconvertible.
+    - Returns per_100g=None only when no ingredient contributed or batch weight
+      cannot be determined.
     """
     seen = set(_seen or ())
     if recipe_id in seen:
@@ -435,6 +592,11 @@ def prep_recipe_per_100g(db, recipe_id, _seen=None):
     auto_grams = 0.0
     missing = []
     complete = True
+    contributed = False
+
+    def _add_missing(name):
+        if name and name not in missing:
+            missing.append(name)
 
     for ln in lines:
         item = db.get_item(ln["item_id"])
@@ -442,18 +604,33 @@ def prep_recipe_per_100g(db, recipe_id, _seen=None):
             complete = False
             continue
         grams = line_to_grams(item, ln["amount"], ln["unit"])
+        if grams is not None:
+            auto_grams += grams
         info = item_nutrition(db, item, _seen=seen)
-        if grams is None or info["per_100g"] is None:
+        factor = line_nutrition_factor(item, info, ln["amount"], ln["unit"])
+
+        if info["per_100g"] is None or factor is None:
             complete = False
-            name = item["description"]
-            if name not in missing:
-                missing.append(name)
+            if info["is_prep_linked"] and info["missing_items"]:
+                for m in info["missing_items"]:
+                    _add_missing(m)
+            else:
+                _add_missing(item["description"])
             continue
-        auto_grams += grams
+
+        if info["status"] == "prep_incomplete":
+            complete = False
+            if info["missing_items"]:
+                for m in info["missing_items"]:
+                    _add_missing(m)
+            else:
+                _add_missing(item["description"])
+
+        contributed = True
         for k in NUTRIENT_KEYS:
             v = info["per_100g"].get(k)
             if v is not None:
-                totals[k] += (grams / 100.0) * v
+                totals[k] += factor * v
                 has_val[k] = True
 
     # Determine finished batch weight in grams: typed yield overrides automatic yield.
@@ -465,10 +642,11 @@ def prep_recipe_per_100g(db, recipe_id, _seen=None):
         else:
             # Typed yield is not a weight unit -> cannot compute per-100g weight accurately
             complete = False
+            batch_grams = None
     else:
         batch_grams = auto_grams if auto_grams > 0 else None
 
-    if not complete or not batch_grams or batch_grams <= 0:
+    if not contributed or not batch_grams or batch_grams <= 0:
         return {
             "complete": False,
             "per_100g": None,
@@ -481,10 +659,10 @@ def prep_recipe_per_100g(db, recipe_id, _seen=None):
         for k in NUTRIENT_KEYS
     }
     return {
-        "complete": True,
+        "complete": complete,
         "per_100g": per_100g,
         "batch_grams": batch_grams,
-        "missing_items": [],
+        "missing_items": [] if complete else missing,
     }
 
 
@@ -502,9 +680,10 @@ def recipe_nutrition(db, recipe_id):
       portions:            float
       linked_count:        int
       total_count:         int
-      missing_items:       list[str] (unlinked or unconvertible item names, in order)
-      unlinked_items:      list[str] (items missing USDA/prep link)
-      unconvertible_items: list[str] (linked items whose line unit couldn't convert to weight)
+      missing_items:       list[str] (unlinked, incomplete-prep, or unconvertible item names)
+      unlinked_items:      list[str] (purchased items missing USDA/label link)
+      prep_missing:        list[tuple[str, list[str]]] ((house_made_name, missing_ingredients))
+      unconvertible_items: list[str] (linked items whose line unit couldn't convert)
       incomplete_line_ids: set[int]
     """
     recipe = db.get_recipe(recipe_id)
@@ -523,8 +702,11 @@ def recipe_nutrition(db, recipe_id):
     totals = {k: 0.0 for k in NUTRIENT_KEYS}
     has_val = {k: False for k in NUTRIENT_KEYS}
     linked_count = 0
+    contributed_count = 0
     missing_items = []
     unlinked_items = []
+    prep_missing = []
+    prep_missing_seen = set()
     unconvertible_items = []
     incomplete_line_ids = set()
 
@@ -535,6 +717,28 @@ def recipe_nutrition(db, recipe_id):
             continue
         name = item["description"]
         info = item_nutrition(db, item)
+
+        if info["is_prep_linked"] and info["status"] == "prep_incomplete":
+            incomplete_line_ids.add(ln["id"])
+            if name not in missing_items:
+                missing_items.append(name)
+            if name not in prep_missing_seen:
+                prep_missing_seen.add(name)
+                prep_missing.append((name, list(info.get("missing_items") or [])))
+            if info["per_100g"] is not None:
+                factor = line_nutrition_factor(item, info, ln["amount"], ln["unit"])
+                if factor is None:
+                    if name not in unconvertible_items:
+                        unconvertible_items.append(name)
+                else:
+                    contributed_count += 1
+                    for k in NUTRIENT_KEYS:
+                        v = info["per_100g"].get(k)
+                        if v is not None:
+                            totals[k] += factor * v
+                            has_val[k] = True
+            continue
+
         if info["per_100g"] is None:
             incomplete_line_ids.add(ln["id"])
             if name not in missing_items:
@@ -542,23 +746,26 @@ def recipe_nutrition(db, recipe_id):
             if name not in unlinked_items:
                 unlinked_items.append(name)
             continue
-        grams = line_to_grams(item, ln["amount"], ln["unit"])
-        if grams is None:
+
+        factor = line_nutrition_factor(item, info, ln["amount"], ln["unit"])
+        if factor is None:
             incomplete_line_ids.add(ln["id"])
             if name not in missing_items:
                 missing_items.append(name)
             if name not in unconvertible_items:
                 unconvertible_items.append(name)
             continue
+
         linked_count += 1
+        contributed_count += 1
         for k in NUTRIENT_KEYS:
             v = info["per_100g"].get(k)
             if v is not None:
-                totals[k] += (grams / 100.0) * v
+                totals[k] += factor * v
                 has_val[k] = True
 
     total_count = len(lines)
-    has_any = linked_count > 0
+    has_any = contributed_count > 0
     complete = (total_count > 0) and (len(incomplete_line_ids) == 0)
     incomplete = (total_count > 0) and (len(incomplete_line_ids) > 0)
     per_portion = (
@@ -575,6 +782,7 @@ def recipe_nutrition(db, recipe_id):
         "total_count": total_count,
         "missing_items": missing_items,
         "unlinked_items": unlinked_items,
+        "prep_missing": prep_missing,
         "unconvertible_items": unconvertible_items,
         "incomplete_line_ids": incomplete_line_ids,
     }
@@ -636,12 +844,19 @@ def incomplete_note_text(nutr):
     if not nutr or not nutr["incomplete"]:
         return ""
     unlinked = nutr.get("unlinked_items") or []
+    prep_missing = nutr.get("prep_missing") or []
     unconv = nutr.get("unconvertible_items") or []
     parts = []
     if unlinked:
         names = ", ".join(unlinked)
         verb = "is" if len(unlinked) == 1 else "are"
         parts.append(f"{names} {verb} not linked to a USDA food yet")
+    for hm_name, missing_list in prep_missing:
+        if missing_list:
+            mnames = ", ".join(missing_list)
+            parts.append(f"{hm_name}'s prep recipe is missing {mnames}")
+        else:
+            parts.append(f"{hm_name}'s prep recipe is incomplete")
     if unconv:
         names = ", ".join(unconv)
         parts.append(f"{names} could not be converted to weight")

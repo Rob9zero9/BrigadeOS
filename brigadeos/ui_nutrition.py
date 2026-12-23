@@ -1,11 +1,11 @@
 # BrigadeOS - free chef recipe and costing app.
 # Copyright (C) 2026 Brigade Open Source contributors.
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
-"""Nutrition screen and USDA SR Legacy food matcher (0.3.25-beta)."""
+"""Nutrition screen, USDA SR Legacy food matcher, and Enter from Label dialog (0.3.25-beta)."""
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
-from . import nutrition, rules
+from . import nutrition
 from .ui_common import (
     BG, CHARCOAL, LOW_FG, STEEL, ZEBRA_BG, ZEBRA_TAG,
     StripedTreeview, center_dialog, confirm, focus_list, modal,
@@ -28,7 +28,7 @@ COLUMNS = [
 
 
 class NutritionScreen(tk.Frame):
-    """Inventory nutrition table: match purchased items to USDA SR Legacy, or open prep recipes."""
+    """Inventory nutrition table: match purchased items to USDA, enter from label, or open prep recipes."""
 
     def __init__(self, parent, app):
         super().__init__(parent, bg=BG, padx=14, pady=12)
@@ -64,7 +64,7 @@ class NutritionScreen(tk.Frame):
         self.search_entry = tk.Entry(bar, textvariable=self.search_var, font=(f, 10),
                                      width=32, relief="solid", bd=1)
         self.search_entry.pack(side="left", padx=(6, 10))
-        tk.Label(bar, text="Inventory item or USDA food", font=(f, 9), fg=STEEL,
+        tk.Label(bar, text="Inventory item or nutrition source", font=(f, 9), fg=STEEL,
                  bg=BG).pack(side="left")
 
         self.unlinked_btn = ttk.Button(
@@ -83,13 +83,15 @@ class NutritionScreen(tk.Frame):
         # Footer notes (packed bottom first so they never get pushed off screen)
         notes = tk.Frame(self, bg=BG)
         notes.pack(side="bottom", fill="x", pady=(6, 0))
-        tk.Label(notes, text="* Not linked yet: blank is not zero.",
+        tk.Label(notes, text="* Not linked yet or incomplete prep recipe: blank is not zero.",
                  font=(f, 9), fg=LOW_FG, bg=BG, anchor="w").pack(fill="x")
         tk.Label(notes, text="House-Made items get their nutrition from their prep recipe.",
                  font=(f, 9), fg=STEEL, bg=BG, anchor="w").pack(fill="x")
         tk.Label(
             notes,
-            text="Pick a row. Click Open Prep Recipe › for a House-Made item, or Match or Change USDA Food… for a purchased item.",
+            text=("Pick a row. Click Open Prep Recipe › for a House-Made item, or Match or "
+                  "Change USDA Food… for a purchased item. If a purchased item is not in USDA, "
+                  "click Enter from Label…."),
             font=(f, 9), fg=STEEL, bg=BG, anchor="w",
         ).pack(fill="x")
 
@@ -106,6 +108,11 @@ class NutritionScreen(tk.Frame):
             command=self.on_clear, style="Small.TButton", width=0,
         )
         self.clear_btn.pack(side="left")
+        self.label_btn = ttk.Button(
+            actions, text="Enter from Label…",
+            command=self.on_label, style="Small.TButton", width=0,
+        )
+        self.label_btn.pack(side="left", padx=(8, 0))
         self.summary_lbl = tk.Label(actions, text="", font=(f, 9), fg=STEEL, bg=BG)
         self.summary_lbl.pack(side="right")
 
@@ -152,8 +159,12 @@ class NutritionScreen(tk.Frame):
             return []
         if info["is_prep_linked"]:
             return [("Open Prep Recipe ›", self.on_primary)]
-        entries = [("Match or Change USDA Food…", self.on_primary)]
-        if info["status"] == "linked":
+        label_txt = "Change Label…" if info["status"] == "label" else "Enter from Label…"
+        entries = [
+            ("Match or Change USDA Food…", self.on_primary),
+            (label_txt, self.on_label),
+        ]
+        if info["status"] in ("linked", "label"):
             entries.append(("Clear Link", self.on_clear))
         return entries
 
@@ -180,6 +191,7 @@ class NutritionScreen(tk.Frame):
 
         n_all = len(items)
         n_linked = sum(1 for info in self._info_by_id.values() if info["status"] == "linked")
+        n_label = sum(1 for info in self._info_by_id.values() if info["status"] == "label")
         n_prep = sum(1 for info in self._info_by_id.values() if info["is_prep_linked"])
         n_unlinked = sum(1 for info in self._info_by_id.values() if info["status"] == "unlinked")
 
@@ -188,7 +200,8 @@ class NutritionScreen(tk.Frame):
         self.all_btn.config(text=f"{all_prefix}All items ({n_all})")
         self.unlinked_btn.config(text=f"{unl_prefix}Not linked yet ({n_unlinked})")
         self.summary_lbl.config(
-            text=f"{n_linked} linked · {n_prep} from prep recipe · {n_unlinked} not linked yet"
+            text=(f"{n_linked} linked · {n_label} from label · "
+                  f"{n_prep} from prep recipe · {n_unlinked} not linked yet")
         )
 
         q = self.search_var.get().strip().lower()
@@ -214,11 +227,17 @@ class NutritionScreen(tk.Frame):
                        if info["status"] == "linked" else info["source_text"])
                 basis = info["display_basis"]
                 if vals is not None:
-                    kcal = nutrition.fmt_kcal(vals["kcal"])
-                    pro = nutrition.fmt_macro(vals["protein"])
-                    fat = nutrition.fmt_macro(vals["fat"])
-                    carb = nutrition.fmt_macro(vals["carbs"])
-                    sod = nutrition.fmt_sodium(vals["sodium"])
+                    star = "*" if info["status"] == "prep_incomplete" else ""
+                    kcal = (f"{nutrition.fmt_kcal(vals['kcal'])}{star}"
+                            if vals["kcal"] is not None else "")
+                    pro = (f"{nutrition.fmt_macro(vals['protein'])}{star}"
+                           if vals["protein"] is not None else "")
+                    fat = (f"{nutrition.fmt_macro(vals['fat'])}{star}"
+                           if vals["fat"] is not None else "")
+                    carb = (f"{nutrition.fmt_macro(vals['carbs'])}{star}"
+                            if vals["carbs"] is not None else "")
+                    sod = (f"{nutrition.fmt_sodium(vals['sodium'])}{star}"
+                           if vals["sodium"] is not None else "")
                 else:
                     kcal = pro = fat = carb = sod = ""
 
@@ -253,13 +272,18 @@ class NutritionScreen(tk.Frame):
         if not item or not info:
             self.primary_btn.config(text="Match or Change USDA Food…", state="disabled")
             self.clear_btn.config(state="disabled")
+            self.label_btn.config(text="Enter from Label…", state="disabled")
             return
         if info["is_prep_linked"]:
             self.primary_btn.config(text="Open Prep Recipe ›", state="normal")
             self.clear_btn.config(state="disabled")
+            self.label_btn.config(text="Enter from Label…", state="disabled")
         else:
             self.primary_btn.config(text="Match or Change USDA Food…", state="normal")
-            self.clear_btn.config(state="normal" if info["status"] == "linked" else "disabled")
+            can_clear = info["status"] in ("linked", "label")
+            self.clear_btn.config(state="normal" if can_clear else "disabled")
+            lbl_txt = "Change Label…" if info["status"] == "label" else "Enter from Label…"
+            self.label_btn.config(text=lbl_txt, state="normal")
 
     def on_primary(self):
         item, info = self._selected()
@@ -273,20 +297,404 @@ class NutritionScreen(tk.Frame):
             return
         USDAMatchDialog(self, item)
 
+    def on_label(self):
+        item, info = self._selected()
+        if not item or not info or info["is_prep_linked"]:
+            return
+        LabelEntryDialog(self, item)
+
     def on_clear(self):
         item, info = self._selected()
         if not item or not info:
             return
-        if info["is_prep_linked"] or info["status"] != "linked":
+        if info["is_prep_linked"] or info["status"] not in ("linked", "label"):
             return
+        kind = "label nutrition" if info["status"] == "label" else "USDA food link"
         if not confirm(
             self, "Clear nutrition link",
-            f"Clear the USDA food link for '{item['description']}'?\n\n"
+            f"Clear the {kind} for '{item['description']}'?\n\n"
             "Its nutrition numbers will go back to blank (not zero).",
         ):
             return
         self.app.db.clear_item_nutrition(item["id"])
         self.refresh(select_id=item["id"])
+
+
+class LabelEntryDialog(tk.Toplevel):
+    """Enter or edit per-serving Nutrition Facts label numbers for an inventory item."""
+
+    def __init__(self, screen, item):
+        super().__init__(screen)
+        self.screen = screen
+        self.app = screen.app
+        self.item = item
+        self._calc = None
+        f = self.app.family
+        is_edit = nutrition.item_has_label(item)
+        title_verb = "Change Label" if is_edit else "Enter from Label"
+        self.title(f"{title_verb} — {item['description']}")
+        self.configure(bg=BG)
+        self.geometry("900x610")
+
+        body = tk.Frame(self, bg=BG, padx=16, pady=12)
+        body.pack(fill="both", expand=True)
+
+        tk.Label(
+            body,
+            text=f"Item: {item['description']} ({item['area']}, unit: {item['unit']})",
+            font=(f, 12, "bold"), fg=CHARCOAL, bg=BG, anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            body,
+            text=("Copy the Nutrition Facts label as printed. "
+                  "BrigadeOS works out the per 100 g numbers. You do not do the math."),
+            font=(f, 10), fg=STEEL, bg=BG, anchor="w",
+        ).pack(fill="x", pady=(2, 10))
+
+        # Footer packed bottom first so buttons never get pushed off
+        foot = tk.Frame(body, bg=BG)
+        foot.pack(side="bottom", fill="x", pady=(10, 0))
+        ttk.Button(foot, text="Cancel", command=self.destroy,
+                   style="Small.TButton", width=0).pack(side="right")
+        self.save_btn = ttk.Button(foot, text="Save Label", command=self.on_save,
+                                   style="Small.TButton", width=0)
+        self.save_btn.pack(side="right", padx=(0, 8))
+
+        cols = tk.Frame(body, bg=BG)
+        cols.pack(fill="both", expand=True)
+
+        # ---------- Left: Nutrition Facts panel ----------
+        outer = tk.Frame(cols, bg="black", padx=2, pady=2)
+        outer.pack(side="left", anchor="n")
+        nf = tk.Frame(outer, bg="white", padx=10, pady=6)
+        nf.pack()
+
+        tk.Label(nf, text="Nutrition Facts", font=(f, 24, "bold"),
+                 fg="black", bg="white", anchor="w").pack(fill="x")
+        tk.Frame(nf, bg="black", height=1).pack(fill="x", pady=(2, 4))
+
+        def rule(h, pady=(3, 3)):
+            tk.Frame(nf, bg="black", height=h).pack(fill="x", pady=pady)
+
+        def make_entry(parent, var, width=7, justify="right"):
+            return tk.Entry(
+                parent, textvariable=var, width=width, justify=justify,
+                font=(f, 11), relief="solid", bd=1,
+                highlightthickness=1, highlightbackground="#9AA3AB",
+                highlightcolor="#3B6EA5",
+            )
+
+        # Initial values when reopening a saved label
+        saved_mode = item.get("label_serving_mode") if is_edit else None
+        if saved_mode not in ("wt", "pkg"):
+            saved_mode = "wt"
+        saved_unit = item.get("label_serving_unit") if is_edit else "g"
+        if saved_unit not in ("g", "oz", "mL"):
+            saved_unit = "g"
+
+        def _fmt_init(v):
+            if v is None:
+                return ""
+            return f"{float(v):g}"
+
+        saved_wt = _fmt_init(item.get("label_serving_weight")) if is_edit else ""
+
+        # Serving size as printed
+        r = tk.Frame(nf, bg="white")
+        r.pack(fill="x")
+        tk.Label(r, text="Serving size as printed", font=(f, 10, "bold"),
+                 fg="black", bg="white").pack(side="left")
+        self.serving_text_var = tk.StringVar(
+            value=(item.get("label_serving_text") or "") if is_edit else ""
+        )
+        make_entry(r, self.serving_text_var, width=16, justify="left").pack(side="right")
+
+        self.mode_var = tk.StringVar(value=saved_mode)
+        rb1 = tk.Radiobutton(
+            nf, text="The Serving Line Gives a Weight (g, oz, or mL)",
+            variable=self.mode_var, value="wt", command=self._sync_mode,
+            font=(f, 10), bg="white", fg="black", activebackground="white",
+            anchor="w", highlightthickness=0,
+        )
+        rb1.pack(fill="x", pady=(6, 0))
+        w1 = tk.Frame(nf, bg="white")
+        w1.pack(fill="x", padx=(26, 0))
+        tk.Label(w1, text="Serving weight", font=(f, 10),
+                 fg="black", bg="white").pack(side="left")
+        self.wt_unit_var = tk.StringVar(value=saved_unit if saved_mode == "wt" else "g")
+        self.wt_unit_cb = ttk.Combobox(
+            w1, textvariable=self.wt_unit_var, values=["g", "oz", "mL"],
+            width=4, state="readonly", font=(f, 10),
+        )
+        self.wt_unit_cb.pack(side="right")
+        self.wt_val_var = tk.StringVar(value=saved_wt if saved_mode == "wt" else "")
+        self.wt_entry = make_entry(w1, self.wt_val_var)
+        self.wt_entry.pack(side="right", padx=(0, 4))
+
+        rb2 = tk.Radiobutton(
+            nf, text='The Serving Line Says "1 Package" (or 1 Bag, 1 Pouch)',
+            variable=self.mode_var, value="pkg", command=self._sync_mode,
+            font=(f, 10), bg="white", fg="black", activebackground="white",
+            anchor="w", highlightthickness=0,
+        )
+        rb2.pack(fill="x", pady=(6, 0))
+        w2 = tk.Frame(nf, bg="white")
+        w2.pack(fill="x", padx=(26, 0))
+        tk.Label(w2, text="Net weight from the front", font=(f, 10),
+                 fg="black", bg="white").pack(side="left")
+        self.pkg_unit_var = tk.StringVar(value=saved_unit if saved_mode == "pkg" else "g")
+        self.pkg_unit_cb = ttk.Combobox(
+            w2, textvariable=self.pkg_unit_var, values=["g", "oz", "mL"],
+            width=4, state="readonly", font=(f, 10),
+        )
+        self.pkg_unit_cb.pack(side="right")
+        self.pkg_val_var = tk.StringVar(value=saved_wt if saved_mode == "pkg" else "")
+        self.pkg_entry = make_entry(w2, self.pkg_val_var)
+        self.pkg_entry.pack(side="right", padx=(0, 4))
+        tk.Label(
+            nf, text="If the front shows both oz and g, type the grams.",
+            font=(f, 9), fg=STEEL, bg="white", anchor="w",
+        ).pack(fill="x", padx=(26, 0))
+
+        rule(8, (6, 2))
+        r = tk.Frame(nf, bg="white")
+        r.pack(fill="x")
+        tk.Label(r, text="Calories", font=(f, 18, "bold"),
+                 fg="black", bg="white").pack(side="left")
+        self.kcal_var = tk.StringVar(value=_fmt_init(item.get("label_kcal")) if is_edit else "")
+        make_entry(r, self.kcal_var).pack(side="right")
+
+        rule(4, (2, 2))
+        self.fat_var = tk.StringVar(value=_fmt_init(item.get("label_fat")) if is_edit else "")
+        self.sodium_var = tk.StringVar(value=_fmt_init(item.get("label_sodium")) if is_edit else "")
+        self.carbs_var = tk.StringVar(value=_fmt_init(item.get("label_carbs")) if is_edit else "")
+        self.protein_var = tk.StringVar(value=_fmt_init(item.get("label_protein")) if is_edit else "")
+
+        for name, var, unit in (
+            ("Total Fat", self.fat_var, "g"),
+            ("Total Carbohydrate", self.carbs_var, "g"),
+            ("Protein", self.protein_var, "g"),
+            ("Sodium", self.sodium_var, "mg"),
+        ):
+            r = tk.Frame(nf, bg="white")
+            r.pack(fill="x", pady=2)
+            tk.Label(r, text=name, font=(f, 11, "bold"),
+                     fg="black", bg="white").pack(side="left")
+            tk.Label(r, text=unit, font=(f, 11), fg="black", bg="white",
+                     width=3, anchor="w").pack(side="right")
+            make_entry(r, var).pack(side="right", padx=(0, 4))
+            rule(1, (1, 1))
+
+        tk.Label(
+            nf,
+            text="Leave off saturated fat, fiber, sugars, and vitamins.\nBrigadeOS does not use them.",
+            font=(f, 9), fg=STEEL, bg="white", anchor="w", justify="left",
+        ).pack(fill="x", pady=(4, 2))
+
+        # ---------- Right: Saved as preview ----------
+        right = tk.Frame(cols, bg=BG, padx=18)
+        right.pack(side="left", fill="both", expand=True, anchor="n")
+        tk.Label(right, text="Saved as", font=(f, 13, "bold"),
+                 fg=CHARCOAL, bg=BG, anchor="w").pack(fill="x")
+
+        card = tk.Frame(right, bg="white", highlightbackground="#C9CED3",
+                        highlightthickness=1, padx=12, pady=8)
+        card.pack(fill="x", pady=(6, 8))
+        hdr = tk.Frame(card, bg="white")
+        hdr.pack(fill="x")
+        tk.Label(hdr, text="Nutrition source: From label", font=(f, 10, "bold"),
+                 fg=CHARCOAL, bg="white").pack(side="left")
+        self.basis_lbl = tk.Label(hdr, text="per 100 g", font=(f, 10),
+                                  fg=STEEL, bg="white")
+        self.basis_lbl.pack(side="right")
+        tk.Frame(card, bg="#C9CED3", height=1).pack(fill="x", pady=(6, 4))
+
+        self.result_labels = {}
+        for key, label_txt in (
+            ("kcal", "Calories"),
+            ("protein", "Protein g"),
+            ("fat", "Fat g"),
+            ("carbs", "Carbs g"),
+            ("sodium", "Sodium mg"),
+        ):
+            r = tk.Frame(card, bg="white")
+            r.pack(fill="x", pady=1)
+            tk.Label(r, text=label_txt, font=(f, 11),
+                     fg=CHARCOAL, bg="white").pack(side="left")
+            val_lbl = tk.Label(r, text="—", font=(f, 12, "bold"),
+                               fg=STEEL, bg="white")
+            val_lbl.pack(side="right")
+            self.result_labels[key] = val_lbl
+
+        self.status_lbl = tk.Label(right, text="", font=(f, 10, "bold"),
+                                   fg=CHARCOAL, bg=BG, anchor="w", justify="left",
+                                   wraplength=360)
+        self.status_lbl.pack(fill="x")
+        self.math_lbl = tk.Label(right, text="", font=(f, 9), fg=STEEL, bg=BG,
+                                 anchor="w", justify="left", wraplength=360)
+        self.math_lbl.pack(fill="x", pady=(2, 8))
+        self.hint_lbl = tk.Label(right, text="", font=(f, 9), fg=STEEL, bg=BG,
+                                 anchor="w", justify="left", wraplength=360)
+        self.hint_lbl.pack(fill="x")
+
+        # Live recalculation on any input change
+        for v in (
+            self.wt_val_var, self.wt_unit_var,
+            self.pkg_val_var, self.pkg_unit_var,
+            self.kcal_var, self.fat_var, self.carbs_var,
+            self.protein_var, self.sodium_var,
+        ):
+            v.trace_add("write", lambda *_: self._recalc())
+
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self._sync_mode()
+        center_dialog(self, self.app)
+        modal(self, self.app)
+
+    def _active_weight_and_unit(self):
+        if self.mode_var.get() == "pkg":
+            return self.pkg_val_var.get().strip(), self.pkg_unit_var.get().strip()
+        return self.wt_val_var.get().strip(), self.wt_unit_var.get().strip()
+
+    def _sync_mode(self):
+        is_pkg = (self.mode_var.get() == "pkg")
+        if is_pkg:
+            self.wt_entry.config(state="disabled")
+            self.wt_unit_cb.config(state="disabled")
+            self.pkg_entry.config(state="normal")
+            self.pkg_unit_cb.config(state="readonly")
+        else:
+            self.wt_entry.config(state="normal")
+            self.wt_unit_cb.config(state="readonly")
+            self.pkg_entry.config(state="disabled")
+            self.pkg_unit_cb.config(state="disabled")
+        self._recalc()
+
+    @staticmethod
+    def _parse_num(raw):
+        txt = (raw or "").strip().replace(",", "")
+        if not txt:
+            return None
+        try:
+            v = float(txt)
+        except ValueError:
+            return None
+        if v != v or v == float("inf") or v == float("-inf"):
+            return None
+        return v
+
+    def _recalc(self):
+        raw_wt, unit = self._active_weight_and_unit()
+        basis_txt = "per 100 mL" if unit == "mL" else "per 100 g"
+        self.basis_lbl.config(text=basis_txt)
+
+        sw = self._parse_num(raw_wt)
+        if sw is None or sw <= 0:
+            self._calc = None
+            for lbl in self.result_labels.values():
+                lbl.config(text="—", fg=STEEL)
+            self.status_lbl.config(text="No serving weight yet.", fg=LOW_FG,
+                                   font=(self.app.family, 10, "bold"))
+            if self.mode_var.get() == "pkg":
+                self.math_lbl.config(
+                    text=("Type the net weight from the front of the package.\n"
+                          "If it is not printed, weigh one unopened package.\n\n"
+                          "BrigadeOS will not guess the weight. Until then, Save Label stays off,\n"
+                          "this item stays Not linked yet * and its numbers stay blank."),
+                    fg=CHARCOAL,
+                )
+            else:
+                self.math_lbl.config(
+                    text=("Type the serving weight in g, oz, or mL.\n\n"
+                          "BrigadeOS will not guess the weight. Until then, Save Label stays off,\n"
+                          "this item stays Not linked yet * and its numbers stay blank."),
+                    fg=CHARCOAL,
+                )
+            self.hint_lbl.config(text="")
+            self.save_btn.config(state="disabled")
+            return
+
+        kcal = self._parse_num(self.kcal_var.get())
+        protein = self._parse_num(self.protein_var.get())
+        fat = self._parse_num(self.fat_var.get())
+        carbs = self._parse_num(self.carbs_var.get())
+        sodium = self._parse_num(self.sodium_var.get())
+
+        calc = nutrition.convert_label_to_per_100(
+            sw, unit, kcal, protein, fat, carbs, sodium
+        )
+        if calc is None:
+            self._calc = None
+            for lbl in self.result_labels.values():
+                lbl.config(text="—", fg=STEEL)
+            self.status_lbl.config(
+                text="Type all five numbers from the label.",
+                fg=CHARCOAL, font=(self.app.family, 10, "bold"),
+            )
+            self.math_lbl.config(
+                text="Use 0 if the label says 0. Numbers cannot be negative.",
+                fg=STEEL,
+            )
+            self.hint_lbl.config(text="")
+            self.save_btn.config(state="disabled")
+            return
+
+        self._calc = {
+            "mode": self.mode_var.get(),
+            "serving_text": self.serving_text_var.get().strip(),
+            "serving_weight": sw,
+            "serving_unit": unit,
+            "raw": {"kcal": kcal, "protein": protein, "fat": fat, "carbs": carbs, "sodium": sodium},
+            "calc": calc,
+        }
+        self.basis_lbl.config(text=calc["basis_label"])
+        for k, lbl in self.result_labels.items():
+            lbl.config(text=f"{calc['per_100'][k]:,.1f}", fg=CHARCOAL)
+        self.status_lbl.config(
+            text=calc["scale_note"], fg=CHARCOAL, font=(self.app.family, 10),
+        )
+        self.math_lbl.config(text="\n".join(calc["math_lines"]), fg=STEEL)
+        self.hint_lbl.config(
+            text="Check these against the label before saving.\nSaving marks this item From label."
+        )
+        self.save_btn.config(state="normal")
+
+    def on_save(self):
+        if not self._calc:
+            return
+        if nutrition.item_has_usda(self.item):
+            if not confirm(
+                self, "Replace USDA food match",
+                f"'{self.item['description']}' is currently matched to a USDA food.\n\n"
+                "Replace that USDA match with these label numbers?",
+            ):
+                return
+        d = self._calc
+        calc = d["calc"]
+        p100 = calc["per_100"]
+        raw = d["raw"]
+        g_each = calc["base_amount"] if (d["mode"] == "pkg" and calc["basis"] == "100g") else None
+        self.app.db.set_item_label_nutrition(
+            self.item["id"],
+            serving_mode=d["mode"],
+            serving_text=d["serving_text"],
+            serving_weight=d["serving_weight"],
+            serving_unit=d["serving_unit"],
+            label_kcal=raw["kcal"],
+            label_protein=raw["protein"],
+            label_fat=raw["fat"],
+            label_carbs=raw["carbs"],
+            label_sodium=raw["sodium"],
+            per100_kcal=p100["kcal"],
+            per100_protein=p100["protein"],
+            per100_fat=p100["fat"],
+            per100_carbs=p100["carbs"],
+            per100_sodium=p100["sodium"],
+            basis=calc["basis"],
+            grams_per_each=g_each,
+        )
+        self.destroy()
+        self.screen.refresh(select_id=self.item["id"])
 
 
 class USDAMatchDialog(tk.Toplevel):
@@ -320,6 +728,7 @@ class USDAMatchDialog(tk.Toplevel):
             ).pack(fill="x", pady=(10, 14))
             ttk.Button(body, text="Close", command=self.destroy,
                        style="Small.TButton", width=0).pack(side="right")
+            self.bind("<Escape>", lambda _e: self.destroy())
             center_dialog(self, self.app)
             modal(self, self.app)
             return
@@ -436,6 +845,13 @@ class USDAMatchDialog(tk.Toplevel):
         food = self._results.get(fid)
         if not food:
             return
+        if nutrition.item_has_label(self.item):
+            if not confirm(
+                self, "Replace label numbers",
+                f"'{self.item['description']}' currently uses nutrition entered from a label.\n\n"
+                "Replace those label numbers with this USDA food?",
+            ):
+                return
         portions = nutrition.get_usda_portions(fid, self.app.db)
         g_each, g_ml = nutrition.infer_portion_weights(portions)
         basis = nutrition.default_basis_for_item(self.item, g_each, g_ml)
