@@ -960,6 +960,66 @@ class Test0325InventoryNutritionSection(unittest.TestCase):
             app.destroy()
             database.conn.close()
 
+    def test_match_dialog_opens_with_empty_search_box(self):
+        from brigadeos.ui import ItemDialog
+        from brigadeos.ui_nutrition import NutritionScreen, USDAMatchDialog
+        hint = "Type a few letters to search USDA foods."
+
+        def check_opens_empty(m, name):
+            app = m.winfo_toplevel()
+            app.update()
+            self.assertEqual(m.q_var.get(), "")
+            self.assertEqual(m.q_entry.get(), "")
+            self.assertEqual(len(m.tree.get_children()), 0)
+            self.assertEqual(m.portion_lbl.cget("text"), hint)
+            self.assertIn(name, m.title())
+            item_lines = [w.cget("text") for w in m.winfo_children()[0].winfo_children()
+                          if w.winfo_class() == "Label"]
+            self.assertTrue(any(str(t).startswith("Item: " + name) for t in item_lines),
+                            item_lines)
+            # Typing a few letters still lists foods right away
+            m.q_var.set("yogu")
+            app.update()
+            self.assertGreater(len(m.tree.get_children()), 0)
+            m.q_var.set("")
+            app.update()
+            self.assertEqual(len(m.tree.get_children()), 0)
+            self.assertEqual(m.portion_lbl.cget("text"), hint)
+            m.destroy()
+            app.update()
+
+        app, database = _make_app()
+        try:
+            name = "Sample Greek Yoghurt"
+            iid = database.add_item({"area": "Cold", "description": name, "unit": "ea"})
+
+            # From the Nutrition screen
+            app.show(NutritionScreen)
+            app.update()
+            check_opens_empty(USDAMatchDialog(app.current, database.get_item(iid)), name)
+
+            # From Inventory > Edit Item
+            dlg = ItemDialog(app, "Cold", database.get_item(iid), lambda: None)
+            app.update()
+            check_opens_empty(
+                USDAMatchDialog(dlg, dlg._nutrition_item(), on_chosen=dlg._nutrition_dialog_done),
+                name)
+            dlg.destroy()
+            app.update()
+
+            # From Inventory > Add Item (not saved yet)
+            add = ItemDialog(app, "Cold", None, lambda: None)
+            app.update()
+            add.v["description"].set(name)
+            check_opens_empty(
+                USDAMatchDialog(add, add._nutrition_item(), on_chosen=add._nutrition_dialog_done),
+                name)
+            add.destroy()
+            self.assertEqual(len(database.list_items()), 1)
+        finally:
+            app.destroy()
+            database.conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

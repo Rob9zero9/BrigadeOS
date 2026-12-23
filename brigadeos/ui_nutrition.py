@@ -776,10 +776,10 @@ class USDAMatchDialog(tk.Toplevel):
         srow = tk.Frame(body, bg=BG)
         srow.pack(fill="x", pady=(0, 8))
         tk.Label(srow, text="Search USDA:", font=(f, 10), fg=CHARCOAL, bg=BG).pack(side="left")
-        initial_q = (item["description"] or "").strip()
-        if initial_q.lower().startswith("sample "):
-            initial_q = initial_q[7:].strip()
-        self.q_var = tk.StringVar(value=initial_q)
+        # The search box starts empty, so the window never opens on
+        # "No matches found" for a full item name. The item name stays
+        # visible in the window title and the "Item:" line above.
+        self.q_var = tk.StringVar(value="")
         self.q_entry = tk.Entry(srow, textvariable=self.q_var, font=(f, 10),
                                 width=40, relief="solid", bd=1)
         self.q_entry.pack(side="left", padx=(6, 8), fill="x", expand=True)
