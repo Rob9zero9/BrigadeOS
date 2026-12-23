@@ -818,5 +818,148 @@ class Test0325NutritionGUI(unittest.TestCase):
             database.conn.close()
 
 
+class Test0325InventoryNutritionSection(unittest.TestCase):
+    """Inventory Add / Edit Item nutrition section, Nutrition right-click menu,
+    and Match USDA Food search-as-you-type."""
+
+    def _pick_first(self, dlg):
+        kids = dlg.tree.get_children()
+        self.assertTrue(kids)
+        dlg.tree.selection_set(kids[0])
+        dlg.use_selected()
+
+    def test_add_item_saves_nutrition_together_with_item(self):
+        from brigadeos.ui import ItemDialog
+        from brigadeos.ui_nutrition import USDAMatchDialog
+        app, database = _make_app()
+        try:
+            saved = []
+            dlg = ItemDialog(app, "Cold", None, lambda: saved.append(True))
+            app.update()
+            self.assertEqual(dlg.nutr_btn.cget("text"), "+  Nutrition")
+            self.assertFalse(dlg.nutr_panel.winfo_ismapped())
+            dlg.v["description"].set("Sample Greek Yoghurt")
+            dlg.toggle_nutrition()
+            app.update()
+            self.assertEqual(dlg.nutr_btn.cget("text"), "\u2212  Nutrition")
+            self.assertEqual(dlg.nutr_source.cget("text"), "Not linked yet *")
+            self.assertFalse(dlg.nutr_clear_btn.winfo_manager() == "pack")
+            self.assertEqual(dlg.nutr_label_btn.cget("text"), "Enter from Label\u2026")
+            self.assertIn("saved together", dlg.nutr_note.cget("text"))
+            m = USDAMatchDialog(dlg, dlg._nutrition_item(), on_chosen=dlg._nutrition_dialog_done)
+            app.update()
+            m.q_var.set("yogurt greek plain")
+            app.update()
+            self._pick_first(m)
+            app.update()
+            self.assertTrue(dlg.nutr_source.cget("text").lower().startswith("yogurt, greek"))
+            self.assertEqual(database.list_items(), [])   # nothing saved before Save
+            dlg.save()
+            app.update()
+            self.assertEqual(saved, [True])
+            items = database.list_items()
+            self.assertEqual(len(items), 1)
+            info = nutrition.item_nutrition(database, items[0])
+            self.assertEqual(info["status"], "linked")
+        finally:
+            app.destroy()
+            database.conn.close()
+
+    def test_edit_item_holds_nutrition_until_save_and_cancel_discards(self):
+        from unittest.mock import patch
+        from brigadeos.ui import ItemDialog
+        app, database = _make_app()
+        try:
+            iid = database.add_item({"area": "Dry", "description": "Sample Cheddar", "unit": "lb"})
+            h = nutrition.search_usda("cheese cheddar sharp sliced", database, limit=1)[0]
+            database.set_item_nutrition(iid, h["fdc_id"], h["description"], h["kcal"],
+                                        h["protein"], h["fat"], h["carbs"], h["sodium"])
+            dlg = ItemDialog(app, "Dry", database.get_item(iid), lambda: None)
+            app.update()
+            self.assertEqual(dlg.nutr_src_lbl.cget("text"), h["description"])
+            dlg.toggle_nutrition()
+            app.update()
+            self.assertEqual(dlg.nutr_src_lbl.cget("text"), "")
+            self.assertEqual(dlg.nutr_cells["kcal"].cget("text"), nutrition.fmt_kcal(h["kcal"]))
+            self.assertEqual(dlg.nutr_clear_btn.winfo_manager(), "pack")
+            with patch("brigadeos.ui.confirm", return_value=True):
+                dlg.nutrition_clear()
+            app.update()
+            self.assertEqual(dlg.nutr_source.cget("text"), "Not linked yet *")
+            self.assertEqual(nutrition.item_nutrition(database, database.get_item(iid))["status"],
+                             "linked")
+            dlg.destroy()   # Cancel: the clear is thrown away
+            self.assertEqual(nutrition.item_nutrition(database, database.get_item(iid))["status"],
+                             "linked")
+
+            dlg = ItemDialog(app, "Dry", database.get_item(iid), lambda: None)
+            with patch("brigadeos.ui.confirm", return_value=True):
+                dlg.nutrition_clear()
+            dlg.save()
+            app.update()
+            self.assertEqual(nutrition.item_nutrition(database, database.get_item(iid))["status"],
+                             "unlinked")
+        finally:
+            app.destroy()
+            database.conn.close()
+
+    def test_house_made_prep_recipe_shows_from_prep_recipe_without_label_button(self):
+        from brigadeos.ui import ItemDialog
+        app, database = _make_app()
+        try:
+            t = database.add_item({"area": "Dry", "description": "Sample Tomato Paste", "unit": "kg"})
+            database.set_item_nutrition(t, 300, "Tomato paste", 82.0, 4.3, 0.5, 18.9, 59.0)
+            rid = database.add_recipe("Sample House Sauce", portions=1, is_prep=1)
+            database.add_costed_line(rid, t, 500, "g")
+            s = database.add_item({"area": "House-Made", "description": "Sample House Sauce",
+                                   "unit": "kg", "recipe_id": rid})
+            dlg = ItemDialog(app, "House-Made", database.get_item(s), lambda: None)
+            dlg.toggle_nutrition()
+            app.update()
+            self.assertTrue(dlg.nutr_btn.winfo_ismapped())
+            self.assertEqual(dlg.nutr_source.cget("text"), "From prep recipe")
+            self.assertNotEqual(dlg.nutr_label_btn.winfo_manager(), "pack")
+            self.assertNotEqual(dlg.nutr_match_btn.winfo_manager(), "pack")
+            dlg.destroy()
+        finally:
+            app.destroy()
+            database.conn.close()
+
+    def test_nutrition_right_click_menu_and_usda_search_as_you_type(self):
+        from brigadeos.ui_nutrition import NutritionScreen, USDAMatchDialog
+        app, database = _make_app()
+        try:
+            a = database.add_item({"area": "Dry", "description": "Sample Macaroni", "unit": "kg"})
+            b = database.add_item({"area": "Cold", "description": "Sample Greek Yoghurt", "unit": "ea"})
+            h = nutrition.search_usda("cheese cheddar", database, limit=1)[0]
+            database.set_item_nutrition(b, h["fdc_id"], h["description"], h["kcal"],
+                                        h["protein"], h["fat"], h["carbs"], h["sodium"])
+            app.show(NutritionScreen)
+            app.update()
+            scr = app.current
+            labels_a = [e[0] for e in scr.tree._menu_entries(str(a))]
+            self.assertEqual(labels_a, ["Match or Change USDA Food\u2026", "Enter from Label\u2026"])
+            labels_b = [e[0] for e in scr.tree._menu_entries(str(b))]
+            self.assertIn("Clear Link", labels_b)
+            self.assertEqual(scr.tree._menu_entries(""), [])
+
+            m = USDAMatchDialog(scr, database.get_item(a))
+            app.update()
+            m.q_var.set("yogu")
+            app.update()
+            self.assertGreater(len(m.tree.get_children()), 0)
+            m.q_var.set("")
+            app.update()
+            self.assertEqual(len(m.tree.get_children()), 0)
+            m.q_var.set("potato russet")
+            m.do_search()
+            app.update()
+            self.assertGreater(len(m.tree.get_children()), 0)
+            m.destroy()
+        finally:
+            app.destroy()
+            database.conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()

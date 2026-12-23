@@ -12,6 +12,7 @@ from .db import Database
 from .labels import title_case  # noqa: F401
 from .ui_common import StripedTreeview, hop_button  # noqa: F401
 from .ui_common import set_heading  # noqa: F401
+from . import ui_common
 from .ui_common import center_dialog
 from .ui_common import (closed_type_to_jump, parse_number, ALLERGEN_FG, BG, CHARCOAL, DISABLED_FG, LOW_BG, LOW_FG, STEEL,
                         focus_list, install_keys, keep_selection, modal, money_text, release_grab,
@@ -984,6 +985,23 @@ class ItemDialog(tk.Toplevel):
                                            parent=self.drawer))
         self.purchased_rows.append((self.drawer_btn, self.drawer))
 
+        # 0.3.25: collapsible Nutrition section under the yield drawer (Inventory is the master).
+        # Choices are held here and written together with the item when Save is clicked.
+        self._nutr_pending = None      # None = unchanged, ("clear", None), ("usda"/"label", data)
+        self.nutr_open = tk.BooleanVar(value=False)
+        self.nutr_head = tk.Frame(self.body, bg=BG)
+        self.nutr_head.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(2, 2))
+        self.nutr_btn = ttk.Button(self.nutr_head, text="+  Nutrition",
+                                   command=self.toggle_nutrition, style="Small.TButton")
+        self.nutr_btn.pack(side="left")
+        self.nutr_src_lbl = tk.Label(self.nutr_head, text="", bg=BG, fg=STEEL,
+                                     font=(app.family, 10))
+        self.nutr_src_lbl.pack(side="left", padx=(10, 0))
+        self.row += 1
+        self._build_nutrition_panel()
+        self.nutr_panel.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(2, 4))
+        self.row += 1
+
         self.note = tk.Label(self.body, bg=BG, fg=STEEL, font=(app.family, 10), justify="left")
         self.note.grid(row=self.row, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.row += 1
@@ -997,6 +1015,7 @@ class ItemDialog(tk.Toplevel):
         self.toggle()
         self.show_preview()
         self.apply_drawer()
+        self.refresh_nutrition()
         modal(self, app)
 
 
@@ -1228,6 +1247,201 @@ class ItemDialog(tk.Toplevel):
         else:
             self.drawer.grid_remove()
 
+    # ---------------- 0.3.25: Nutrition section on Add / Edit Item ----------------
+    NUTR_COLS = [
+        ("kcal", "Calories"), ("protein", "Protein g"), ("fat", "Fat g"),
+        ("carbs", "Carbs g"), ("sodium", "Sodium mg"),
+    ]
+
+    def _build_nutrition_panel(self):
+        f = self.app.family
+        p = self.nutr_panel = tk.Frame(self.body, bg=BG)
+        tk.Label(p, text="Nutrition source", bg=BG, fg=CHARCOAL,
+                 font=(f, 10)).grid(row=0, column=0, sticky="w", padx=(0, 14), pady=2)
+        self.nutr_source = tk.Label(p, text="", bg=BG, fg=CHARCOAL, font=(f, 10), anchor="w")
+        self.nutr_source.grid(row=0, column=1, columnspan=5, sticky="w", pady=2)
+        self._nutr_low = LOW_FG
+
+        tbl = tk.Frame(p, bg="#9AA3AB", padx=1, pady=1)
+        tbl.grid(row=1, column=0, columnspan=6, sticky="w", pady=(2, 6))
+        heads = ["Per 100 g"] + [h for _k, h in self.NUTR_COLS]
+        self.nutr_cells = {}
+        for c, h in enumerate(heads):
+            tk.Label(tbl, text=h, bg="#E4E8EC", fg=CHARCOAL, font=(f, 9, "bold"),
+                     width=14 if c == 0 else 11, padx=4, pady=2,
+                     anchor="w" if c == 0 else "center").grid(
+                row=0, column=c, sticky="nsew", padx=(0, 1), pady=(0, 1))
+        tk.Label(tbl, text="", bg="white", width=14).grid(row=1, column=0, sticky="nsew",
+                                                         padx=(0, 1))
+        for c, (k, _h) in enumerate(self.NUTR_COLS, 1):
+            lab = tk.Label(tbl, text="", bg="white", fg=CHARCOAL, font=(f, 10), width=11,
+                           pady=2)
+            lab.grid(row=1, column=c, sticky="nsew", padx=(0, 1) if c < 5 else 0)
+            self.nutr_cells[k] = lab
+
+        brow = tk.Frame(p, bg=BG)
+        brow.grid(row=2, column=0, columnspan=6, sticky="w", pady=(2, 0))
+        self.nutr_match_btn = ttk.Button(brow, text="Match or Change USDA Food…",
+                                         command=self.nutrition_match, style="Small.TButton",
+                                         width=0)
+        self.nutr_match_btn.pack(side="left")
+        self.nutr_clear_btn = ttk.Button(brow, text="Clear Link", command=self.nutrition_clear,
+                                         style="Small.TButton", width=0)
+        self.nutr_clear_btn.pack(side="left", padx=(8, 0))
+        self.nutr_label_btn = ttk.Button(brow, text="Enter from Label…",
+                                         command=self.nutrition_label, style="Small.TButton",
+                                         width=0)
+        self.nutr_label_btn.pack(side="left", padx=(8, 0))
+        self.nutr_note = tk.Label(
+            p, bg=BG, fg=STEEL, font=(f, 9), anchor="w", justify="left",
+            text=("Pick a USDA food or enter the label now. Nutrition is saved together "
+                  "with the item when you click Save."))
+        self.nutr_note.grid(row=3, column=0, columnspan=6, sticky="w", pady=(4, 0))
+
+    def _nutrition_item(self):
+        """The item as it stands in this window, with any nutrition choice not yet saved."""
+        it = dict(self.item) if self.item else {}
+        it["description"] = self.v["description"].get().strip() or it.get("description") or ""
+        it["area"] = self.v["area"].get()
+        it["unit"] = self.v["unit"].get()
+        it["recipe_id"] = (self.linked_recipe_id()
+                           if rules.is_house_made(it["area"]) else None)
+        pend = self._nutr_pending
+        if pend is not None:
+            kind, d = pend
+            for k in ("usda_fdc_id", "usda_description", "nutr_kcal", "nutr_protein",
+                      "nutr_fat", "nutr_carbs", "nutr_sodium", "nutr_basis",
+                      "nutr_grams_per_each", "nutr_grams_per_ml", "nutr_source",
+                      "label_serving_mode", "label_serving_text", "label_serving_weight",
+                      "label_serving_unit"):
+                it[k] = None
+            if kind == "usda":
+                it.update({
+                    "usda_fdc_id": d["fdc_id"], "usda_description": d["description"],
+                    "nutr_kcal": d["kcal"], "nutr_protein": d["protein"],
+                    "nutr_fat": d["fat"], "nutr_carbs": d["carbs"],
+                    "nutr_sodium": d["sodium"], "nutr_basis": d["basis"],
+                    "nutr_grams_per_each": d["grams_per_each"],
+                    "nutr_grams_per_ml": d["grams_per_ml"], "nutr_source": "usda",
+                })
+            elif kind == "label":
+                it.update({
+                    "nutr_kcal": d["per100_kcal"], "nutr_protein": d["per100_protein"],
+                    "nutr_fat": d["per100_fat"], "nutr_carbs": d["per100_carbs"],
+                    "nutr_sodium": d["per100_sodium"], "nutr_basis": d["basis"],
+                    "nutr_grams_per_each": d["grams_per_each"], "nutr_source": "label",
+                    "label_serving_mode": d["serving_mode"],
+                    "label_serving_text": d["serving_text"],
+                    "label_serving_weight": d["serving_weight"],
+                    "label_serving_unit": d["serving_unit"],
+                })
+        return it
+
+    def toggle_nutrition(self):
+        self.nutr_open.set(not self.nutr_open.get())
+        self.refresh_nutrition()
+
+    def refresh_nutrition(self):
+        if not hasattr(self, "nutr_panel"):
+            return
+        from . import nutrition
+        info = nutrition.item_nutrition(self.app.db, self._nutrition_item())
+        status = info["status"]
+        if status == "unlinked":
+            src = "Not linked yet *"
+        elif status == "linked":
+            src = info["source_text"]
+        else:
+            src = info["source_text"]
+        open_ = self.nutr_open.get()
+        self.nutr_btn.config(text="−  Nutrition" if open_ else "+  Nutrition")
+        self.nutr_src_lbl.config(text="" if open_ else src)
+        self.nutr_source.config(text=src, fg=self._nutr_low if status == "unlinked" else CHARCOAL)
+        vals = info["per_100g"]
+        for k, lab in self.nutr_cells.items():
+            v = vals.get(k) if vals else None
+            if v is None:
+                lab.config(text="")
+            elif k == "kcal":
+                lab.config(text=nutrition.fmt_kcal(v))
+            elif k == "sodium":
+                lab.config(text=nutrition.fmt_sodium(v))
+            else:
+                lab.config(text=nutrition.fmt_macro(v))
+        prep = info["is_prep_linked"]
+        if prep:
+            self.nutr_match_btn.pack_forget()
+            self.nutr_clear_btn.pack_forget()
+            self.nutr_label_btn.pack_forget()
+        else:
+            self.nutr_match_btn.pack(side="left")
+            linked = status in ("linked", "label")
+            if linked:
+                self.nutr_clear_btn.pack(side="left", padx=(8, 0))
+            else:
+                self.nutr_clear_btn.pack_forget()
+            self.nutr_label_btn.config(
+                text="Change Label…" if status == "label" else "Enter from Label…")
+            self.nutr_label_btn.pack(side="left", padx=(8, 0))
+        if self.item is None and not prep:
+            self.nutr_note.grid()
+        else:
+            self.nutr_note.grid_remove()
+        if open_:
+            self.nutr_panel.grid()
+        else:
+            self.nutr_panel.grid_remove()
+
+    def _nutrition_dialog_done(self, kind, data):
+        self._nutr_pending = (kind, data)
+        self.refresh_nutrition()
+
+    def _open_nutrition_dialog(self, cls):
+        dlg = cls(self, self._nutrition_item(), on_chosen=self._nutrition_dialog_done)
+        self.wait_window(dlg)
+        if self.winfo_exists() and not ui_common.HEADLESS_DIALOGS:
+            try:
+                self.grab_set()
+            except tk.TclError:
+                pass
+
+    def nutrition_match(self):
+        from .ui_nutrition import USDAMatchDialog
+        self._open_nutrition_dialog(USDAMatchDialog)
+
+    def nutrition_label(self):
+        from .ui_nutrition import LabelEntryDialog
+        self._open_nutrition_dialog(LabelEntryDialog)
+
+    def nutrition_clear(self):
+        from . import nutrition
+        it = self._nutrition_item()
+        info = nutrition.item_nutrition(self.app.db, it)
+        if info["is_prep_linked"] or info["status"] not in ("linked", "label"):
+            return
+        kind = "label nutrition" if info["status"] == "label" else "USDA food link"
+        if not confirm(
+            self, "Clear nutrition link",
+            f"Clear the {kind} for '{it['description']}'?\n\n"
+            "Its nutrition numbers will go back to blank (not zero) when you click Save.",
+        ):
+            return
+        self._nutr_pending = ("clear", None)
+        self.refresh_nutrition()
+
+    def _save_pending_nutrition(self, item_id):
+        pend = self._nutr_pending
+        if pend is None or item_id is None:
+            return
+        kind, d = pend
+        if kind == "clear":
+            self.app.db.clear_item_nutrition(item_id)
+        elif kind == "usda":
+            self.app.db.set_item_nutrition(item_id, **d)
+        elif kind == "label":
+            self.app.db.set_item_label_nutrition(item_id, **d)
+        self._nutr_pending = None
+
     def combo_in(self, fr, key, values):
         unit_combo(fr, self.v[key], values, width=8).pack(side="left", padx=(8, 0))
 
@@ -1274,6 +1488,7 @@ class ItemDialog(tk.Toplevel):
         self.show_pour()
         self.show_preview()
         self.apply_drawer()
+        self.refresh_nutrition()
         if house:
             if hasattr(self, "preview"):
                 self.preview.grid_remove()
@@ -1364,11 +1579,14 @@ class ItemDialog(tk.Toplevel):
         try:
             if self.item:
                 self.app.db.update_item(self.item["id"], data)
+                saved_id = self.item["id"]
             else:
-                self.app.db.add_item(data)
+                saved_id = self.app.db.add_item(data)
         except ValueError as e:
             messagebox.showerror("Cannot save", str(e), parent=self)
             return
+        # 0.3.25: nutrition chosen in this window is saved together with the item.
+        self._save_pending_nutrition(saved_id)
         self.destroy()
         self.on_saved()
 

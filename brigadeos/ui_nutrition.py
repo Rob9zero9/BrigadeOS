@@ -153,9 +153,19 @@ class NutritionScreen(tk.Frame):
         self.filter_mode = mode
         self.refresh()
 
-    def _context_menu_entries(self):
-        item, info = self._selected()
-        if not item:
+    def _context_menu_entries(self, iid=None):
+        # row_menu passes the row under the mouse ('' on empty space) and selects it first.
+        if iid is not None and not iid:
+            return []
+        if iid:
+            try:
+                key = int(iid)
+            except ValueError:
+                return []
+            item, info = self._items_by_id.get(key), self._info_by_id.get(key)
+        else:
+            item, info = self._selected()
+        if not item or not info:
             return []
         if info["is_prep_linked"]:
             return [("Open Prep Recipe ›", self.on_primary)]
@@ -323,11 +333,12 @@ class NutritionScreen(tk.Frame):
 class LabelEntryDialog(tk.Toplevel):
     """Enter or edit per-serving Nutrition Facts label numbers for an inventory item."""
 
-    def __init__(self, screen, item):
+    def __init__(self, screen, item, on_chosen=None):
         super().__init__(screen)
         self.screen = screen
         self.app = screen.app
         self.item = item
+        self.on_chosen = on_chosen   # Inventory item window: keep the label until Save
         self._calc = None
         f = self.app.family
         is_edit = nutrition.item_has_label(item)
@@ -674,6 +685,27 @@ class LabelEntryDialog(tk.Toplevel):
         p100 = calc["per_100"]
         raw = d["raw"]
         g_each = calc["base_amount"] if (d["mode"] == "pkg" and calc["basis"] == "100g") else None
+        if self.on_chosen is not None:
+            self.on_chosen("label", dict(
+                serving_mode=d["mode"],
+                serving_text=d["serving_text"],
+                serving_weight=d["serving_weight"],
+                serving_unit=d["serving_unit"],
+                label_kcal=raw["kcal"],
+                label_protein=raw["protein"],
+                label_fat=raw["fat"],
+                label_carbs=raw["carbs"],
+                label_sodium=raw["sodium"],
+                per100_kcal=p100["kcal"],
+                per100_protein=p100["protein"],
+                per100_fat=p100["fat"],
+                per100_carbs=p100["carbs"],
+                per100_sodium=p100["sodium"],
+                basis=calc["basis"],
+                grams_per_each=g_each,
+            ))
+            self.destroy()
+            return
         self.app.db.set_item_label_nutrition(
             self.item["id"],
             serving_mode=d["mode"],
@@ -700,11 +732,12 @@ class LabelEntryDialog(tk.Toplevel):
 class USDAMatchDialog(tk.Toplevel):
     """Search the optional USDA SR Legacy add-on and assign a food match to an inventory item."""
 
-    def __init__(self, screen, item):
+    def __init__(self, screen, item, on_chosen=None):
         super().__init__(screen)
         self.screen = screen
         self.app = screen.app
         self.item = item
+        self.on_chosen = on_chosen   # Inventory item window: keep the match until Save
         self._results = {}
         f = self.app.family
         self.title(f"Match USDA Food — {item['description']}")
@@ -753,6 +786,9 @@ class USDAMatchDialog(tk.Toplevel):
         ttk.Button(srow, text="Search", command=self.do_search,
                    style="Small.TButton", width=0).pack(side="left")
         self.q_entry.bind("<Return>", lambda _e: self.do_search())
+        # Update the list as the user types, like the Nutrition screen search.
+        # The Search button and Enter still work the same way.
+        self.q_var.trace_add("write", lambda *_: self.do_search())
 
         # Bottom buttons first so table never pushes them off
         foot = tk.Frame(body, bg=BG)
@@ -796,7 +832,8 @@ class USDAMatchDialog(tk.Toplevel):
 
     def do_search(self):
         q = self.q_var.get().strip()
-        hits = nutrition.search_usda(q, self.app.db, limit=100)
+        # A blank box shows no foods (not the first 100 of the list).
+        hits = nutrition.search_usda(q, self.app.db, limit=100) if q else []
         self._results = {h["fdc_id"]: h for h in hits}
         self.tree.delete(*self.tree.get_children())
         for idx, h in enumerate(hits, 1):
@@ -823,7 +860,10 @@ class USDAMatchDialog(tk.Toplevel):
         sel = self.tree.selection()
         if not sel:
             self.use_btn.config(state="disabled")
-            self.portion_lbl.config(text="No matches found. Try fewer or simpler words.")
+            if not self.q_var.get().strip():
+                self.portion_lbl.config(text="Type a few letters to search USDA foods.")
+            else:
+                self.portion_lbl.config(text="No matches found. Try fewer or simpler words.")
             return
         self.use_btn.config(state="normal")
         fid = int(sel[0])
@@ -855,6 +895,21 @@ class USDAMatchDialog(tk.Toplevel):
         portions = nutrition.get_usda_portions(fid, self.app.db)
         g_each, g_ml = nutrition.infer_portion_weights(portions)
         basis = nutrition.default_basis_for_item(self.item, g_each, g_ml)
+        if self.on_chosen is not None:
+            self.on_chosen("usda", dict(
+                fdc_id=food["fdc_id"],
+                description=food["description"],
+                kcal=food["kcal"],
+                protein=food["protein"],
+                fat=food["fat"],
+                carbs=food["carbs"],
+                sodium=food["sodium"],
+                basis=basis,
+                grams_per_each=g_each,
+                grams_per_ml=g_ml,
+            ))
+            self.destroy()
+            return
         self.app.db.set_item_nutrition(
             self.item["id"],
             food["fdc_id"],

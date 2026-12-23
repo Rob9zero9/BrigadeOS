@@ -2,6 +2,24 @@
 
 ## 0.3.25-beta (not released) - Nutrition
 
+**Inventory item nutrition section (test build 2)**
+- **Add Item** and **Edit Item** get a collapsible **+ Nutrition** row under
+  **+ Yield %, Label Net Weight & Drained Weight**. Collapsed, it shows the nutrition source
+  in grey beside it. Expanded, it shows **Nutrition source**, the per 100 g **Calories**,
+  **Protein g**, **Fat g**, **Carbs g**, and **Sodium mg** (display only), and
+  **Match or Change USDA Food…**, **Clear Link** (only when linked or from label), and
+  **Enter from Label…**, using the same popups as the Nutrition screen.
+- On **Add Item**, nutrition can be picked before the first save. One **Save** saves the item
+  and its nutrition together. On **Edit Item**, a nutrition change is held until **Save**;
+  **Cancel** leaves the saved nutrition as it was.
+- A House-Made item with a linked prep recipe shows **From prep recipe** and offers no
+  match, label, or clear buttons there.
+- The Nutrition screen stays as the checklist and can still link items.
+- Fixed: right-clicking a row on the Nutrition list raised an error. It now opens the menu
+  for the row clicked.
+- **Match USDA Food**: the list updates as you type. **Search** and Enter still work. A blank
+  search box shows no foods instead of the first 100.
+
 **Home screen (two-column layout)**
 - Moved the Home menu to a two-column layout with **Nutrition** on the right column
   (Left: Inventory, Recipe Manager, Cost Cards, Menu, Catering, Prime Cost & P&L;
