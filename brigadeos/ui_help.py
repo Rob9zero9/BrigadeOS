@@ -20,6 +20,9 @@ INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one pla
          "Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
+BUG_REPORT = ("If something in BrigadeOS is not working right, you can email a bug report to "
+              "brigadeos.app@gmail.com. You do not need a GitHub account to do that.")
+
 SETUP = [
     ("Settings & Backup",
      "Type your restaurant name (it prints at the top of every page). Pick your currency and "
@@ -514,6 +517,8 @@ class HowToScreen(tk.Frame):
             return lab
 
         para(INTRO)
+        heading("Found a bug?")
+        para(BUG_REPORT)
         heading("Set it up in this order")
         for n, (name, text) in enumerate(SETUP, 1):
             box = tk.Frame(p, bg="#FFFFFF", highlightthickness=1, highlightbackground="#D5D9DD",

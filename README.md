@@ -382,6 +382,12 @@ a plate is never under-costed (₩1,394.2 shows as ₩1,395). Only the display r
 the exact number is kept, so a pinch of salt still adds its real cost. US dollars
 stay the default.
 
+## Bug reports
+
+If something in BrigadeOS is not working right, you can email a bug report to
+`brigadeos.app@gmail.com`. You do not need a GitHub account to do that. The same
+address is in the app under **How to Use BrigadeOS** > **Found a bug?**
+
 ## Tests
 
     python3 -m unittest discover -s tests -v

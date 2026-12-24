@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.26-beta (not released) - Poultry
+## 0.3.26-beta (not released) - Poultry and bug-report email
 
 **Meat Cuts: Poultry**
 - **Conversion Quick Reference** > **Meat Cuts** gets a **Poultry (33)** button after **Lamb**.
@@ -10,6 +10,11 @@
 - Click a poultry row to see the whole row under the table. When that row has a detail,
   the line ends with **Details:** and the detail text.
 - Search looks across every tab, and finds poultry rows by bird, Item #, USDA # or product name.
+
+**Bug reports by email**
+- **How to Use BrigadeOS** has a short **Found a bug?** note near the top with the email
+  address **brigadeos.app@gmail.com**. Cooks who do not have a GitHub account can email
+  bug reports there. The same address is in the README.
 
 ## 0.3.25-beta (2026-12-23) - Nutrition
 

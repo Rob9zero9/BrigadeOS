@@ -186,5 +186,56 @@ class PoultryScreen(unittest.TestCase):
             app.destroy()
 
 
+
+class BugReportEmail(unittest.TestCase):
+    """0.3.26-beta: cooks without a GitHub account can email bug reports."""
+    EMAIL = "brigadeos.app@gmail.com"
+
+    def read(self, rel):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_help_text_and_readme_and_changelog_give_the_email(self):
+        from brigadeos import ui_help
+        self.assertIn(self.EMAIL, ui_help.BUG_REPORT)
+        self.assertIn("GitHub account", ui_help.BUG_REPORT)
+        self.assertIn(self.EMAIL, self.read("README.md"))
+        log = self.read("CHANGELOG.md")
+        self.assertIn("## 0.3.26-beta (not released)", log)
+        self.assertIn(self.EMAIL, log.split("## 0.3.25-beta")[0])
+        forbidden = ("Der" + "rek").lower()
+        for rel in ("brigadeos/ui_help.py", "README.md", "CHANGELOG.md"):
+            self.assertNotIn(forbidden, self.read(rel).lower(), rel)
+
+
+@gui
+class BugReportEmailScreen(unittest.TestCase):
+    def test_how_to_use_page_shows_the_email_near_the_top(self):
+        from brigadeos.ui import HomeScreen
+        from brigadeos.ui_help import HowToScreen
+        app, db, cs = open_reference()
+        try:
+            app.show(HomeScreen)
+            pump(app, 6)
+            app.show(HowToScreen)
+            pump(app, 10)
+            page = app.current.page
+            texts = []
+            for w in page.winfo_children():
+                if w.winfo_class() == "Label":
+                    texts.append(w.cget("text"))
+            joined = " ".join(texts)
+            self.assertIn("Found a bug?", texts)
+            self.assertIn("brigadeos.app@gmail.com", joined)
+            self.assertLess(texts.index("Found a bug?"), texts.index("Set it up in this order"))
+            lab = next(w for w in page.winfo_children()
+                       if w.winfo_class() == "Label" and "brigadeos.app@gmail.com" in w.cget("text"))
+            self.assertTrue(lab.winfo_ismapped())
+            # near the top of the page, no scrolling needed
+            self.assertLess(lab.winfo_y(), 300)
+        finally:
+            app.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()

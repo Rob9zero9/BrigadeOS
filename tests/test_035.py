@@ -266,6 +266,8 @@ class LaunchersPathDocsAndPack(unittest.TestCase):
         # no email addresses or obvious secrets in the files we would ship
         email = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
         allowed = ("python.org", "gnu.org", "fsf.org", "www.gnu.org")
+        # 0.3.26-beta: the bug-report address is meant to be in the app and README
+        allowed_addresses = ("brigadeos.app@gmail.com",)
         for path in files:
             if path.suffix.lower() not in {".py", ".md", ".txt", ".sh", ".bat",
                                            ".command", ".pyw", ".desktop"}:
@@ -276,7 +278,8 @@ class LaunchersPathDocsAndPack(unittest.TestCase):
                 continue
             for match in email.findall(text):
                 host = match.split("@", 1)[1].lower()
-                self.assertTrue(any(host.endswith(a) for a in allowed),
+                self.assertTrue(match.lower() in allowed_addresses
+                                or any(host.endswith(a) for a in allowed),
                                 f"unexpected email {match} in {path.relative_to(ROOT)}")
 
 
