@@ -133,9 +133,11 @@ def search_usda(query, db=None, limit=80):
         params = [f"%{t}%" for t in tokens]
         rows = conn.execute(
             f"SELECT fdc_id, description, category, kcal, protein, fat, carbs, sodium "
-            f"FROM foods WHERE {where} LIMIT ?",
-            params + [max(limit * 4, 250)],
+            f"FROM foods WHERE {where}",
+            params,
         ).fetchall()
+        # Rank every match, then keep the top ones. A LIMIT here cut the list
+        # before ranking, so "salt" never reached "Salt, table".
         results = [dict(r) for r in rows]
         first = tokens[0]
         qlow = q.lower()
