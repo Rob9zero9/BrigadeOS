@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.26-beta (not released) - Poultry and bug-report email
+## 0.3.26-beta (2026-12-23) - Poultry and bug-report email
 
 **Meat Cuts: Poultry**
 - **Conversion Quick Reference** > **Meat Cuts** gets a **Poultry (33)** button after **Lamb**.
