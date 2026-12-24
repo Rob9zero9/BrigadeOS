@@ -60,6 +60,10 @@ PAN_COLS = {"Hotel Pans": HOTEL_COLS, "Sheet Trays": SHEET_COLS, "Scoops": SCOOP
 MEAT_COLS = [("cut_section", "Section", 200, "w"), ("item", "NAMP #", 70, "center"),
              ("cut_name", "Product Name", 320, "w")] + \
             [(k, k[-1].upper() + "\n(lb)", 75, "center") for k in conversions.MEAT_WEIGHT_KEYS]
+# Poultry (0.3.26): Section, Item # (the P-code), USDA #, Product Name.
+# Beef, Pork and Lamb keep NAMP # and do not get a USDA column.
+POULTRY_COLS = [("cut_section", "Section", 200, "w"), ("item", "Item #", 70, "center"),
+                ("usda", "USDA #", 75, "center"), ("cut_name", "Product Name", 320, "w")]
 
 SEARCH_COLS = [("section", "Tab", 125, "w"), ("item", "Item", 210, "w"),
                ("detail", "What it tells you", 420, "w"), ("source", "Source", 200, "w")]
@@ -159,6 +163,11 @@ def meat_row_values(r):
     """A Meat Cuts row for its table, in MEAT_COLS order."""
     return (r["section"], r["item"], r["name"]) + tuple(
         r.get(k, "") for k in conversions.MEAT_WEIGHT_KEYS)
+
+
+def poultry_row_values(r):
+    """A Poultry row for its table, in POULTRY_COLS order."""
+    return (r["section"], r["item"], r.get("usda", ""), r["name"])
 
 
 def row_values(section, r):
@@ -403,6 +412,14 @@ class ConversionScreen(tk.Frame):
             v = str(tree.set(iid, k)).strip()
             if v:
                 parts.append(heading_lines(t).replace("\n", " ") + ": " + v)
+        if str(iid).startswith(conversions.POULTRY + "|"):
+            rows = getattr(self, "poultry_rows", [])
+            try:
+                det = rows[int(str(iid).split("|", 1)[1])].get("details", "")
+            except (IndexError, ValueError):
+                det = ""
+            if det:
+                parts.append("Details: " + det)
         return parts
 
     def show_detail(self, tree):
@@ -532,6 +549,24 @@ class ConversionScreen(tk.Frame):
                     n += 1
             self.meat_pages[sp] = sub
             self.meat_trees[sp] = tree
+        # 0.3.26: Poultry after Lamb, with its own columns.
+        self.poultry_rows = conversions.load_poultry()
+        n = len(self.poultry_rows)
+        b = tk.Radiobutton(bar, text=f"{conversions.POULTRY} ({n})", value=conversions.POULTRY,
+                           variable=self.meat_choice,
+                           indicatoron=False, font=(fam, 11), padx=14, pady=3,
+                           bg="#FFFFFF", fg=CHARCOAL, selectcolor="#D6E4F0",
+                           activebackground="#E8EEF4", relief="groove", bd=1,
+                           highlightthickness=1, command=self.show_meat_species)
+        b.pack(side="left", padx=(0, 6))
+        self.meat_buttons[conversions.POULTRY] = b
+        sub = tk.Frame(holder, bg=BG)
+        tree = self.make_tree(sub, POULTRY_COLS)
+        for i, r in enumerate(self.poultry_rows):
+            tree.insert("", "end", iid=f"{conversions.POULTRY}|{i}",
+                        values=poultry_row_values(r))
+        self.meat_pages[conversions.POULTRY] = sub
+        self.meat_trees[conversions.POULTRY] = tree
         self.show_meat_species()
 
     def show_meat_species(self, sp=None):
@@ -543,7 +578,10 @@ class ConversionScreen(tk.Frame):
                 sub.pack(fill="both", expand=True)
             else:
                 sub.pack_forget()
-        self.meat_note.configure(text=conversions.MEAT_SPECIES_NOTES[sp])
+        if sp == conversions.POULTRY:
+            self.meat_note.configure(text=conversions.POULTRY_NOTE)
+        else:
+            self.meat_note.configure(text=conversions.MEAT_SPECIES_NOTES[sp])
         self.after_idle(lambda: self.fit_columns(self.meat_trees[sp]))
 
     def show_meat_in_tab(self, r):
@@ -554,6 +592,18 @@ class ConversionScreen(tk.Frame):
         self.show_meat_species(sp)
         tree = self.meat_trees[sp]
         iid = f"{sp}|{idx}"
+        if tree.exists(iid):
+            tree.selection_set(iid)
+            tree.see(iid)
+            focus_list(tree)
+
+    def show_poultry_in_tab(self, r):
+        idx = self.poultry_rows.index(r)
+        self.search_var.set("")
+        self.nb.select(len(conversions.SECTIONS) + 1)
+        self.show_meat_species(conversions.POULTRY)
+        tree = self.meat_trees[conversions.POULTRY]
+        iid = f"{conversions.POULTRY}|{idx}"
         if tree.exists(iid):
             tree.selection_set(iid)
             tree.see(iid)
@@ -597,10 +647,11 @@ class ConversionScreen(tk.Frame):
         hits = conversions.search(self.rows, q)
         pan_hits = conversions.search_pans(self.pan_rows, q)
         meat_hits = conversions.search_meat(self.meat_rows, q)
+        poultry_hits = conversions.search_poultry(self.poultry_rows, q)
         self.nb.pack_forget()
         self.results_page.pack(fill="both", expand=True)
         self.results.delete(*self.results.get_children())
-        self.hits = hits + pan_hits + meat_hits
+        self.hits = hits + pan_hits + meat_hits + poultry_hits
         for i, r in enumerate(hits):
             name = r["item"] if not r["group"] or r["section"] == "Basics" else \
                 f"{r['group']}: {r['item']}"
@@ -614,6 +665,11 @@ class ConversionScreen(tk.Frame):
         for i, r in enumerate(meat_hits, len(hits) + len(pan_hits)):
             self.results.insert("", "end", iid=str(i),
                                 values=(conversions.MEAT_TAB + ": " + r["species"],
+                                        conversions.meat_item_name(r), meat_detail_text(r),
+                                        r["source"]))
+        for i, r in enumerate(poultry_hits, len(hits) + len(pan_hits) + len(meat_hits)):
+            self.results.insert("", "end", iid=str(i),
+                                values=(conversions.MEAT_TAB + ": " + conversions.POULTRY,
                                         conversions.meat_item_name(r), meat_detail_text(r),
                                         r["source"]))
         self.fit_columns(self.results)
@@ -639,6 +695,9 @@ class ConversionScreen(tk.Frame):
             return
         if r in self.meat_rows:
             self.show_meat_in_tab(r)
+            return
+        if r in self.poultry_rows:
+            self.show_poultry_in_tab(r)
             return
         sec = r["section"]
         same = [x for x in self.rows if x["section"] == sec]

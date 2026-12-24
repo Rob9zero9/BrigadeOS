@@ -207,3 +207,40 @@ def search_meat(rows, query):
         if all(w in hay for w in words):
             out.append(r)
     return out
+
+
+# ---- Poultry on the Meat Cuts tab (0.3.26) ---------------------------------------------
+# brigadeos/data/poultry_cuts.csv: the locked poultry list, 33 rows. Kept apart from
+# meat_cuts.csv so Beef, Pork and Lamb stay exactly as they were. The bird (Chicken,
+# Turkey, Duck...) is the section. Item # is the P-code, or "-" when there is no P-code.
+# USDA # is blank when that row has no USDA number.
+POULTRY_FILE = Path(__file__).with_name("data") / "poultry_cuts.csv"
+POULTRY = "Poultry"
+POULTRY_NOTE = ("Poultry IMPS item numbers (the P-codes) for Chicken, Cornish Hen, Turkey, Duck, "
+                "Goose, Squab, Quail and Pheasant: give the number to your meat purveyor so you "
+                "get the exact cut you mean. USDA # is the other number printed beside it. "
+                "Source: IMPS / Meat Buyer's Guide.")
+
+
+def load_poultry(path=None):
+    """Every Poultry row as a dict of strings, in the locked list order."""
+    path = Path(path) if path else POULTRY_FILE
+    with open(path, newline="", encoding="utf-8") as f:
+        return [{k: (v or "").strip() for k, v in raw.items() if k is not None}
+                for raw in csv.DictReader(f)]
+
+
+def search_poultry(rows, query):
+    """Poultry rows whose bird, P-code, USDA number or product name contain every word typed.
+    The bird is the section, so 'chicken' and 'turkey' find those rows. Details stay out,
+    the same way meat notes are not searched."""
+    words = [w for w in (query or "").lower().split() if w]
+    if not words:
+        return []
+    out = []
+    for r in rows:
+        hay = " ".join([r["species"], r["section"], r["item"], r.get("usda", ""),
+                        r["name"]]).lower()
+        if all(w in hay for w in words):
+            out.append(r)
+    return out

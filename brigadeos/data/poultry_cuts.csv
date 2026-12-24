@@ -1,0 +1,34 @@
+species,section,item,usda,name,details,source
+Poultry,Chicken,P1002,70102,Whole Chicken WOG,"Whole, no giblets",IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1005,70204,8-Piece Cut Chicken,Bone-in skin-on,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1015,,Breast Half without Ribs,Bone-in skin-on. USDA cross-reference gives P1015 no USDA style number.,IMPS / Meat Buyer's Guide
+Poultry,Chicken,-,70704,"Breast, Boneless/Skinless",USDA 70704 is the boneless split breast without rib meat; 70704-22 is boneless and skinless. No NAMP P-code.,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1016,70705,Airline Breast,"Boneless, skin-on, first wing joint attached",IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1017,70801,"Tenderloin, Whole",Boneless skinless,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1030,70901,Leg Quarter,Bone-in skin-on,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1033,71101,Thigh,Bone-in skin-on or boneless skinless,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1035,71201,Drumstick,Bone-in skin-on,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1036,71301,"Wing, Whole",,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1037,71304,Wing Drummette,,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1038,71305,Wing Mid Joint (Flat),,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1039,71306,Wingtip,,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1040,71303,V-Wing,,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1045,72001,Liver,,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1044,71901,Gizzard,,IMPS / Meat Buyer's Guide
+Poultry,Chicken,P1041,71404,Back,,IMPS / Meat Buyer's Guide
+Poultry,Cornish Hen,P1500,,Rock Cornish Game Hen,,IMPS / Meat Buyer's Guide
+Poultry,Turkey,P2000,80101,Young Turkey,,IMPS / Meat Buyer's Guide
+Poultry,Turkey,P2010,80701,Young Turkey Breast Quarter,,IMPS / Meat Buyer's Guide
+Poultry,Turkey,P2033,81101,Young Turkey Thigh,Sometimes smoked turkey thighs replace ham hocks,IMPS / Meat Buyer's Guide
+Poultry,Turkey,P2035,81201,Young Turkey Drumstick,Sometimes smoked turkey legs replace ham hocks,IMPS / Meat Buyer's Guide
+Poultry,Duck,P3100,,Roaster Duckling,,IMPS / Meat Buyer's Guide
+Poultry,Duck,P3001,,Whole Duckling with Giblets,,IMPS / Meat Buyer's Guide
+Poultry,Duck,P3002,,"Whole Ducklings without Giblets, WOG",,IMPS / Meat Buyer's Guide
+Poultry,Duck,P3015,,"Duck Breast, Boneless",Guide name: Duckling Breast Half without Ribs. Boneless is the form kitchens buy.,IMPS / Meat Buyer's Guide
+Poultry,Duck,P3046,,Duck Foie Gras,,IMPS / Meat Buyer's Guide
+Poultry,Goose,P4001,,Whole Goose with Giblets,,IMPS / Meat Buyer's Guide
+Poultry,Goose,P4045,,Goose Liver,,IMPS / Meat Buyer's Guide
+Poultry,Squab,P6001,,Whole Squab (Young Pigeon) with Giblets,,IMPS / Meat Buyer's Guide
+Poultry,Quail,P7001,,Whole Quail,,IMPS / Meat Buyer's Guide
+Poultry,Pheasant,P7202,,Whole Pheasant,,IMPS / Meat Buyer's Guide
+Poultry,Pheasant,P7300,,Young Pheasant,,IMPS / Meat Buyer's Guide

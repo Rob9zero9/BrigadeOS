@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.25-beta
+# BrigadeOS 0.3.26-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.25-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.26-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -152,7 +152,7 @@ Nothing is saved and the recipe never changes.
 Reference. A look-up sheet only; it never changes recipes, costs or inventory. Tabs:
 Basics, Baking & Dry Goods, Herbs & Spices, Fats & Oils, Dairy & Eggs, Starches & Grains,
 Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, scoop sizes),
-and Meat Cuts (IMPS item numbers for Beef, Pork and Lamb, with lamb weight ranges in pounds).
+and Meat Cuts (IMPS item numbers for Beef, Pork, Lamb and Poultry, with lamb weight ranges in pounds).
 Each row says where its number came from: Gisslen, The Book of Yields 8th Edition, the
 average of the two, or the developer's sheet. Search looks across every tab.
 

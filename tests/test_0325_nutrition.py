@@ -38,11 +38,11 @@ def _make_app(database=None):
 
 class Test0325VersionAndHygiene(unittest.TestCase):
     def test_version_and_changelog_not_released(self):
-        self.assertEqual(__version__, "0.3.25-beta")
+        self.assertEqual(__version__, "0.3.26-beta")
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
-        self.assertIn("## 0.3.25-beta (not released)", log)
-        self.assertLess(log.index("## 0.3.25-beta"), log.index("## 0.3.24-beta"))
+        self.assertIn("## 0.3.26-beta (not released)", log)
+        self.assertLess(log.index("## 0.3.26-beta"), log.index("## 0.3.24-beta"))
 
     def test_no_forbidden_name_in_nutrition_files(self):
         forbidden = ("Der" + "rek").lower()

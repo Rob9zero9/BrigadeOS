@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.26-beta (not released) - Poultry
+
+**Meat Cuts: Poultry**
+- **Conversion Quick Reference** > **Meat Cuts** gets a **Poultry (33)** button after **Lamb**.
+- The Poultry table lists the locked poultry buying list: Chicken, Rock Cornish Game Hen,
+  Turkey, Duck, Goose, Squab, Quail and Pheasant. Columns are **Section**, **Item #**,
+  **USDA #** and **Product Name**. Beef, Pork and Lamb stay as they were, with **NAMP #**.
+- Click a poultry row to see the whole row under the table. When that row has a detail,
+  the line ends with **Details:** and the detail text.
+- Search looks across every tab, and finds poultry rows by bird, Item #, USDA # or product name.
+
 ## 0.3.25-beta (2026-12-23) - Nutrition
 
 **Match USDA Food opens with an empty search box**
