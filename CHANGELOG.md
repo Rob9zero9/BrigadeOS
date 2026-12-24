@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.27-beta (not released) - Catering Client Menu
+## 0.3.27-beta (2026-12-23) - Catering Client Menu
 
 **Catering: Client Menu tab**
 - **Catering** gets a fourth tab, **Client Menu**, next to **Checklist**.
