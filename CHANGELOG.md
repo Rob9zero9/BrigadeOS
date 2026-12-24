@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.3.25-beta (not released) - Nutrition
+## 0.3.25-beta (2026-12-23) - Nutrition
 
-**Match USDA Food opens with an empty search box (test build 3)**
+**Match USDA Food opens with an empty search box**
 - **Match USDA Food** now opens with the **Search USDA** box empty and no foods listed.
   The note at the bottom reads **Type a few letters to search USDA foods.** Before, the box
   opened with the full item name already filled in, and names like "Greek Yoghurt" opened on
@@ -13,7 +13,7 @@
   Inventory **Add Item** or **Edit Item**. The list still updates as you type, and
   **Search** and Enter still work.
 
-**Inventory item nutrition section (test build 2)**
+**Inventory item nutrition section**
 - **Add Item** and **Edit Item** get a collapsible **+ Nutrition** row under
   **+ Yield %, Label Net Weight & Drained Weight**. Collapsed, it shows the nutrition source
   in grey beside it. Expanded, it shows **Nutrition source**, the per 100 g **Calories**,
