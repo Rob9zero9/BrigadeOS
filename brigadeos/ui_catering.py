@@ -1,7 +1,7 @@
 # BrigadeOS - free chef recipe and costing app.
 # Copyright (C) 2026 Brigade Open Source contributors.
 # Licensed under the GNU General Public License v3.0 or later. See LICENSE.
-"""0.3.17: the Catering page. Tabs: Event | Cost Card | Checklist."""
+"""0.3.17: the Catering page. Tabs: Event | Cost Card | Checklist | Client Menu."""
 import copy
 import tkinter as tk
 from tkinter import ttk
@@ -98,12 +98,16 @@ class CateringScreen(tk.Frame):
         self.event_tab = tk.Frame(self.nb, bg=BG)
         self.card_tab = tk.Frame(self.nb, bg=BG)
         self.check_tab = tk.Frame(self.nb, bg=BG)
+        self.client_menu_tab = tk.Frame(self.nb, bg=BG)
         self.nb.add(self.event_tab, text="Event")
         self.nb.add(self.card_tab, text="Cost Card")
         self.nb.add(self.check_tab, text="Checklist")
+        self.nb.add(self.client_menu_tab, text="Client Menu")
         self.build_event_tab()
         self.build_card_tab()
         self.build_checklist_tab()
+        self.build_client_menu_tab()
+        self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         if event_id is None:
             events = self.db.list_events(templates=False)
             event_id = events[0]["id"] if events else None
@@ -112,6 +116,7 @@ class CateringScreen(tk.Frame):
         else:
             self.load_data(catering.new_event(self.cur), None)
         self.load_checklists()
+        self.load_client_menus()
 
     # ---- saving ----------------------------------------------------------------------
     def say(self, text, bad=False):
@@ -871,6 +876,665 @@ class CateringScreen(tk.Frame):
         self.say(f"Checklist saved: {path}")
         return path
 
+    def _on_tab_changed(self, _event=None):
+        try:
+            current = self.nb.select()
+        except tk.TclError:
+            return
+        if current == str(self.client_menu_tab):
+            self.cm_refresh_templates()
+            self.refresh_cm_rows()
+
+    # ==================================================================================
+    # 0.3.27: CLIENT MENU TAB (standing takeaway catering menu with per-serving macros)
+    # ==================================================================================
+    CM_COLS = (
+        ("#", 30, "e", 0),
+        ("Menu / Dish (As Printed)", 240, "w", 1),
+        ("Calories", 54, "e", 0),
+        ("Protein g", 58, "e", 0),
+        ("Fat g", 46, "e", 0),
+        ("Carbs g", 52, "e", 0),
+        ("Sodium mg", 64, "e", 0),
+        ("Price per Person", 92, "e", 0),
+        ("Price From", 190, "w", 0),
+    )
+    CM_SEL_BG = "#4A6984"
+    CM_STRIPE_BG = "#F3F5F7"
+    CM_HEAD_BG = "#E4E7EB"
+
+    def build_client_menu_tab(self):
+        f = self.app.family
+        self.cm_sheet_id = None
+        self._cm_sheets = []
+        self._cm_templates = []
+        self.cm_selected = None
+        self._cm_row_widgets = {}
+        self._cm_desc_labels = []
+        self._cm_wrap = 380
+        self._cm_loading_price = False
+
+        # Top sheet bar
+        bar = tk.Frame(self.client_menu_tab, bg=BG)
+        bar.pack(fill="x", pady=(6, 4))
+        tk.Label(bar, text="Sheet", bg=BG, fg=CHARCOAL, font=(f, 10, "bold")).pack(
+            side="left", padx=(0, 6))
+        self.cm_var = tk.StringVar()
+        self.cm_cb = ttk.Combobox(bar, textvariable=self.cm_var, width=22, state="readonly")
+        self.cm_cb.pack(side="left", padx=(0, 8))
+        self.cm_cb.bind("<<ComboboxSelected>>", lambda e: self.pick_client_menu())
+        for text, cmd in (("New Sheet…", self.new_client_menu),
+                          ("Rename…", self.rename_client_menu),
+                          ("Delete Sheet", self.delete_client_menu)):
+            ttk.Button(bar, text=text, style="Small.TButton", command=cmd).pack(
+                side="left", padx=(0, 4))
+        ttk.Button(bar, text="Print / PDF…", command=self.print_client_menu).pack(side="right")
+
+        # Scrollable wrapped-row table with pinned column headers
+        tbl_wrap = tk.Frame(self.client_menu_tab, bg=WHITE, highlightthickness=1,
+                            highlightbackground="#C6CACF")
+        tbl_wrap.pack(fill="both", expand=True)
+
+        self.cm_head = tk.Frame(tbl_wrap, bg=self.CM_HEAD_BG)
+        self.cm_head.pack(fill="x")
+        for c, (label, w, anchor, weight) in enumerate(self.CM_COLS):
+            self.cm_head.grid_columnconfigure(c, minsize=w, weight=weight)
+            tk.Label(self.cm_head, text=label, bg=self.CM_HEAD_BG, fg=CHARCOAL,
+                     font=(f, 9, "bold"), anchor=anchor, padx=5, pady=4).grid(
+                row=0, column=c, sticky="ew")
+        # Right spacer for the scrollbar width so columns align with the body
+        self.cm_head.grid_columnconfigure(len(self.CM_COLS), minsize=16, weight=0)
+
+        body = tk.Frame(tbl_wrap, bg=WHITE)
+        body.pack(fill="both", expand=True)
+        self.cm_canvas = tk.Canvas(body, bg=WHITE, highlightthickness=0, bd=0)
+        sb = ttk.Scrollbar(body, orient="vertical", command=self.cm_canvas.yview)
+        self.cm_canvas.configure(yscrollcommand=sb.set)
+        self.cm_canvas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+
+        self.cm_inner = tk.Frame(self.cm_canvas, bg=WHITE)
+        self._cm_win = self.cm_canvas.create_window((0, 0), window=self.cm_inner, anchor="nw")
+        self.cm_inner.bind("<Configure>", self._cm_on_inner_configure)
+        self.cm_canvas.bind("<Configure>", self._cm_on_canvas_configure)
+        self._cm_bind_scroll(self.cm_canvas)
+        self._cm_bind_scroll(self.cm_inner)
+
+        # Action buttons row
+        btns = tk.Frame(self.client_menu_tab, bg=BG)
+        btns.pack(fill="x", pady=(4, 4))
+        for text, cmd in (("Add Menu…", self.cm_add_menu),
+                          ("Add Dish…", self.cm_add_dish),
+                          ("Edit…", self.cm_edit_selected),
+                          ("Remove", self.cm_remove_selected),
+                          ("Up", lambda: self.cm_move_selected(-1)),
+                          ("Down", lambda: self.cm_move_selected(1))):
+            ttk.Button(btns, text=text, style="Small.TButton", command=cmd).pack(
+                side="left", padx=(0, 4))
+
+        # Bottom area: Price editor box (left) + plain-English notes (right)
+        bottom = tk.Frame(self.client_menu_tab, bg=BG)
+        bottom.pack(fill="x", pady=(0, 2))
+
+        pbox = tk.Frame(bottom, bg=WHITE, highlightthickness=1, highlightbackground="#D0D4D8",
+                        padx=10, pady=6)
+        pbox.pack(side="left", anchor="n")
+        self.cm_price_title = tk.Label(pbox, text="Price per person", bg=WHITE, fg=CHARCOAL,
+                                       font=(f, 10, "bold"), anchor="w")
+        self.cm_price_title.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 3))
+
+        self.cm_price_mode = tk.StringVar(value="typed")
+        self.cm_price_var = tk.StringVar()
+        self.cm_tpl_var = tk.StringVar()
+
+        r1 = tk.Frame(pbox, bg=WHITE)
+        r1.grid(row=1, column=0, columnspan=4, sticky="w", pady=(0, 3))
+        self.cm_rb_typed = ttk.Radiobutton(
+            r1, text="Typed In", value="typed", variable=self.cm_price_mode,
+            command=self._cm_price_mode_changed)
+        self.cm_rb_typed.pack(side="left", padx=(0, 12))
+        tk.Label(r1, text=self.cur, bg=WHITE, fg=CHARCOAL, font=(f, 10)).pack(
+            side="left", padx=(0, 2))
+        self.cm_price_entry = ttk.Entry(r1, textvariable=self.cm_price_var, width=9,
+                                        justify="right")
+        self.cm_price_entry.pack(side="left", padx=(0, 6))
+        self.cm_price_entry.bind("<Return>", lambda e: self.cm_save_typed_price())
+        self.cm_price_entry.bind("<FocusOut>", lambda e: self.cm_save_typed_price())
+        tk.Label(r1, text="per person", bg=WHITE, fg=STEEL, font=(f, 9)).pack(side="left")
+
+        r2 = tk.Frame(pbox, bg=WHITE)
+        r2.grid(row=2, column=0, columnspan=4, sticky="w", pady=(0, 2))
+        self.cm_rb_tpl = ttk.Radiobutton(
+            r2, text="From Saved Catering Template", value="template",
+            variable=self.cm_price_mode, command=self._cm_price_mode_changed)
+        self.cm_rb_tpl.pack(side="left", padx=(0, 6))
+        self.cm_tpl_cb = ttk.Combobox(r2, textvariable=self.cm_tpl_var, width=16,
+                                      state="readonly")
+        self.cm_tpl_cb.pack(side="left", padx=(0, 6))
+        self.cm_tpl_cb.bind("<<ComboboxSelected>>", lambda e: self._cm_update_tpl_hint())
+        self.cm_use_tpl_btn = ttk.Button(
+            r2, text="Use Template Price", style="Small.TButton",
+            command=self.cm_use_template_price)
+        self.cm_use_tpl_btn.pack(side="left")
+
+        self.cm_tpl_hint = tk.Label(pbox, text="", bg=WHITE, fg=STEEL, font=(f, 8), anchor="w")
+        self.cm_tpl_hint.grid(row=3, column=0, columnspan=4, sticky="w")
+
+        notes = tk.Frame(bottom, bg=BG)
+        notes.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        note_labels = []
+        for line in (
+            "Print / PDF… prints the takeaway Catering Menu sheet for people shopping around.",
+            "Macros come from each dish's recipe, per serving. They fill in on their own.",
+            "* Incomplete: an ingredient is not linked to nutrition yet (prints blank on the client PDF).",
+            "Edit… changes a menu name or dish wording on this sheet only; recipes stay unchanged.",
+            "The Quote PDF stays the contract, with its cost breakdown and no macros.",
+        ):
+            nl = tk.Label(notes, text=line, bg=BG, fg=STEEL, font=(f, 8), anchor="w",
+                          justify="left", wraplength=420)
+            nl.pack(fill="x", anchor="w")
+            note_labels.append(nl)
+        notes.bind("<Configure>", lambda e: [
+            lbl.configure(wraplength=max(200, e.width - 8)) for lbl in note_labels
+        ])
+
+    def _cm_bind_scroll(self, widget):
+        widget.bind("<Button-4>", lambda e: self.cm_canvas.yview_scroll(-3, "units"), add="+")
+        widget.bind("<Button-5>", lambda e: self.cm_canvas.yview_scroll(3, "units"), add="+")
+        widget.bind("<MouseWheel>",
+                    lambda e: self.cm_canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"),
+                    add="+")
+
+    def _cm_on_inner_configure(self, _event=None):
+        self.cm_canvas.configure(scrollregion=self.cm_canvas.bbox("all"))
+
+    def _cm_on_canvas_configure(self, event):
+        self.cm_canvas.itemconfigure(self._cm_win, width=event.width)
+        fixed = sum(w for _, w, _, wt in self.CM_COLS if wt == 0)
+        new_wrap = max(180, event.width - fixed - 24)
+        if abs(new_wrap - self._cm_wrap) >= 4:
+            self._cm_wrap = new_wrap
+            for lbl in self._cm_desc_labels:
+                try:
+                    lbl.configure(wraplength=new_wrap)
+                except tk.TclError:
+                    pass
+
+    def load_client_menus(self, select_id=None):
+        sheets = self.db.list_client_menus()
+        self._cm_sheets = sheets
+        self.cm_cb.configure(values=[s["name"] for s in sheets])
+        if select_id is None:
+            select_id = self.cm_sheet_id
+        ids = [s["id"] for s in sheets]
+        if select_id not in ids:
+            select_id = ids[0] if ids else None
+        self.cm_sheet_id = select_id
+        sh = self.db.get_client_menu(select_id) if select_id else None
+        self.cm_var.set(sh["name"] if sh else "")
+        self.cm_selected = None
+        self.cm_refresh_templates()
+        self.refresh_cm_rows()
+
+    def pick_client_menu(self):
+        i = self.cm_cb.current()
+        if 0 <= i < len(self._cm_sheets):
+            self.cm_sheet_id = self._cm_sheets[i]["id"]
+            self.cm_selected = None
+            self.refresh_cm_rows()
+
+    def cm_data(self):
+        sh = self.db.get_client_menu(self.cm_sheet_id) if self.cm_sheet_id else None
+        if not sh:
+            return catering.new_client_menu_data()
+        return sh["data"]
+
+    def _cm_save_data(self, data):
+        if not self.cm_sheet_id:
+            self.cm_sheet_id = self.db.add_client_menu("Catering Menu", data)
+            self.load_client_menus(self.cm_sheet_id)
+            return
+        self.db.update_client_menu(self.cm_sheet_id, data=data)
+
+    def new_client_menu(self, name=None):
+        name = name or ask_text(self, "New Client Menu Sheet",
+                                "Sheet name (e.g. Catering Menu, Holiday Menu):")
+        if not name or not name.strip():
+            return None
+        sid = self.db.add_client_menu(name, catering.new_client_menu_data())
+        self.load_client_menus(sid)
+        return sid
+
+    def rename_client_menu(self, name=None):
+        if not self.cm_sheet_id:
+            return
+        sh = self.db.get_client_menu(self.cm_sheet_id)
+        name = name or ask_text(self, "Rename Client Menu Sheet", "New name:", sh["name"])
+        if name and name.strip():
+            self.db.update_client_menu(self.cm_sheet_id, name=name)
+            self.load_client_menus(self.cm_sheet_id)
+
+    def delete_client_menu(self):
+        if not self.cm_sheet_id:
+            return
+        sh = self.db.get_client_menu(self.cm_sheet_id)
+        if confirm(self, "Delete Sheet", f"Delete the client menu sheet '{sh['name']}'?"):
+            self.db.delete_client_menu(self.cm_sheet_id)
+            self.cm_sheet_id = None
+            self.load_client_menus()
+
+    def cm_refresh_templates(self):
+        tpls = self.db.list_events(templates=True)
+        self._cm_templates = tpls
+        names = [t["name"] for t in tpls]
+        self.cm_tpl_cb.configure(values=names)
+        if self.cm_tpl_var.get() not in names:
+            self.cm_tpl_var.set(names[0] if names else "")
+        self._cm_update_tpl_hint()
+
+    def _cm_update_tpl_hint(self):
+        idx = self.cm_tpl_cb.current()
+        if 0 <= idx < len(self._cm_templates):
+            tpl = self._cm_templates[idx]
+            p = catering.template_price_pp(self.db, tpl["id"])
+            if p is not None and p > 0:
+                self.cm_tpl_hint.config(
+                    text=f"{tpl['name']} price per person: {self.money(p)}")
+            else:
+                self.cm_tpl_hint.config(text=f"{tpl['name']}: no price per person yet")
+        else:
+            self.cm_tpl_hint.config(text="No saved catering templates yet.")
+
+    def _cm_active_menu_index(self):
+        menus = self.cm_data().get("menus") or []
+        if not menus:
+            return None
+        if self.cm_selected and 0 <= self.cm_selected[1] < len(menus):
+            return self.cm_selected[1]
+        return 0
+
+    def refresh_cm_rows(self):
+        f = self.app.family
+        for w in self.cm_inner.winfo_children():
+            w.destroy()
+        self._cm_row_widgets = {}
+        self._cm_desc_labels = []
+        data = self.cm_data()
+        menus = data.get("menus") or []
+
+        if self.cm_selected:
+            kind = self.cm_selected[0]
+            mi = self.cm_selected[1]
+            if not (0 <= mi < len(menus)):
+                self.cm_selected = None
+            elif kind == "dish":
+                di = self.cm_selected[2]
+                if not (0 <= di < len(menus[mi].get("dishes") or [])):
+                    self.cm_selected = ("menu", mi)
+        if self.cm_selected is None and menus:
+            self.cm_selected = ("menu", 0)
+
+        if not menus:
+            tk.Label(
+                self.cm_inner,
+                text="No menus on this sheet yet. Click Add Menu… to start.",
+                bg=WHITE, fg=STEEL, font=(f, 10), padx=12, pady=16, anchor="w"
+            ).pack(fill="x")
+            self._cm_refresh_price_box()
+            return
+
+        dish_num = 0
+        for mi, menu in enumerate(menus):
+            # Menu heading row
+            self._cm_make_row(
+                ("menu", mi),
+                base_bg=WHITE,
+                cells=[
+                    ("", (f, 9), "e"),
+                    (menu.get("name") or f"Menu {mi + 1}", (f, 10, "bold"), "w"),
+                    ("", (f, 8), "e"), ("", (f, 8), "e"), ("", (f, 8), "e"),
+                    ("", (f, 8), "e"), ("", (f, 8), "e"), ("", (f, 9), "e"), ("", (f, 9), "w"),
+                ],
+                is_desc=False,
+                pad_top=6 if mi > 0 else 4,
+            )
+
+            # Dish rows
+            for di, dish in enumerate(menu.get("dishes") or []):
+                dish_num += 1
+                info = catering.client_menu_dish_nutrition(self.db, dish)
+                ed = info["editor_cells"]
+                bg = self.CM_STRIPE_BG if (di % 2 == 1) else WHITE
+                self._cm_make_row(
+                    ("dish", mi, di),
+                    base_bg=bg,
+                    cells=[
+                        (str(dish_num), (f, 9), "e"),
+                        (dish.get("text") or "", (f, 9), "w"),
+                        (ed[0], (f, 8), "e"),
+                        (ed[1], (f, 8), "e"),
+                        (ed[2], (f, 8), "e"),
+                        (ed[3], (f, 8), "e"),
+                        (ed[4], (f, 8), "e"),
+                        ("", (f, 9), "e"),
+                        ("", (f, 9), "w"),
+                    ],
+                    is_desc=True,
+                )
+
+            # Price per person row
+            price = menu.get("price")
+            p_str = self.money(float(price)) if price not in (None, "") else ""
+            if price in (None, ""):
+                src_str = ""
+            elif menu.get("price_source") == "template" and menu.get("template_name"):
+                src_str = f"From template: {menu['template_name']}"
+            else:
+                src_str = "Typed in"
+            self._cm_make_row(
+                ("price", mi),
+                base_bg=WHITE,
+                cells=[
+                    ("", (f, 9), "e"),
+                    ("Price per person", (f, 9, "bold"), "w"),
+                    ("", (f, 8), "e"), ("", (f, 8), "e"), ("", (f, 8), "e"),
+                    ("", (f, 8), "e"), ("", (f, 8), "e"),
+                    (p_str, (f, 9, "bold"), "e"),
+                    (src_str, (f, 9), "w"),
+                ],
+                is_desc=False,
+                pad_bot=4,
+            )
+
+        self._cm_apply_selection_style()
+        self._cm_refresh_price_box()
+
+    def _cm_make_row(self, key, base_bg, cells, is_desc=False, pad_top=2, pad_bot=2):
+        row_f = tk.Frame(self.cm_inner, bg=base_bg)
+        row_f.pack(fill="x")
+        labels = []
+        for c, ((_, w, _, weight), (txt, font, anchor)) in enumerate(zip(self.CM_COLS, cells)):
+            row_f.grid_columnconfigure(c, minsize=w, weight=weight)
+            kw = {"text": txt, "bg": base_bg, "fg": CHARCOAL, "font": font,
+                  "anchor": anchor, "padx": 5, "pady": 1}
+            if c == 1 and is_desc:
+                kw["wraplength"] = self._cm_wrap
+                kw["justify"] = "left"
+                kw["anchor"] = "nw"
+            elif c == 8 and txt:
+                kw["wraplength"] = 182
+                kw["justify"] = "left"
+            elif c != 1 and is_desc:
+                kw["anchor"] = "ne" if anchor == "e" else "nw"
+            lbl = tk.Label(row_f, **kw)
+            lbl.grid(row=0, column=c, sticky="nsew", pady=(pad_top, pad_bot))
+            labels.append(lbl)
+            if c == 1 and is_desc:
+                self._cm_desc_labels.append(lbl)
+        self._cm_row_widgets[key] = (row_f, labels, base_bg)
+
+        def on_click(_e, k=key):
+            self.select_cm_row(k)
+
+        def on_dbl(_e, k=key):
+            self.select_cm_row(k)
+            if k[0] == "price":
+                self.cm_price_entry.focus_set()
+            else:
+                self.cm_edit_selected()
+
+        for w in (row_f, *labels):
+            w.bind("<Button-1>", on_click, add="+")
+            w.bind("<Double-1>", on_dbl, add="+")
+            self._cm_bind_scroll(w)
+
+    def select_cm_row(self, key):
+        self.cm_selected = key
+        self._cm_apply_selection_style()
+        self._cm_refresh_price_box()
+
+    def _cm_apply_selection_style(self):
+        for k, (row_f, labels, base_bg) in self._cm_row_widgets.items():
+            sel = (k == self.cm_selected)
+            bg = self.CM_SEL_BG if sel else base_bg
+            fg = WHITE if sel else CHARCOAL
+            row_f.configure(bg=bg)
+            for lbl in labels:
+                lbl.configure(bg=bg, fg=fg)
+
+    def _cm_refresh_price_box(self):
+        self._cm_loading_price = True
+        try:
+            mi = self._cm_active_menu_index()
+            menus = self.cm_data().get("menus") or []
+            if mi is None or mi >= len(menus):
+                self.cm_price_title.config(text="Price per person")
+                self.cm_price_var.set("")
+                self.cm_price_mode.set("typed")
+                self.cm_price_entry.configure(state="disabled")
+                self.cm_use_tpl_btn.configure(state="disabled")
+                return
+            self.cm_price_entry.configure(state="normal")
+            self.cm_use_tpl_btn.configure(
+                state="normal" if self._cm_templates else "disabled")
+            menu = menus[mi]
+            mname = menu.get("name") or f"Menu {mi + 1}"
+            self.cm_price_title.config(text=f"Price for {mname}")
+            src = menu.get("price_source") or "typed"
+            self.cm_price_mode.set("template" if src == "template" else "typed")
+            p = menu.get("price")
+            if p not in (None, ""):
+                self.cm_price_var.set(f"{float(p):.2f}" if self.cur not in rules.WHOLE_CURRENCIES
+                                      else str(int(round(float(p)))))
+            else:
+                self.cm_price_var.set("")
+            if menu.get("template_name") and menu["template_name"] in [
+                    t["name"] for t in self._cm_templates]:
+                self.cm_tpl_var.set(menu["template_name"])
+            self._cm_update_tpl_hint()
+        finally:
+            self._cm_loading_price = False
+
+    def _cm_price_mode_changed(self):
+        if self._cm_loading_price:
+            return
+        if self.cm_price_mode.get() == "typed":
+            self.cm_price_entry.focus_set()
+
+    def cm_save_typed_price(self):
+        if self._cm_loading_price:
+            return
+        mi = self._cm_active_menu_index()
+        if mi is None:
+            return
+        raw = self.cm_price_var.get().strip()
+        try:
+            val = parse_box(raw, "Price per person", allow_blank="none", minimum=0)
+        except ValueError as e:
+            self.say(str(e), bad=True)
+            return
+        data = self.cm_data()
+        menu = data["menus"][mi]
+        # Avoid overwriting a template link if focus merely moved through the entry unchanged
+        if menu.get("price_source") == "template" and self.cm_price_mode.get() == "template":
+            cur_p = menu.get("price")
+            if (cur_p is None and val is None) or (
+                    cur_p is not None and val is not None and abs(float(cur_p) - float(val)) < 1e-6):
+                return
+        menu["price"] = val
+        menu["price_source"] = "typed"
+        menu["template_id"] = None
+        menu["template_name"] = ""
+        self._cm_save_data(data)
+        self.say("All changes save as you make them.")
+        self.refresh_cm_rows()
+
+    def cm_use_template_price(self):
+        mi = self._cm_active_menu_index()
+        if mi is None:
+            self.say("Add a menu first.", bad=True)
+            return
+        idx = self.cm_tpl_cb.current()
+        if not (0 <= idx < len(self._cm_templates)):
+            self.say("Save a catering template first (Save as Template…).", bad=True)
+            return
+        tpl = self._cm_templates[idx]
+        p = catering.template_price_pp(self.db, tpl["id"])
+        if p is None:
+            self.say("Could not read that template's price.", bad=True)
+            return
+        data = self.cm_data()
+        menu = data["menus"][mi]
+        menu["price"] = float(p)
+        menu["price_source"] = "template"
+        menu["template_id"] = tpl["id"]
+        menu["template_name"] = tpl["name"]
+        self._cm_save_data(data)
+        self.say(f"Price for {menu['name']} set from {tpl['name']}: {self.money(p)}")
+        self.refresh_cm_rows()
+
+    def cm_add_menu(self, name=None):
+        if not self.cm_sheet_id:
+            self.new_client_menu("Catering Menu")
+        data = self.cm_data()
+        default_name = f"Menu {len(data['menus']) + 1}"
+        name = name if name is not None else ask_text(
+            self, "Add Menu", "Menu heading (e.g. Menu 1, Rob's Menu):", default_name)
+        if not name or not name.strip():
+            return None
+        data["menus"].append(catering.new_client_menu_section(name.strip()))
+        self._cm_save_data(data)
+        mi = len(data["menus"]) - 1
+        self.cm_selected = ("menu", mi)
+        self.refresh_cm_rows()
+        return mi
+
+    def cm_rename_menu(self, mi, name=None):
+        data = self.cm_data()
+        if not (0 <= mi < len(data["menus"])):
+            return
+        old = data["menus"][mi].get("name") or f"Menu {mi + 1}"
+        name = name if name is not None else ask_text(
+            self, "Rename Menu", "Menu heading:", old)
+        if not name or not name.strip():
+            return
+        data["menus"][mi]["name"] = name.strip()
+        self._cm_save_data(data)
+        self.cm_selected = ("menu", mi)
+        self.refresh_cm_rows()
+
+    def cm_add_dish(self):
+        if not self.cm_sheet_id:
+            self.new_client_menu("Catering Menu")
+        data = self.cm_data()
+        if not data["menus"]:
+            data["menus"].append(catering.new_client_menu_section("Menu 1"))
+            self._cm_save_data(data)
+            self.cm_selected = ("menu", 0)
+        mi = self._cm_active_menu_index()
+        return ClientMenuDishDialog(self, mi, None)
+
+    def cm_put_dish(self, mi, dish, di=None):
+        data = self.cm_data()
+        dishes = data["menus"][mi]["dishes"]
+        if di is None:
+            dishes.append(dish)
+            di = len(dishes) - 1
+        else:
+            dishes[di] = dish
+        self._cm_save_data(data)
+        self.cm_selected = ("dish", mi, di)
+        self.refresh_cm_rows()
+        return di
+
+    def cm_edit_selected(self):
+        if not self.cm_selected:
+            return None
+        kind = self.cm_selected[0]
+        mi = self.cm_selected[1]
+        if kind == "dish":
+            return ClientMenuDishDialog(self, mi, self.cm_selected[2])
+        self.cm_rename_menu(mi)
+        return None
+
+    def cm_remove_selected(self):
+        if not self.cm_selected:
+            return
+        data = self.cm_data()
+        kind = self.cm_selected[0]
+        mi = self.cm_selected[1]
+        if not (0 <= mi < len(data["menus"])):
+            return
+        if kind == "dish":
+            di = self.cm_selected[2]
+            del data["menus"][mi]["dishes"][di]
+            self._cm_save_data(data)
+            self.cm_selected = ("menu", mi)
+            self.refresh_cm_rows()
+        else:
+            menu = data["menus"][mi]
+            if menu.get("dishes") and not confirm(
+                    self, "Remove Menu",
+                    f"Remove '{menu.get('name')}' and its {len(menu['dishes'])} dish(es)?"):
+                return
+            del data["menus"][mi]
+            self._cm_save_data(data)
+            self.cm_selected = ("menu", max(0, mi - 1)) if data["menus"] else None
+            self.refresh_cm_rows()
+
+    def cm_move_selected(self, delta):
+        if not self.cm_selected:
+            return
+        data = self.cm_data()
+        kind = self.cm_selected[0]
+        mi = self.cm_selected[1]
+        if kind == "dish":
+            dishes = data["menus"][mi]["dishes"]
+            di = self.cm_selected[2]
+            if not (0 <= di + delta < len(dishes)):
+                return
+            dishes[di], dishes[di + delta] = dishes[di + delta], dishes[di]
+            self._cm_save_data(data)
+            self.cm_selected = ("dish", mi, di + delta)
+            self.refresh_cm_rows()
+        else:
+            menus = data["menus"]
+            if not (0 <= mi + delta < len(menus)):
+                return
+            menus[mi], menus[mi + delta] = menus[mi + delta], menus[mi]
+            self._cm_save_data(data)
+            self.cm_selected = (kind, mi + delta)
+            self.refresh_cm_rows()
+
+    def print_client_menu(self, path=None):
+        from pathlib import Path
+        from tkinter import filedialog, messagebox
+        from . import pdf
+        if not self.cm_sheet_id:
+            self.say("Make a client menu sheet first (New Sheet…).", bad=True)
+            return None
+        sh = self.db.get_client_menu(self.cm_sheet_id)
+        if path is None:
+            downloads = Path.home() / "Downloads"
+            biz = self.db.restaurant_name() or ""
+            fname = f"{biz} - {sh['name']}.pdf" if biz else f"{sh['name']}.pdf"
+            path = filedialog.asksaveasfilename(
+                parent=self, title="Save Catering Client Menu", defaultextension=".pdf",
+                filetypes=[("PDF", "*.pdf")],
+                initialdir=str(downloads if downloads.is_dir() else Path.home()),
+                initialfile=fname)
+        if not path:
+            return None
+        try:
+            pdf.client_menu_pdf(self.db, sh, path)
+        except OSError as e:
+            messagebox.showerror("Client Menu", "Could not save the PDF there "
+                                 f"({e.strerror or 'the file cannot be written'}). "
+                                 "Pick another folder.", parent=self)
+            return None
+        self.say(f"Client menu saved: {path}")
+        return path
+
 
 # ======================================================================================
 class _Dialog(tk.Toplevel):
@@ -1247,3 +1911,120 @@ class EventListDialog(tk.Toplevel):
         if self.scr.event_id == ev["id"]:
             self.scr.load_data(catering.new_event(self.scr.cur), None)
         self.refresh()
+
+
+class ClientMenuDishDialog(_Dialog):
+    """Add or edit one dish on a Client Menu sheet.
+
+    Picks a recipe for its per-serving macros and lets the operator write longer
+    printed wording for the client sheet only. Never changes the recipe or Cost Card.
+    """
+    NO_RECIPE = "(No recipe linked)"
+
+    def __init__(self, scr, menu_index, dish_index=None):
+        super().__init__(scr, "Edit Dish" if dish_index is not None else "Add Dish")
+        self.menu_index = menu_index
+        self.dish_index = dish_index
+        data = scr.cm_data()
+        dish = (data["menus"][menu_index]["dishes"][dish_index]
+                if dish_index is not None else catering.new_client_menu_dish())
+
+        recipes = sorted(scr.db.list_recipes(), key=lambda r: (r["name"] or "").lower())
+        self._recipe_map = {self.NO_RECIPE: None}
+        labels = [self.NO_RECIPE]
+        seen = {}
+        for r in recipes:
+            base = r["name"]
+            if base in seen:
+                seen[base] += 1
+                lbl = f"{base} (#{r['id']})"
+            else:
+                seen[base] = 1
+                lbl = base
+            self._recipe_map[lbl] = r["id"]
+            labels.append(lbl)
+
+        self.lab(0, "Recipe")
+        self.recipe_var = tk.StringVar(value=self.NO_RECIPE)
+        if dish.get("recipe_id"):
+            for lbl, rid in self._recipe_map.items():
+                if rid == dish["recipe_id"]:
+                    self.recipe_var.set(lbl)
+                    break
+        self._last_auto_name = self.recipe_var.get()
+        self.recipe_cb = searchable_combo(self, self.recipe_var, labels, width=36)
+        self.recipe_cb.grid(row=0, column=1, columnspan=2, sticky="w", pady=3)
+        self.recipe_cb.bind("<<ComboboxSelected>>", lambda e: self._recipe_changed(), add="+")
+
+        self.lab(1, "Printed wording")
+        self.text_w = tk.Text(self, width=46, height=4, wrap="word",
+                              font=(self.app.family, 10), bg=WHITE, fg=CHARCOAL)
+        self.text_w.grid(row=1, column=1, columnspan=2, sticky="we", pady=3)
+        if dish.get("text"):
+            self.text_w.insert("1.0", dish["text"])
+
+        tk.Label(self, text="Only changes the wording on this client sheet. The recipe and "
+                 "Cost Card stay as they are.", bg=BG, fg=STEEL, font=(self.app.family, 8),
+                 anchor="w", justify="left").grid(row=2, column=1, columnspan=2, sticky="w")
+
+        self.macro_lab = tk.Label(self, text="", bg=BG, fg=STEEL, font=(self.app.family, 9),
+                                  wraplength=390, justify="left", anchor="w")
+        self.macro_lab.grid(row=3, column=1, columnspan=2, sticky="w", pady=(6, 0))
+        self._update_preview()
+        self.finish(4)
+
+    def set_text(self, text):
+        self.text_w.delete("1.0", "end")
+        self.text_w.insert("1.0", text or "")
+
+    def get_text(self):
+        return self.text_w.get("1.0", "end").strip()
+
+    def _recipe_changed(self):
+        lbl = self.recipe_var.get()
+        rid = self._recipe_map.get(lbl)
+        cur_txt = self.get_text()
+        if rid and (not cur_txt or cur_txt == self._last_auto_name):
+            r = self.scr.db.get_recipe(rid)
+            if r:
+                self.set_text(r["name"])
+                self._last_auto_name = r["name"]
+        self._update_preview()
+
+    def _update_preview(self):
+        rid = self._recipe_map.get(self.recipe_var.get())
+        if not rid:
+            self.macro_lab.config(
+                text="No recipe linked — macros will stay blank on the client sheet.",
+                fg=STEEL)
+            return
+        info = catering.client_menu_dish_nutrition(self.scr.db, {"recipe_id": rid})
+        if info["complete"]:
+            c = info["print_cells"]
+            self.macro_lab.config(
+                text=f"Per serving: {c[0]}, Protein {c[1]}, Fat {c[2]}, Carbs {c[3]}, Sodium {c[4]}",
+                fg=CHARCOAL)
+        elif info["incomplete"]:
+            miss = ", ".join(info["missing_items"][:3])
+            more = "…" if len(info["missing_items"]) > 3 else ""
+            self.macro_lab.config(
+                text=f"* Incomplete ({miss}{more}) — prints with blank macros on the client "
+                     "sheet until linked in Inventory.",
+                fg=LOW_FG)
+        else:
+            self.macro_lab.config(
+                text="No nutrition data yet — macros will stay blank on the client sheet.",
+                fg=STEEL)
+
+    def save(self):
+        rid = self._recipe_map.get(self.recipe_var.get())
+        text = self.get_text()
+        if not text and rid:
+            r = self.scr.db.get_recipe(rid)
+            text = r["name"] if r else ""
+        if not text:
+            self.err.config(text="Pick a recipe or type the dish wording.")
+            return None
+        dish = catering.new_client_menu_dish(recipe_id=rid, text=text)
+        self.destroy()
+        return self.scr.cm_put_dish(self.menu_index, dish, self.dish_index)

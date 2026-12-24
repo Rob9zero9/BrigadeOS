@@ -38,7 +38,7 @@ def _make_app(database=None):
 
 class Test0325VersionAndHygiene(unittest.TestCase):
     def test_version_and_changelog_not_released(self):
-        self.assertEqual(__version__, "0.3.26-beta")
+        self.assertEqual(__version__, "0.3.27-beta")
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertIn("## 0.3.26-beta (2026-12-23)", log)
@@ -655,9 +655,12 @@ class Test0325NutritionGUI(unittest.TestCase):
                 for c in w.winfo_children():
                     out.extend(walk_texts(c))
                 return out
-            cat_texts = " ".join(walk_texts(app.current)).lower()
-            self.assertNotIn("nutrition", cat_texts)
-            self.assertNotIn("calories", cat_texts)
+            # 0.3.27 added the Client Menu tab (read-only per-serving macros from recipes);
+            # Event, Cost Card and Checklist stay free of nutrition.
+            for tab in (app.current.event_tab, app.current.card_tab, app.current.check_tab):
+                cat_texts = " ".join(walk_texts(tab)).lower()
+                self.assertNotIn("nutrition", cat_texts)
+                self.assertNotIn("calories", cat_texts)
         finally:
             app.destroy()
             database.conn.close()

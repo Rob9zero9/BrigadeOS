@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.27-beta (not released) - Catering Client Menu
+
+**Catering: Client Menu tab**
+- **Catering** gets a fourth tab, **Client Menu**, next to **Checklist**.
+- Build standing takeaway catering menu sheets for clients shopping around. Keep one or
+  more sheets (**Sheet** list, **New Sheet…**, **Rename…**, **Delete Sheet**).
+- Add menus (**Menu 1**, **Menu 2**, or rename any menu heading with **Edit…**) and add
+  dishes linked to recipes. Write longer printed dish descriptions on the **Client Menu**
+  tab without changing the recipe or the catering **Cost Card**.
+- Each dish shows smaller per-serving macros (**Calories**, **Protein**, **Fat**,
+  **Carbs**, **Sodium**) pulled automatically from the recipe's Inventory nutrition links.
+  Long descriptions wrap cleanly in both the editor and the printed PDF.
+- **Client printout rule:** **Print / PDF…** only prints finished macros. If a dish has
+  unlinked or incomplete nutrition, the editor flags it with `*` so you can finish
+  linking ingredients in Inventory, and the printed client PDF leaves that dish's macros
+  blank (no asterisks or partial numbers).
+- Each menu ends with **Price per person**, either **Typed in** or filled from a saved
+  catering template (**Use Template Price**). **Quote PDF…** stays the contract, with its
+  cost breakdown and no macros.
+
 ## 0.3.26-beta (2026-12-23) - Poultry and bug-report email
 
 **Meat Cuts: Poultry**

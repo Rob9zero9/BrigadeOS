@@ -292,7 +292,7 @@ class Storage(unittest.TestCase):
         db.close()
 
     def test_version(self):
-        self.assertEqual(__version__, "0.3.26-beta")
+        self.assertEqual(__version__, "0.3.27-beta")
         self.assertIn(("Catering", True), rules.MENU)
 
 
@@ -319,8 +319,8 @@ class CateringScreenTests(unittest.TestCase):
     def test_tabs_and_fit(self):
         scr = self.open()
         self.assertEqual([scr.nb.tab(t, "text") for t in scr.nb.tabs()],
-                         ["Event", "Cost Card", "Checklist"])
-        for tab in (scr.event_tab, scr.card_tab, scr.check_tab):
+                         ["Event", "Cost Card", "Checklist", "Client Menu"])
+        for tab in (scr.event_tab, scr.card_tab, scr.check_tab, scr.client_menu_tab):
             scr.nb.select(tab); self.app.update(); self.app.update()
             for w in _walk(tab):
                 if w.winfo_class() in ("TButton", "TEntry", "TCheckbutton") and w.winfo_ismapped():

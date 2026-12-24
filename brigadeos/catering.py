@@ -12,7 +12,7 @@ import copy
 import math
 from decimal import ROUND_CEILING, Decimal
 
-from . import costing, menu, rules, units
+from . import costing, menu, nutrition, rules, units
 
 LINE_TYPES = ("recipe", "item", "manual")
 TYPE_LABELS = {"recipe": "Recipe", "item": "Inventory", "manual": "Manual"}
@@ -237,3 +237,129 @@ def over_under_text(pct):
     p = units.fmt(float(pct)) if hasattr(units, "fmt") else str(pct)
     return (f"Over/under range: ±{p}%. The final bill may move up or down by up to {p}% "
             "for small changes in count or menu without a new approval.")
+
+
+# ---- 0.3.27: Client Menu sheet (standing takeaway catering menu) --------------------------
+def new_client_menu_data():
+    return {"menus": []}
+
+
+def new_client_menu_section(name="Menu 1"):
+    return {
+        "name": (name or "").strip() or "Menu 1",
+        "price": None,
+        "price_source": "typed",
+        "template_id": None,
+        "template_name": "",
+        "dishes": [],
+    }
+
+
+def new_client_menu_dish(recipe_id=None, text=""):
+    return {
+        "recipe_id": recipe_id,
+        "text": (text or "").strip(),
+    }
+
+
+def template_price_pp(db, template_id):
+    """Price per person computed from a saved catering template, or None if missing."""
+    if not template_id:
+        return None
+    row = db.get_event(template_id)
+    if not row:
+        return None
+    calc = compute(db, row.get("data") or {})
+    return calc.get("price_pp")
+
+
+def client_menu_dish_nutrition(db, dish):
+    """Per-serving macros for one dish on the Client Menu sheet.
+
+    Editor rule: complete dishes show plain numbers; incomplete dishes flag each value
+    with '*' (or '—*' when no ingredients are linked yet) so the operator can finish
+    linking ingredients in Inventory before printing.
+
+    Client printout rule (locked): clients only get a finished product. If a dish's
+    nutrition is incomplete or unlinked, print_cells are all blank — no asterisks and
+    no partial numbers.
+    """
+    blank5 = ("", "", "", "", "")
+    rid = (dish or {}).get("recipe_id")
+    if not rid:
+        return {
+            "complete": False,
+            "incomplete": False,
+            "has_any": False,
+            "per_portion": None,
+            "missing_items": [],
+            "editor_cells": blank5,
+            "print_cells": blank5,
+        }
+    nutr = nutrition.recipe_nutrition(db, rid)
+    if not nutr:
+        return {
+            "complete": False,
+            "incomplete": False,
+            "has_any": False,
+            "per_portion": None,
+            "missing_items": [],
+            "editor_cells": blank5,
+            "print_cells": blank5,
+        }
+
+    complete = bool(nutr["complete"] and nutr["per_portion"])
+    incomplete = bool(nutr["incomplete"])
+    has_any = bool(nutr["has_any"] and nutr["per_portion"])
+    p = nutr["per_portion"] or {}
+
+    if complete:
+        ed = (
+            nutrition.fmt_kcal(p.get("kcal")),
+            nutrition.fmt_macro(p.get("protein")),
+            nutrition.fmt_macro(p.get("fat")),
+            nutrition.fmt_macro(p.get("carbs")),
+            nutrition.fmt_sodium(p.get("sodium")),
+        )
+        pr = (
+            f"{ed[0]} kcal" if ed[0] != "" else "",
+            f"{ed[1]} g" if ed[1] != "" else "",
+            f"{ed[2]} g" if ed[2] != "" else "",
+            f"{ed[3]} g" if ed[3] != "" else "",
+            f"{ed[4]} mg" if ed[4] != "" else "",
+        )
+        return {
+            "complete": True,
+            "incomplete": False,
+            "has_any": True,
+            "per_portion": p,
+            "missing_items": [],
+            "editor_cells": ed,
+            "print_cells": pr,
+        }
+
+    # Not complete -> client printout is ALWAYS blank (no asterisks, no partial numbers).
+    if incomplete:
+        if has_any:
+            raw = (
+                nutrition.fmt_kcal(p.get("kcal")),
+                nutrition.fmt_macro(p.get("protein")),
+                nutrition.fmt_macro(p.get("fat")),
+                nutrition.fmt_macro(p.get("carbs")),
+                nutrition.fmt_sodium(p.get("sodium")),
+            )
+            ed = tuple(f"{v}*" if v != "" else "—*" for v in raw)
+        else:
+            ed = ("—*", "—*", "—*", "—*", "—*")
+    else:
+        ed = blank5
+
+    return {
+        "complete": False,
+        "incomplete": incomplete,
+        "has_any": has_any,
+        "per_portion": p if has_any else None,
+        "missing_items": list(nutr.get("missing_items") or []),
+        "editor_cells": ed,
+        "print_cells": blank5,
+    }

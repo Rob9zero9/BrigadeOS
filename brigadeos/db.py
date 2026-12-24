@@ -198,6 +198,12 @@ CREATE TABLE IF NOT EXISTS catering_checklists (
     rows TEXT NOT NULL DEFAULT '[]',
     position INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS catering_client_menus (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    data TEXT NOT NULL DEFAULT '{}',
+    position INTEGER NOT NULL DEFAULT 0
+);
 """
 # 0.3.21: Daily Pull Sheet. One row per typed-back line of one day's sheet (line_no = the
 # line on the paper). A log only: nothing here changes items.on_hand or any cost. item_id is
@@ -1948,6 +1954,57 @@ class Database:
 
     def delete_checklist(self, checklist_id):
         self.conn.execute("DELETE FROM catering_checklists WHERE id=?", (checklist_id,))
+        self.conn.commit()
+
+    # ---- 0.3.27: Catering Client Menu sheets (standing takeaway menus) --------------
+    def add_client_menu(self, name, data=None):
+        import json
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Give the menu sheet a name, like Catering Menu.")
+        pos = self.conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM "
+                                "catering_client_menus").fetchone()[0]
+        blob = json.dumps(data if data is not None else {"menus": []}, ensure_ascii=False)
+        cur = self.conn.execute(
+            "INSERT INTO catering_client_menus(name, data, position) VALUES(?,?,?)",
+            (name, blob, pos))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def get_client_menu(self, menu_id):
+        import json
+        row = self.conn.execute("SELECT * FROM catering_client_menus WHERE id=?",
+                                (menu_id,)).fetchone()
+        if not row:
+            return None
+        out = dict(row)
+        try:
+            parsed = json.loads(row["data"] or "{}")
+            out["data"] = parsed if isinstance(parsed, dict) else {"menus": []}
+        except ValueError:
+            out["data"] = {"menus": []}
+        out["data"].setdefault("menus", [])
+        return out
+
+    def list_client_menus(self):
+        return [self.get_client_menu(r["id"]) for r in self.conn.execute(
+            "SELECT id FROM catering_client_menus ORDER BY position, id")]
+
+    def update_client_menu(self, menu_id, name=None, data=None):
+        import json
+        if name is not None:
+            name = name.strip()
+            if not name:
+                raise ValueError("Give the menu sheet a name, like Catering Menu.")
+            self.conn.execute("UPDATE catering_client_menus SET name=? WHERE id=?",
+                              (name, menu_id))
+        if data is not None:
+            self.conn.execute("UPDATE catering_client_menus SET data=? WHERE id=?",
+                              (json.dumps(data, ensure_ascii=False), menu_id))
+        self.conn.commit()
+
+    def delete_client_menu(self, menu_id):
+        self.conn.execute("DELETE FROM catering_client_menus WHERE id=?", (menu_id,))
         self.conn.commit()
 
     # ---- 0.3.21: Daily Pull Sheet (a log only; never touches items.on_hand) -----------

@@ -1,4 +1,4 @@
-# BrigadeOS 0.3.26-beta
+# BrigadeOS 0.3.27-beta
 
 A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
@@ -13,7 +13,7 @@ walk-through with a worked example.
 You do not need to be a programmer. The short version is below; `INSTALL.md` has
 the same steps with a little more detail.
 
-**1. Unzip** `BrigadeOS-0.3.26-beta.zip` and open the new folder. Leave that
+**1. Unzip** `BrigadeOS-0.3.27-beta.zip` and open the new folder. Leave that
 folder where you can find it; the app runs from it.
 
 **2. Start the app** with the file for your computer.
@@ -102,7 +102,7 @@ menu, under Baker's Percentage): the same tabs, Search, # and Category, and a re
 like the Recipe view with typed ingredients (amount, unit, name). Scale…, Print and
 Save PDF… work. Its recipes stay out of Recipe Manager, Cost Cards, Menu and the Order Sheet.
 
-**Catering (0.3.17).** One page with three tabs. **Event**: customer, event name, date,
+**Catering (0.3.17).** One page with four tabs. **Event**: customer, event name, date,
 address, final count due, dietary notes, bar times, service style (buffet, plated,
 reception), client budget, deposit paid, an over/under range and a Client provides / Notes
 box. **Cost Card**: headcount, event Q%, target food cost %, prep buffer % and the round-up
@@ -114,7 +114,7 @@ one line. The prep buffer changes only how much to make. **Quote PDF…** lists 
 with one price per person; costs, Q and food cost % never print. **Checklist**: saved
 packing lists with your own section headings, printed two lists side by side with Packed,
 Loaded and Returned boxes, Packed by / Checked by lines and a Notes space. Events save as
-you type and can be saved as templates.
+you type and can be saved as templates. **Client Menu (0.3.27)**: standing takeaway menu sheets for clients shopping around, with editable menu headings, longer printed dish descriptions (without changing recipes or the Cost Card), smaller per-serving macros from Inventory nutrition links (incomplete dishes print with blank macros on the client PDF), and Price per person typed in or filled from a saved catering template.
 A **Go to ▾** menu at the top (0.3.18) jumps to Recipe Manager, Cost Cards or Inventory;
 the event is saved first. On the Event tab, Client budget and Deposit paid show a $
 (or your currency sign), and a short gray hint under Final count due says it is the last

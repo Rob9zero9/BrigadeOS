@@ -1111,3 +1111,117 @@ def pull_sheet_pdf(db, path, size=None):
     p.y = fy - 36
     p.save(path)
     return path
+
+
+def client_menu_pdf(db, sheet, path, size=None):
+    """0.3.27: Takeaway Catering Menu sheet for clients shopping around.
+
+    Lists each menu block with its dishes, smaller per-serving macros on the right, and
+    Price per person at the bottom. Never prints recipes, costs, or incomplete/partial
+    macros: any dish whose nutrition is incomplete or unlinked prints with blank macros.
+    """
+    from . import catering
+    sheet = sheet or {}
+    data = sheet.get("data") if isinstance(sheet.get("data"), dict) else {}
+    menus = list(data.get("menus") or [])
+    cur = db.currency() or "$"
+
+    pdf = PDF(size or db.page_size())
+    W, H = pdf.size
+    _business_header(pdf, db, "Catering Menu", "Macros per serving")
+
+    # Right-side compact macro columns; dish description gets the wide left space.
+    macro_cols = [
+        ("Calories", 48),
+        ("Protein", 40),
+        ("Fat", 36),
+        ("Carbs", 38),
+        ("Sodium", 46),
+    ]
+    macro_total_w = sum(w for _, w in macro_cols)
+    right_edge = W - MARGIN - 6
+    col_rights = []
+    cx = right_edge
+    for label, w in reversed(macro_cols):
+        col_rights.append((label, cx))
+        cx -= w
+    col_rights.reverse()
+
+    desc_x = MARGIN + 8
+    desc_w = (right_edge - macro_total_w) - desc_x - 14
+    bar_bg = (0.90, 0.91, 0.93)
+    stripe_bg = (0.965, 0.97, 0.975)
+    thin_rule = (0.84, 0.85, 0.87)
+
+    def draw_menu_header(title):
+        bar_h = 22
+        top = pdf.y
+        pdf.rect(MARGIN, top - bar_h + 6, W - 2 * MARGIN, bar_h, bar_bg)
+        pdf.text(desc_x, top - 9, _fit(title, 11.5, desc_w + 10, bold=True),
+                 11.5, bold=True, color=CHARCOAL)
+        for label, rx in col_rights:
+            pdf.text(rx, top - 8, label, 7.2, bold=True, color=STEEL, align="right")
+        pdf.y = top - bar_h
+
+    if not menus:
+        pdf.text(desc_x, pdf.y - 4, "(no menus yet)", 10, color=STEEL)
+        pdf.y -= 24
+
+    for m_idx, menu in enumerate(menus):
+        m_name = (menu.get("name") or "").strip() or f"Menu {m_idx + 1}"
+        dishes = list(menu.get("dishes") or [])
+        # Keep the menu header with at least its first dish (or price row)
+        first_h = 22
+        if dishes:
+            first_lines = wrap(dishes[0].get("text") or "", 10, desc_w)
+            first_h = max(1, len(first_lines)) * 13.5 + 11
+        pdf.need(22 + first_h + 12)
+        draw_menu_header(m_name)
+
+        if not dishes:
+            pdf.y -= 14
+            pdf.text(desc_x, pdf.y, "(no dishes yet)", 9.5, color=STEEL)
+            pdf.y -= 10
+        else:
+            for d_idx, dish in enumerate(dishes):
+                text = (dish.get("text") or "").strip()
+                lines = wrap(text, 10, desc_w) if text else [""]
+                row_h = max(1, len(lines)) * 13.5 + 10
+                if pdf.y - row_h < MARGIN + 24:
+                    pdf.new_page()
+                    draw_menu_header(f"{m_name} (cont.)")
+                row_top = pdf.y
+                if d_idx % 2 == 1:
+                    pdf.rect(MARGIN, row_top - row_h, W - 2 * MARGIN, row_h, stripe_bg)
+                first_y = row_top - 13.5
+                for n, ln in enumerate(lines):
+                    pdf.text(desc_x, first_y - n * 13.5, ln, 10, color=CHARCOAL)
+                info = catering.client_menu_dish_nutrition(db, dish)
+                for (_, rx), val in zip(col_rights, info["print_cells"]):
+                    if val:
+                        pdf.text(rx, first_y, val, 7.5, color=CHARCOAL, align="right")
+                pdf.y = row_top - row_h
+
+        # Menu footer rule + Price per person
+        pdf.need(32)
+        pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y, color=thin_rule, width=0.6)
+        pdf.y -= 16
+        price = menu.get("price")
+        if price not in (None, ""):
+            price_str = rules.format_money(float(price), cur)
+            pdf.text(right_edge, pdf.y, price_str, 11.5, bold=True, color=CHARCOAL, align="right")
+            label_x = right_edge - max(66, text_width(price_str, 11.5, bold=True) + 22)
+            pdf.text(label_x, pdf.y, "Price per person", 10, bold=True, color=CHARCOAL,
+                     align="right")
+            pdf.y -= 24
+        else:
+            pdf.y -= 14
+
+    # Bottom note (no incomplete/asterisk footnote on the client printout)
+    pdf.need(28)
+    pdf.y -= 2
+    pdf.line(MARGIN, pdf.y, W - MARGIN, pdf.y, color=thin_rule, width=0.6)
+    pdf.y -= 14
+    pdf.text(MARGIN, pdf.y, "Macros are per serving. Prices are per person.", 8, color=STEEL)
+    pdf.save(path)
+    return path

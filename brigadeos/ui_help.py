@@ -271,7 +271,10 @@ CATERING_INTRO = ("Cost an event and print the customer quote and a packing chec
      "The prep buffer only changes how much to make. Open… lists saved events and templates; "
      "everything saves as you type. Checklist tab: your own lists (Drop-off, Full Service, "
      "Bar) with section headings, printed two lists side by side with Packed, Loaded and "
-     "Returned boxes.")
+     "Returned boxes. Client Menu tab: standing takeaway menu sheets with editable menu "
+     "headings, longer printed dish descriptions, per-serving macros from recipes "
+     "(incomplete dishes print with blank macros on the client PDF), and Price per person "
+     "typed in or filled from a saved catering template.")
 
 
 SCALE_INTRO = ("Open a dish and press Scale…. Pick the main item (the ingredient you size the "
