@@ -364,6 +364,9 @@ EDIT_ITEM_STEPS = [
     "for a single bag. The Price is for "
     "the whole Purchased Pack. Case Ct starts at 1. Leave Unit Size blank when the Case Ct "
     "is already the smallest thing you use: 4 blk × 160 slc, 1 cs × 15 dz.",
+    "In the Purchased Pack unit box, type a letter to jump to a unit, or type your own "
+    "pack size that isn't on the list, like 750 mL bottle. That box looks lighter than "
+    "the other unit boxes because you can type in it.",
     "The live line under that row updates as you type, for example Total: 8,520 mL · "
     "$35.00/cs · $1.46/btl · $4.11/L ($0.0041/mL) · $15.55/gal ($0.1215/fl oz). With a "
     "drained weight (typed for ONE can) or a Yield % under 100 an EP line follows: a #10 cn "
