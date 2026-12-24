@@ -201,7 +201,7 @@ class BugReportEmail(unittest.TestCase):
         self.assertIn("GitHub account", ui_help.BUG_REPORT)
         self.assertIn(self.EMAIL, self.read("README.md"))
         log = self.read("CHANGELOG.md")
-        self.assertIn("## 0.3.26-beta (not released)", log)
+        self.assertIn("## 0.3.26-beta (2026-12-23)", log)
         self.assertIn(self.EMAIL, log.split("## 0.3.25-beta")[0])
         forbidden = ("Der" + "rek").lower()
         for rel in ("brigadeos/ui_help.py", "README.md", "CHANGELOG.md"):
