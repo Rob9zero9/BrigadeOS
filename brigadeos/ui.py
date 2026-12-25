@@ -21,6 +21,11 @@ from .ui_common import (closed_type_to_jump, parse_number, ALLERGEN_FG, BG, CHAR
 from .ui_common import confirm, row_menu
 
 
+# 0.3.28: light gray tint on the focused Home button (locked Dec 23, 2026), in place of
+# the dotted keyboard-focus outline.
+HOME_FOCUS_TINT = "#E8E8E9"
+
+
 def pick_font(root):
     """Inter or IBM Plex Sans if installed, else a plain sans-serif every OS has."""
     have = set(tkfont.families(root))
@@ -225,17 +230,23 @@ class App(tk.Tk):
         # fit a 1024x768 window without cutting off the top of the wordmark
         # 0.3.17: 5 (was 7) so the 11th button (Catering) fits with the name and reminder
         # 0.3.23: 4 (was 5) so the 12th button (Prime Cost & P&L) fits 1024x768 cleanly
+        # 0.3.28: the focused Home button gets a light gray tint instead of the dotted
+        # keyboard-focus outline. The outline is drawn in focuscolor, so focuscolor is set
+        # to the same tint and the outline blends into the button. Only the Home button
+        # styles change; other buttons keep their usual focus outline.
         st.configure("Menu.TButton", font=(f, 14), padding=(18, 4), anchor="w",
                      background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
-                     relief="solid", bordercolor="#C9CDD2")
+                     relief="solid", bordercolor="#C9CDD2", focuscolor=HOME_FOCUS_TINT)
         st.map("Menu.TButton",
-               background=[("disabled", "#ECEEF0"), ("active", "#E6E9EC")],
+               background=[("disabled", "#ECEEF0"), ("focus", HOME_FOCUS_TINT),
+                           ("active", "#E6E9EC")],
                foreground=[("disabled", DISABLED_FG)])
         st.configure("MenuWide.TButton", font=(f, 14), padding=(18, 4), anchor="center",
                      background="#FFFFFF", foreground=CHARCOAL, borderwidth=1,
-                     relief="solid", bordercolor="#C9CDD2")
+                     relief="solid", bordercolor="#C9CDD2", focuscolor=HOME_FOCUS_TINT)
         st.map("MenuWide.TButton",
-               background=[("disabled", "#ECEEF0"), ("active", "#E6E9EC")],
+               background=[("disabled", "#ECEEF0"), ("focus", HOME_FOCUS_TINT),
+                           ("active", "#E6E9EC")],
                foreground=[("disabled", DISABLED_FG)])
         st.configure("TButton", padding=(12, 6), background="#E6E9EC")
         st.map("TButton", background=[("active", "#D8DCE0")])
