@@ -20,8 +20,9 @@ INTRO = ("BrigadeOS keeps your inventory, your recipes and your costs in one pla
          "Settings & Backup, How to Use BrigadeOS. "
          "The first time, work through the screens in this order.")
 
-BUG_REPORT = ("If something in BrigadeOS is not working right, you can email a bug report to "
-              "brigadeos.app@gmail.com. You do not need a GitHub account to do that.")
+BUG_REPORT = ("If something in BrigadeOS is not working right, you can email a bug report "
+              "or send feedback to brigadeos.app@gmail.com. You do not need a GitHub account "
+              "to do that. The project home is brigadeos.org.")
 
 SETUP = [
     ("Settings & Backup",

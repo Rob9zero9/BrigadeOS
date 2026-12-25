@@ -384,9 +384,10 @@ stay the default.
 
 ## Bug reports
 
-If something in BrigadeOS is not working right, you can email a bug report to
-`brigadeos.app@gmail.com`. You do not need a GitHub account to do that. The same
-address is in the app under **How to Use BrigadeOS** > **Found a bug?**
+If something in BrigadeOS is not working right, you can email a bug report or send
+feedback to `brigadeos.app@gmail.com`. You do not need a GitHub account to do that.
+The project home is [brigadeos.org](https://brigadeos.org). The same address is in
+the app under **How to Use BrigadeOS** > **Found a bug?**
 
 ## Tests
 
