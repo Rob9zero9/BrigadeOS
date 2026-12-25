@@ -1281,7 +1281,7 @@ class ItemDialog(tk.Toplevel):
 
         brow = tk.Frame(p, bg=BG)
         brow.grid(row=2, column=0, columnspan=6, sticky="w", pady=(2, 0))
-        self.nutr_match_btn = ttk.Button(brow, text="Match or Change USDA Food…",
+        self.nutr_match_btn = ttk.Button(brow, text="Search USDA…",
                                          command=self.nutrition_match, style="Small.TButton",
                                          width=0)
         self.nutr_match_btn.pack(side="left")

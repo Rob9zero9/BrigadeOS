@@ -327,8 +327,8 @@ NUTRITION_INTRO = ("Open Nutrition on the Home menu to link your inventory items
                    "of three ways:")
 
 NUTRITION_STEPS = [
-    ("1. Match a USDA food (optional add-on). Pick a purchased item and click Match or Change "
-     "USDA Food… to pull its numbers from the offline USDA SR Legacy list."),
+    ("1. Match a USDA food (optional add-on). Pick a purchased item and click Search USDA… "
+     "to pull its numbers from the offline USDA SR Legacy list."),
     ("2. House-Made items with a prep recipe. They calculate automatically from their prep "
      "recipe's ingredients and finished batch weight. If an ingredient inside the prep recipe "
      "is missing its link, BrigadeOS shows the numbers it can calculate with an *."),

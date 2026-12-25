@@ -941,7 +941,7 @@ class Test0325InventoryNutritionSection(unittest.TestCase):
             app.update()
             scr = app.current
             labels_a = [e[0] for e in scr.tree._menu_entries(str(a))]
-            self.assertEqual(labels_a, ["Match or Change USDA Food\u2026", "Enter from Label\u2026"])
+            self.assertEqual(labels_a, ["Search USDA\u2026", "Enter from Label\u2026"])
             labels_b = [e[0] for e in scr.tree._menu_entries(str(b))]
             self.assertIn("Clear Link", labels_b)
             self.assertEqual(scr.tree._menu_entries(""), [])

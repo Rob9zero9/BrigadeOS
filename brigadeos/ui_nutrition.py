@@ -89,8 +89,8 @@ class NutritionScreen(tk.Frame):
                  font=(f, 9), fg=STEEL, bg=BG, anchor="w").pack(fill="x")
         tk.Label(
             notes,
-            text=("Pick a row. Click Open Prep Recipe › for a House-Made item, or Match or "
-                  "Change USDA Food… for a purchased item. If a purchased item is not in USDA, "
+            text=("Pick a row. Click Open Prep Recipe › for a House-Made item, or Search USDA… "
+                  "for a purchased item. If a purchased item is not in USDA, "
                   "click Enter from Label…."),
             font=(f, 9), fg=STEEL, bg=BG, anchor="w",
         ).pack(fill="x")
@@ -99,7 +99,7 @@ class NutritionScreen(tk.Frame):
         actions = tk.Frame(self, bg=BG)
         actions.pack(side="bottom", fill="x", pady=(8, 0))
         self.primary_btn = ttk.Button(
-            actions, text="Match or Change USDA Food…",
+            actions, text="Search USDA…",
             command=self.on_primary, style="Small.TButton",
         )
         self.primary_btn.pack(side="left", padx=(0, 8))
@@ -171,7 +171,7 @@ class NutritionScreen(tk.Frame):
             return [("Open Prep Recipe ›", self.on_primary)]
         label_txt = "Change Label…" if info["status"] == "label" else "Enter from Label…"
         entries = [
-            ("Match or Change USDA Food…", self.on_primary),
+            ("Search USDA…", self.on_primary),
             (label_txt, self.on_label),
         ]
         if info["status"] in ("linked", "label"):
@@ -280,7 +280,7 @@ class NutritionScreen(tk.Frame):
     def _sync_buttons(self):
         item, info = self._selected()
         if not item or not info:
-            self.primary_btn.config(text="Match or Change USDA Food…", state="disabled")
+            self.primary_btn.config(text="Search USDA…", state="disabled")
             self.clear_btn.config(state="disabled")
             self.label_btn.config(text="Enter from Label…", state="disabled")
             return
@@ -289,7 +289,7 @@ class NutritionScreen(tk.Frame):
             self.clear_btn.config(state="disabled")
             self.label_btn.config(text="Enter from Label…", state="disabled")
         else:
-            self.primary_btn.config(text="Match or Change USDA Food…", state="normal")
+            self.primary_btn.config(text="Search USDA…", state="normal")
             can_clear = info["status"] in ("linked", "label")
             self.clear_btn.config(state="normal" if can_clear else "disabled")
             lbl_txt = "Change Label…" if info["status"] == "label" else "Enter from Label…"
