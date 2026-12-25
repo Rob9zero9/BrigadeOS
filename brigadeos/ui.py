@@ -459,7 +459,7 @@ COLUMNS = [            # 0.3.14: sized so nothing in a cell is cut off; on a 102
     ("per_unit", "Price / unit", 92, "e"),     # 0.3.14: shorter header (was Price per unit)
     ("unit_cost", "Unit Cost", 104, "e"),       # 0.3.14: EP cost per g / mL / oz / ea / slc
     ("pour", "Cost per Pour", 200, "e"),       # Bar tab only (0.3.6; 0.3.14 wider)
-    ("sds", "SDS", 50, "center"),               # Chemical tab only (0.3.6)
+    ("sds", "SDS", 80, "center"),               # Chemical tab only (0.3.6; 0.3.28 wider for "None Yet")
     ("yield", "Yield %", 70, "e"),              # 0.3.14: where Status was (low rows stay red)
 ]
 HEADING_PAD = 20       # 0.3.14: header padding (the whole header always shows)
@@ -652,7 +652,16 @@ class InventoryScreen(tk.Frame):
                         if item["area"] == "Bar" else "")
                 from . import sds as _sds
                 # 0.3.8: just "Link" when a web link is saved, else blank.
-                sds_txt = "Link" if _sds.is_link(item.get("sds")) else ""
+                # 0.3.28: a Chemical item with no SDS saved says "None Yet". Other areas
+                # do not show the SDS column and stay blank. An older attached SDS file
+                # (0.3.6) is still saved, so it stays blank rather than "None Yet".
+                sds_ref = (item.get("sds") or "").strip()
+                if _sds.is_link(sds_ref):
+                    sds_txt = "Link"
+                elif item["area"] == "Chemical" and not sds_ref:
+                    sds_txt = "None Yet"
+                else:
+                    sds_txt = ""
                 status = ""
                 if rules.is_low(item):
                     status = "LOW"              # 0.3.14: no Status column; the row is red

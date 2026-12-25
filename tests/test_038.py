@@ -657,7 +657,7 @@ class Carryovers(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_inventory_sds_column_is_link_or_blank(self):
+    def test_inventory_sds_column_is_link_or_none_yet(self):
         from brigadeos.ui import InventoryScreen
         app, db = make_app()
         try:
@@ -672,8 +672,8 @@ class Carryovers(unittest.TestCase):
             col = list(t["columns"]).index("sds")
             got = {iid: t.item(iid, "values")[col] for iid in t.get_children()}
             self.assertEqual(got[str(a)], "Link")
-            self.assertEqual(got[str(b)], "")
-            self.assertEqual(got[str(c)], "")
+            self.assertEqual(got[str(b)], "")      # an older attached file is still saved
+            self.assertEqual(got[str(c)], "None Yet")   # 0.3.28: no SDS saved
         finally:
             app.destroy()
 
