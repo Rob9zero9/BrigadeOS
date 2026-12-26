@@ -38,7 +38,7 @@ def _make_app(database=None):
 
 class Test0325VersionAndHygiene(unittest.TestCase):
     def test_version_and_changelog_not_released(self):
-        self.assertEqual(__version__, "0.3.27-beta")
+        self.assertEqual(__version__, "0.3.28-beta")
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertIn("## 0.3.26-beta (2026-12-23)", log)

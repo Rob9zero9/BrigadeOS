@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.3.28-beta (2026-12-25) - Polish, SDS None Yet and Windows 11 taskbar icon
+
+**Windows 11 taskbar icon**
+- On Windows 11, the taskbar now shows the BrigadeOS toque instead of the Python icon.
+  BrigadeOS sets its own app ID before the window opens, and puts the toque icon straight
+  on the outer Windows window frame that the taskbar reads (`brigadeos/winicon.py`).
+  The title bar gets the same toque. Linux and Mac icon handling is unchanged.
+
+**Home screen**
+- The dotted keyboard-focus outline on the Home buttons is gone. The button you tab to
+  now gets a light gray tint (`#E8E8E9`) instead, so you can still see which button has
+  keyboard focus.
+
+**Chemical tab SDS column**
+- When a chemical has no SDS link saved, the **SDS** column now says **None Yet**.
+  The column is wider (80 px) so **None Yet** fits.
+- A saved SDS link still shows **Link**.
+- An older attached SDS PDF from 0.3.6 stays blank, so it is not marked **None Yet**
+  by mistake.
+- You can still save a chemical without an SDS link.
+
+**Search USDA…**
+- The **Match or Change USDA Food…** button is now **Search USDA…**.
+- The new label is on Add Item and Edit Item, on the Nutrition screen (the button, the
+  right-click menu, and the hint at the bottom), and in How to Use.
+
+**USDA search**
+- USDA search now ranks every match, so searching `salt` brings up `Salt, table`.
+
+**How to Use: Purchased Pack**
+- How to Use now notes that the **Purchased Pack** unit box can jump to a unit when you
+  type a letter, or take your own pack size that is not on the list.
+
+**Project home and contact**
+- **How to Use BrigadeOS** and the README now name **brigadeos.org** as the project home,
+  next to **brigadeos.app@gmail.com**.
+- The note also says cooks can email a bug report or send feedback there, and they still
+  do not need a GitHub account.
+
 ## 0.3.27-beta (2026-12-23) - Catering Client Menu
 
 **Catering: Client Menu tab**

@@ -249,7 +249,7 @@ class ClientMenuLogicAndStorage(unittest.TestCase):
         self.assertGreaterEqual(text.count(""), 2)
 
     def test_version_changelog_and_no_real_name(self):
-        self.assertEqual(__version__, "0.3.27-beta")
+        self.assertEqual(__version__, "0.3.28-beta")
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertIn("## 0.3.27-beta (2026-12-23)", log)

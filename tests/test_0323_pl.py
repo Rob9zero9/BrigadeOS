@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class Test0323VersionAndMenu(unittest.TestCase):
     def test_version_and_changelog(self):
-        self.assertEqual(__version__, "0.3.27-beta")
+        self.assertEqual(__version__, "0.3.28-beta")
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as fh:
             log = fh.read()
         self.assertIn("## 0.3.23-beta (2026-12-21)", log)
