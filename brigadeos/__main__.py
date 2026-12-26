@@ -6,13 +6,11 @@ import sys
 
 def set_windows_app_id():
     """0.3.24: tell Windows this is BrigadeOS, not Python, so the taskbar shows the
-    BrigadeOS toque instead of the Python script icon. Must run before tk.Tk()."""
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BrigadeOS.App")
-        except Exception:
-            pass
+    BrigadeOS toque instead of the Python script icon. Must run before tk.Tk().
+    0.3.28: the Win32 call lives in brigadeos.winicon, and App.__init__ calls it again
+    right before tk.Tk.__init__, so it is set whichever way BrigadeOS is started."""
+    from .winicon import set_windows_app_id as _set
+    return _set()
 
 
 def main():

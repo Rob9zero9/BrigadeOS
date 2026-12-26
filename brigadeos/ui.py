@@ -94,6 +94,11 @@ def format_window_geometry(w, h, x, y):
 
 class App(tk.Tk):
     def __init__(self, db=None):
+        # 0.3.28: on Windows, give the process its own AppUserModelID before the Tk
+        # window exists, so the Windows 11 taskbar treats it as BrigadeOS and not Python.
+        # Does nothing on Linux or macOS.
+        from .winicon import set_windows_app_id
+        set_windows_app_id()
         super().__init__()
         self.db = db or Database()
         self.title(f"BrigadeOS {__version__}")
@@ -194,6 +199,63 @@ class App(tk.Tk):
                     self.iconbitmap(default=ico)
         except (tk.TclError, OSError):
             self._icons = []          # no icon is not worth stopping the app for
+        if sys.platform == "win32":
+            # 0.3.28: also put the toque straight on the real Win32 top-level window
+            # (Tk's wrapper) with WM_SETICON, and again once the window is shown, so the
+            # Windows 11 taskbar picks up the toque instead of the Python icon.
+            self._set_windows_taskbar_icon()
+
+    def _windows_ico_path(self):
+        import os
+        return os.path.join(os.path.dirname(__file__), "assets", "icon", "brigadeos.ico")
+
+    def _apply_windows_taskbar_icon(self, _event=None):
+        """Windows only: WM_SETICON on the top-level window. Never raises."""
+        import sys
+        if sys.platform != "win32":
+            return False
+        try:
+            from .winicon import apply_windows_taskbar_icon
+            return apply_windows_taskbar_icon(self, self._windows_ico_path())
+        except Exception:
+            return False
+
+    def _set_windows_taskbar_icon(self):
+        """Windows only: apply the taskbar icon now, after pending window setup, when the
+        window is first shown (<Map>), and shortly after start."""
+        import sys
+        if sys.platform != "win32":
+            return
+        self._apply_windows_taskbar_icon()
+        try:
+            self.update_idletasks()
+        except tk.TclError:
+            pass
+        self._apply_windows_taskbar_icon()
+        try:
+            self.bind("<Map>", self._on_map_windows_taskbar_icon, add="+")
+            self.bind("<Destroy>", self._cancel_windows_taskbar_icon, add="+")
+            self._win_icon_after = self.after(300, self._apply_windows_taskbar_icon)
+        except tk.TclError:
+            pass
+
+    def _cancel_windows_taskbar_icon(self, event=None):
+        """Drop the delayed icon refresh if the window closes first."""
+        if event is not None and getattr(event, "widget", self) is not self:
+            return
+        after_id = getattr(self, "_win_icon_after", None)
+        if after_id:
+            try:
+                self.after_cancel(after_id)
+            except tk.TclError:
+                pass
+            self._win_icon_after = None
+
+    def _on_map_windows_taskbar_icon(self, event=None):
+        # <Map> on the main window also reaches it from child widgets; only act for itself.
+        if event is not None and getattr(event, "widget", self) is not self:
+            return
+        self._apply_windows_taskbar_icon()
 
     def report_callback_exception(self, exc, val, tb):
         """Anything unexpected: say so in plain words (no Python wording), keep the details in
