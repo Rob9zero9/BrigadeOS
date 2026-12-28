@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.29-beta (2026-12-28) - Degree symbol button and right-click Insert °
+
+**Degree symbol (°)**
+- **Add / Edit / Insert Step** and recipe **Notes** (Recipe Manager and Recipe Book) now
+  have a small **°** button at the top right. It drops **°** where the cursor is, or
+  replaces highlighted text, keeps focus in the box, and saves the same way typing does.
+- Right-click any editable typing box and choose **Insert °**, right under **Select All**.
+  That includes Cross-contact, Chef's Notes, Catering notes and printed wording,
+  P&L week notes, and the rest. On a read-only box, **Insert °** is greyed out.
+
+**How to Use and README**
+- **How to Use** now lists **Insert °** on the right-click menu of a typing box, and the
+  **°** button on Add/Edit Step and recipe Notes.
+- **How to Use** and the README now match the app: **Sauces** on the recipe tabs, a
+  **Prime Cost & P&L** section, Recipe Book listed above Baker's Percentage, and
+  **None Yet** in the Chemical tab SDS column.
+
+**Tests**
+- The Home screen hover test is steadier.
+- 21 new tests cover the degree symbol button and **Insert °**.
+
 ## 0.3.28-beta (2026-12-25) - Polish, SDS None Yet and Windows 11 taskbar icon
 
 **Windows 11 taskbar icon**
