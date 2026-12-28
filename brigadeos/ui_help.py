@@ -189,8 +189,9 @@ NEW_036 = [
     "each row says where its number came from (Gisslen, Book of Yields 8e, the average of "
     "the two, or your own sheet). Type in Search to look across every tab; double-click a "
     "result to see it on its tab. Right-click a row to copy it.",
-    "Right-click any typing box (Description, Vendor, SDS, Notes ...) for Cut, Copy, Paste "
-    "and Select All. In a unit list, type a letter to jump to it (c for cs, fl for fl oz). "
+    "Right-click any typing box (Description, Vendor, SDS, Cross-contact, Notes ...) for Cut, "
+    "Copy, Paste, Select All and Insert ° (Add/Edit Step and recipe Notes also have a ° button "
+    "at the top right). In a unit list, type a letter to jump to it (c for cs, fl for fl oz). "
     "Numbers can have thousands commas: 2,890 is read as 2890.",
     "Recipe Book (home menu, above Baker's Percentage): a recipe database that is not "
     "costed and not tied to Inventory, for recipes you only want to keep, scale and print. "
