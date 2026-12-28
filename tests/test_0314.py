@@ -744,7 +744,7 @@ class Polish(unittest.TestCase):
         dlg = item_dialog(self.app)
         e = dlg.pack_count_entry
         labels = [x[0] for x in ui_common.edit_menu_entries(e) if x]
-        self.assertEqual(labels, ["Cut", "Copy", "Paste", "Select All"])
+        self.assertEqual(labels, ["Cut", "Copy", "Paste", "Select All", "Insert \u00b0"])
         for cls in ("TEntry", "TCombobox", "Text", "Entry"):
             binds = self.app.bind_class(cls, ui_common.RIGHT_CLICK[0])
             self.assertIn("show_edit_menu", binds, cls)

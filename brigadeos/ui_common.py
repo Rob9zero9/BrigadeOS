@@ -789,6 +789,10 @@ def edit_menu_entries(w):
                     pass
         return run
 
+    def insert_degree():
+        if widget_alive(w):
+            insert_degree_symbol(w)
+
     def select_all():
         try:
             w.focus_set()
@@ -804,8 +808,101 @@ def edit_menu_entries(w):
             ("Copy", gen("<<Copy>>") if has_sel else None),
             ("Paste", gen("<<Paste>>") if editable and has_clip else None),
             None,
-            ("Select All", select_all)]
+            ("Select All", select_all),
+            None,
+            (f"Insert {DEGREE}", insert_degree if editable else None)]
 
+
+# ---- next update: insert a degree symbol (°) at the cursor --------------------------
+DEGREE = "°"
+DEGREE_HINT = "Insert degree symbol (°)"
+
+
+def typing_box_editable(w):
+    """True when text can be typed into w (not disabled; not a readonly Entry / Combobox)."""
+    try:
+        cls = w.winfo_class()
+        state = str(w.cget("state"))
+    except Exception:
+        return False
+    if cls == "Text":
+        return state != "disabled"
+    return state not in ("readonly", "disabled")
+
+
+def insert_degree_symbol(w):
+    """Put ° where the cursor is in a typing box (Text, Entry, Combobox).
+
+    Selected text is replaced by °. Does nothing in a disabled or readonly box.
+    The cursor ends right after the ° and keyboard focus goes back to the box, so the
+    cook can keep typing F or C. On a Text box with undo turned on, the ° is one undo
+    step. Returns True when a ° was inserted."""
+    if not widget_alive(w):
+        return False
+    if not typing_box_editable(w):
+        return False
+    try:
+        cls = w.winfo_class()
+    except Exception:
+        return False
+    try:
+        if cls == "Text":
+            undo_on = False
+            try:
+                undo_on = bool(int(str(w.cget("undo"))))
+            except Exception:
+                pass
+            if undo_on:
+                try:
+                    w.edit_separator()      # the ° undoes on its own, not with earlier typing
+                except Exception:
+                    pass
+            if w.tag_ranges("sel"):
+                w.delete("sel.first", "sel.last")
+            w.insert("insert", DEGREE)
+            w.see("insert")
+            if undo_on:
+                try:
+                    w.edit_separator()
+                except Exception:
+                    pass
+        else:
+            if w.selection_present():
+                w.delete("sel.first", "sel.last")
+            w.insert("insert", DEGREE)
+            try:
+                w.selection_clear()
+            except Exception:
+                pass
+    except Exception:
+        return False
+    try:
+        w.focus_set()
+    except Exception:
+        pass
+    # Notes, Cross-contact and the Catering notes save on <KeyRelease> / <FocusOut>.
+    # A typed character would send <KeyRelease>, so send one too and the ° is saved
+    # the same way.
+    try:
+        w.event_generate("<KeyRelease>")
+    except Exception:
+        pass
+    return True
+
+
+def degree_button(parent, target, family=None):
+    """Small ° button that drops ° at the cursor in `target`.
+
+    takefocus is off, so clicking it leaves the cursor where it was in the text box."""
+    from tkinter import ttk
+    st = ttk.Style(parent)
+    st.configure("Degree.TButton", padding=(4, 0), font=(family or "TkDefaultFont", 15))
+    st.map("Degree.TButton", background=[("pressed", "#FFFFFF"), ("active", "#D8DCE0")])
+    b = ttk.Button(parent, text=DEGREE, style="Degree.TButton", width=1, takefocus=False,
+                   command=lambda: insert_degree_symbol(target))
+    b._degree_target = target
+    add_tooltip(b, DEGREE_HINT)
+    return b
 
 def widget_alive(w):
     """0.3.18: True when w is a real widget that still exists. A right-click can reach a
@@ -820,7 +917,7 @@ def widget_alive(w):
 
 
 def show_edit_menu(event):
-    """Pop up Cut / Copy / Paste / Select All at the mouse."""
+    """Pop up Cut / Copy / Paste / Select All / Insert ° at the mouse."""
     w = event.widget
     if not widget_alive(w):          # 0.3.18: stale box, nothing to show
         return "break"

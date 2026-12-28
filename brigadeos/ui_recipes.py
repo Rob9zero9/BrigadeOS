@@ -18,7 +18,7 @@ from .ui_common import (parse_number, ALLERGEN_FG, BG, CHARCOAL, LOW_BG, LOW_FG,
                         confirm, hop_button,
                         focus_list, keep_selection, modal, money_text, release_grab,
                         restore_grab, restore_selection, safe_focus_get,
-                        searchable_combo, unit_combo, add_tooltip)
+                        searchable_combo, unit_combo, add_tooltip, degree_button)
 
 RESET_HINT = "Throws away your typed number and goes back to the automatic one."
 from .ui_common import RIGHT_CLICK, build_menu, order_entries, row_menu
@@ -1122,12 +1122,18 @@ class DishScreen(tk.Frame):
 
         notes_box = tk.Frame(self.body, bg=BG)
         notes_box.pack(side="bottom", fill="x", pady=(8, 0))
-        tk.Label(notes_box, text=("Notes (allergens, shelf life, anything else)" if self.BOOK
-                                  else "Notes (allergen details, label or shelf-life notes)"), bg=BG,
-                 fg=CHARCOAL, font=(f, 11, "bold")).pack(anchor="w", pady=(0, 2))
         self.notes = tk.Text(notes_box, height=4, font=(f, 11), wrap="word", relief="solid",
                              bd=1, highlightthickness=0)
-        self.notes.pack(fill="x")
+        self.notes.pack(side="bottom", fill="x")
+        # next update: small ° button at the right of the Notes header (Recipe Manager and
+        # Recipe Book); it drops ° where the cursor is in Notes.
+        notes_head = tk.Frame(notes_box, bg=BG)
+        notes_head.pack(side="bottom", fill="x", pady=(0, 2))
+        tk.Label(notes_head, text=("Notes (allergens, shelf life, anything else)" if self.BOOK
+                                   else "Notes (allergen details, label or shelf-life notes)"), bg=BG,
+                 fg=CHARCOAL, font=(f, 11, "bold")).pack(side="left")
+        self.notes_degree_btn = degree_button(notes_head, self.notes, f)
+        self.notes_degree_btn.pack(side="right")
         self.notes.insert("1.0", self.recipe["notes"] or "")
         self.notes.bind("<FocusOut>", self.save_notes)
         self.notes.bind("<KeyRelease>", self.save_notes)
@@ -1905,10 +1911,16 @@ class StepDialog(tk.Toplevel):
         self.configure(bg=BG, padx=22, pady=18)
         self.resizable(False, False)
         f = screen.app.family
-        tk.Label(self, text="Step (write any equipment in the step)", bg=BG,
-                 font=(f, 11)).grid(row=0, column=0, columnspan=4, sticky="w")
+        step_head = tk.Frame(self, bg=BG)
+        step_head.grid(row=0, column=0, columnspan=4, sticky="ew")
+        tk.Label(step_head, text="Step (write any equipment in the step)", bg=BG,
+                 font=(f, 11)).pack(side="left")
+        # next update: small ° button at the right of the Step label line; it drops °
+        # where the cursor is in the step text (e.g. 375°F), not in Temperature.
         self.text = tk.Text(self, width=56, height=4, font=(f, 11), wrap="word", relief="solid", bd=1)
         self.text.grid(row=1, column=0, columnspan=4, pady=(2, 10))
+        self.degree_btn = degree_button(step_head, self.text, f)
+        self.degree_btn.pack(side="right")
         if step:
             self.text.insert("1.0", step["text"])
         self.temp = tk.StringVar(value=units.fmt(step["temp"]) if step and step["temp"] is not None else "")
