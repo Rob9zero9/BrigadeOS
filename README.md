@@ -4,7 +4,7 @@ A free, offline desktop app for working chefs: inventory, recipes, cost cards,
 counts, order sheets, and backups. Licensed under the GNU General Public License
 v3.0 or later (see `LICENSE`). Nothing is sent anywhere: no cloud, no network.
 
-This is the v0.3.18 beta (see `CHANGELOG.md` for what changed). The plan it follows is
+This is the current beta, 0.3.28-beta (see `CHANGELOG.md` for what changed). The plan it follows is
 `docs/BrigadeOS_Spec_v0.3.docx`. Open **How to Use BrigadeOS** on the home menu for a short
 walk-through with a worked example.
 
@@ -30,7 +30,7 @@ folder where you can find it; the app runs from it.
    that, then double-click the file again.
 
 A console window may flash and close; the BrigadeOS window then opens on its
-own.
+own. On Windows 11, the taskbar shows the BrigadeOS toque icon.
 
 **Desktop shortcut (0.3.22).** Double-click `create_windows_shortcut.bat` once. It puts a
 BrigadeOS shortcut with the toque icon on your Desktop. If you move the BrigadeOS folder,
@@ -84,9 +84,25 @@ handled in **Settings & Backup**. To use a different file, set the
 
 ## What it does
 
-**Home menu.** Inventory, Recipe Manager, Cost Cards, Menu, Inventory Count, Order
-Sheet, Baker's Percentage, Recipe Book, Catering, Settings & Backup, How to Use
-BrigadeOS.
+**Home menu.** Inventory, Recipe Manager, Cost Cards, Menu, Catering, Prime Cost &
+P&L, Inventory Count, Order Sheet, Nutrition, Recipe Book, Baker's Percentage,
+Settings & Backup, How to Use BrigadeOS.
+
+**Prime Cost & P&L.** Open it from the Home menu. It lays out the P&L the way a
+kitchen reads it: Sales, Cost of Sales, Gross Profit, Labor, and a highlighted
+**PRIME COST** (cost of sales + labor), then the other expenses down to Net Profit,
+each with $ and % of sales. Switch between **Week**, **Month**, **Quarter** and
+**Year**. Week food cost comes from the Daily Pull Sheet plus direct food purchases;
+month food cost is beginning inventory + food purchases − ending inventory − staff
+and comp meals. **Labor & Schedule...** keeps the employees and the Sun–Sat weekly
+schedule (hours only, no wages on screen or print). **Pay Rates...** holds the wages.
+**Save PDF** and **Export Excel...** make the statement for the binder.
+
+**Purchase Log.** Inside Prime Cost & P&L, press **Enter Sales & Purchases...** and
+open the **Invoices & Purchases** tab. Log each vendor invoice or receipt as it comes
+in: Date, Vendor / Source, Type (Food - Direct, Food - Storeroom or Beverage),
+Amount, and an optional Invoice # / Note. Show **This Week** or **This Month**, and
+edit or remove a row. The totals feed the P&L food and beverage cost.
 
 **Recipe tabs, Category and Section.** Recipe Manager and Cost Cards have tabs like
 Inventory: Mains, Appetizers, Sides, Sauces, Desserts, Beverages, Batch / Catering, Prep
@@ -98,7 +114,7 @@ tab. Click a heading to sort. The narrow **#** column on Recipe Manager, Cost Ca
 Recipe Book, Inventory and Menu is only the row's place in the list.
 
 **Recipe Book.** A recipe database that is not costed and not linked to Inventory (home
-menu, under Baker's Percentage): the same tabs, Search, # and Category, and a recipe page
+menu, above Baker's Percentage): the same tabs, Search, # and Category, and a recipe page
 like the Recipe view with typed ingredients (amount, unit, name). Scale…, Print and
 Save PDF… work. Its recipes stay out of Recipe Manager, Cost Cards, Menu and the Order Sheet.
 
@@ -152,7 +168,7 @@ Nothing is saved and the recipe never changes.
 Reference. A look-up sheet only; it never changes recipes, costs or inventory. Tabs:
 Basics, Baking & Dry Goods, Herbs & Spices, Fats & Oils, Dairy & Eggs, Starches & Grains,
 Pans & Scoops (hotel pan sizes and capacities, sheet tray cutting yields, scoop sizes),
-and Meat Cuts (IMPS item numbers for Beef, Pork, Lamb and Poultry, with lamb weight ranges in pounds).
+and Meat Cuts (IMPS item numbers for Beef, Pork, Lamb and Poultry, with lamb weight ranges in pounds). On Meat Cuts, the Beef, Pork and Lamb tables head the item number column **NAMP #**, and a **Poultry (33)** button after Lamb opens 33 common poultry cuts.
 Each row says where its number came from: Gisslen, The Book of Yields 8th Edition, the
 average of the two, or the developer's sheet. Search looks across every tab.
 
@@ -246,7 +262,8 @@ $0.97). On a Chemical item, paste the SDS web link (from the maker or the vendor
 **Export SDS List** on the Inventory screen makes one PDF of every chemical: Item,
 Vendor, Storage Area and SDS Link, to print for the SDS binder or the chemical
 shelf. The links in the PDF are clickable. The Inventory SDS column says Link when
-a web link is saved.
+a web link is saved. On the Chemical tab, the SDS column says **None Yet** when no
+SDS link is saved.
 
 **Yields (Inventory > Yields).** A reference list in three tabs: Meats &
 Seafood, Fruits & Vegetables, Pastas & Grains. Trim Yield % (AP to EP, never
@@ -414,6 +431,10 @@ GNU General Public License v3.0 or later. See `LICENSE`.
 
 
 ## Optional Nutrition Add-on (USDA SR Legacy, April 2018)
+
+Open **Nutrition** on the Home menu to link inventory items, so recipe pages, Cost Cards
+and recipe PDFs show per-portion calories, protein, fat, carbs and sodium. Pick an item
+and press **Search USDA…** to find its food in the USDA list.
 
 BrigadeOS opens and runs normally without the USDA food database. To search
 and link purchased inventory items on the **Nutrition** screen, place the

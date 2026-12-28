@@ -50,7 +50,7 @@ SETUP = [
      "Double-click a step to edit it, or right-click a step to edit, delete, insert a step "
      "above or below, or move it. In the list, Italics = Prep / House-Made: a recipe ticked "
      "Prep / Sub-Recipe, or one that makes a House-Made inventory item, is shown in italics. "
-     "The list has tabs like Inventory: Mains, Appetizers, Sides, Desserts, Beverages, "
+     "The list has tabs like Inventory: Mains, Appetizers, Sides, Sauces, Desserts, Beverages, "
      "Batch / Catering, Prep and Other. On the Recipe page, Section (under Portions) picks "
      "the tab, and Category (under Station) is a drop-down you can also type in (Beef, "
      "Poultry, Soup, Holiday ...). Category shows as a column, and the Search box finds it too. "
@@ -171,7 +171,8 @@ NEW_036 = [
     "else, or press Esc, to close it.",
     "SDS: on a Chemical item, paste the web link to its safety data sheet. Inventory > "
     "Tools ▾ > Export SDS List makes one PDF of every chemical and its link, for the SDS "
-    "binder.",
+    "binder. On the Chemical tab, the SDS column says Link when a link is saved and "
+    "None Yet when no SDS link is saved.",
     "Daily Pull Sheet: Inventory > Tools ▾ > Daily Pull Sheet. A log of what was pulled "
     "from storage; it never changes Inventory on hand and is separate from the Order Sheet. "
     "Print Sheet makes the 24-line sheet with no prices (your Pre-Filled Lines first). On "
@@ -191,7 +192,7 @@ NEW_036 = [
     "Right-click any typing box (Description, Vendor, SDS, Notes ...) for Cut, Copy, Paste "
     "and Select All. In a unit list, type a letter to jump to it (c for cs, fl for fl oz). "
     "Numbers can have thousands commas: 2,890 is read as 2890.",
-    "Recipe Book (home menu, under Baker's Percentage): a recipe database that is not "
+    "Recipe Book (home menu, above Baker's Percentage): a recipe database that is not "
     "costed and not tied to Inventory, for recipes you only want to keep, scale and print. "
     "It has the same tabs (one per Section), Search, # and Category columns as Recipe "
     "Manager, with New Recipe, Open and Delete. Its recipe page looks like the Recipe page "
@@ -320,6 +321,31 @@ PORTION_STEPS = [
     "Food cost comes from the recipe's Cost Card, so it changes when AP prices change. Show "
     "Me the Math walks through every step. Save PDF… and Print make the same scaled recipe "
     "as Scale…, with the plan and the date on top.",
+]
+
+# Prime Cost & P&L (its own part of the How-To page, after Catering)
+PL_INTRO = ("Open Prime Cost & P&L on the Home menu to see how the kitchen is doing for a "
+            "week or a month. The page reads top to bottom like a P&L: Sales, Cost of Sales, "
+            "Gross Profit, Labor, then a highlighted PRIME COST line (cost of sales + labor), "
+            "then the other expenses down to Net Profit. Each line shows $ and % of sales. "
+            "Switch between Week, Month, Quarter and Year with < Prev and Next >. Week food "
+            "cost comes from the Daily Pull Sheet (Transfer and Staff Meal lines left out) "
+            "plus direct food purchases. Month food cost is beginning inventory + food "
+            "purchases - ending inventory - staff and comp meals.")
+PL_STEPS = [
+    "Enter Sales & Purchases…: the Daily Sales tab is a Sun-Sat grid for Food Sales and "
+    "Beverage Sales. The Invoices & Purchases tab is the Purchase Log: type each vendor "
+    "invoice or receipt as it comes in (Date, Vendor / Source, Type, Amount, and an "
+    "optional Invoice # / Note), show This Week or This Month, and edit or remove a row.",
+    "Labor & Schedule…: the Employees list and the Sun-Sat weekly schedule. Type shifts "
+    "like 8-4 or 8a-4p. It shows hours only, never wages. Repeat Week copies last week's "
+    "shifts, and Print Schedule PDF prints it sideways.",
+    "Pay Rates… opens from inside the Labor section: hourly wages, salaries, and Payroll "
+    "Taxes & Benefits %, with a plain Show the math breakdown.",
+    "Targets & FY…: set the yellow and red target % for Food Cost, Beverage Cost, Labor "
+    "and Prime Cost, and the month your fiscal year starts.",
+    "Save PDF and Export Excel… make the statement for the binder or the owner. The PDF "
+    "shows labor totals only, with no individual pay rates.",
 ]
 
 NUTRITION_INTRO = ("Open Nutrition on the Home menu to link your inventory items so "
@@ -610,6 +636,11 @@ class HowToScreen(tk.Frame):
 
         heading("Catering: event costing, quote and packing checklist")
         para(CATERING_INTRO)
+
+        heading("Prime Cost & P&L: weekly and monthly P&L, labor and prime cost")
+        para(PL_INTRO)
+        for line in PL_STEPS:
+            para("•  " + line, indent=8)
 
         heading("Nutrition: three ways an item gets its numbers")
         para(NUTRITION_INTRO)

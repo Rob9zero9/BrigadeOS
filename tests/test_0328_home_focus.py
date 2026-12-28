@@ -2,6 +2,8 @@
 """Next update: the focused Home button shows a light gray tint instead of the dotted
 keyboard-focus outline. Keyboard focus, hover and the other screens stay as they were."""
 import os
+import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -123,10 +125,24 @@ class HomeFocusTint(unittest.TestCase):
             self.skipTest("Pillow not installed")
         home = self.home
         other = home.menu_buttons[-2]
-        self.app.event_generate("<Motion>", warp=True,
-                                x=other.winfo_rootx() + other.winfo_width() - 30,
-                                y=other.winfo_rooty() + other.winfo_height() // 2)
+        self.assertIsNot(self.app.focus_get(), other)
+        x = other.winfo_rootx() + other.winfo_width() - 30
+        y = other.winfo_rooty() + other.winfo_height() // 2
+        # Move the real pointer onto the button. xdotool uses screen coordinates.
+        # Tk's warp uses coordinates relative to the widget that gets the event, so
+        # screen coordinates are shifted by the window's place on screen. With a
+        # window manager that place is not 0,0 (the frame sits above and beside the
+        # window), and the old screen-coordinate warp landed off the button.
+        if shutil.which("xdotool"):
+            subprocess.run(["xdotool", "mousemove", str(x), str(y)], check=True)
         _settle(self.app)
+        if self.app.winfo_pointerxy() != (x, y):
+            self.app.event_generate("<Motion>", warp=True,
+                                    x=x - self.app.winfo_rootx(),
+                                    y=y - self.app.winfo_rooty())
+            _settle(self.app)
+        self.assertEqual(self.app.winfo_pointerxy(), (x, y))
+        self.assertIn("hover", other.state())
         im = _shot(self.app)
         self.assertEqual(_fill(im, other), HOVER)
         self.assertEqual(_fill(im, home.menu_buttons[0]), TINT)
