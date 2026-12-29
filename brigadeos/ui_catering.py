@@ -88,7 +88,9 @@ class CateringScreen(tk.Frame):
         self.goto_btn.pack(side="left", padx=(0, 5))
         self.title_lab = tk.Label(top, text="", font=(f, 11, "bold"), fg=STEEL, bg=BG,
                                   anchor="e")
-        self.title_lab.pack(side="right")
+        self.title_lab.pack(side="right", fill="x", expand=True)
+        self._title_full = ""
+        self.title_lab.bind("<Configure>", lambda _e: self.fit_title(), add="+")
 
         self.status = tk.Label(self, text="All changes save as you make them.", bg=BG,
                                fg=STEEL, font=(f, 10), anchor="w")
@@ -162,9 +164,35 @@ class CateringScreen(tk.Frame):
             pass
         super().destroy()
 
+    def fit_title(self):
+        """0.3.30: on a narrow window the event name at the top right lost its start
+        (anchor east). Use the free space, and if it still does not fit, shorten the end
+        with an ellipsis so the start of the name stays readable."""
+        import tkinter.font as tkfont
+        lab = self.title_lab
+        full = getattr(self, "_title_full", "")
+        avail = lab.winfo_width()
+        if avail <= 1 or not full:
+            return
+        if not hasattr(self, "_title_font"):
+            self._title_font = tkfont.Font(root=lab, font=lab.cget("font"))
+        font = self._title_font
+        shown = full
+        if font.measure(full) > avail - 2:
+            shown = "…"
+            for n in range(len(full), 0, -1):
+                cand = full[:n].rstrip() + "…"
+                if font.measure(cand) <= avail - 2:
+                    shown = cand
+                    break
+        if str(lab.cget("text")) != shown:
+            lab.config(text=shown)
+
     def show_title(self):
         name = (self.ev.get("event_name") or "").strip() or "New event"
-        self.title_lab.config(text=name if self.event_id else name + " (not saved yet)")
+        self._title_full = name if self.event_id else name + " (not saved yet)"
+        self.title_lab.config(text=self._title_full)
+        self.fit_title()
 
     def load_event(self, event_id):
         row = self.db.get_event(event_id)
