@@ -129,9 +129,25 @@ class NutritionScreen(tk.Frame):
         self.tree.tag_configure("unlinked_zebra", foreground=LOW_FG, background=ZEBRA_BG)
         self.tree.tag_configure("prep", foreground=CHARCOAL)
         vsb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vsb.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        vsb.pack(side="right", fill="y")
+        # 0.3.30: on a narrow window the nutrient columns ran off the right edge with no
+        # way to reach them. A side-to-side scroll bar shows only if they still do not fit.
+        hsb = ttk.Scrollbar(wrap, orient="horizontal", command=self.tree.xview)
+
+        def xset(first, last, hsb=hsb):
+            if float(first) <= 0.0 and float(last) >= 1.0:
+                hsb.grid_remove()
+            else:
+                hsb.grid()
+            hsb.set(first, last)
+        self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=xset)
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        vsb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="ew")
+        hsb.grid_remove()
+        wrap.grid_rowconfigure(0, weight=1)
+        wrap.grid_columnconfigure(0, weight=1)
+        self.tree.hsb = hsb
+        self.tree.bind("<Configure>", lambda _e: self.fit_columns(), add="+")
 
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._sync_buttons())
         self.tree.bind("<Double-1>", lambda _e: self.on_primary())
@@ -140,6 +156,39 @@ class NutritionScreen(tk.Frame):
 
         self.refresh()
         focus_list(self.tree)
+
+    def fit_columns(self):
+        """0.3.30: on a small screen, show every nutrient column and every full heading.
+
+        Columns that are too narrow for their heading get the few pixels they need, and
+        the wide text columns (Nutrition source, then Inventory item, then Storage) give
+        up spare room, never going below their own heading. Wide windows keep the normal
+        widths. Only column widths change."""
+        import tkinter.font as tkfont
+        tree = self.tree
+        avail = tree.winfo_width() - 2
+        if avail <= 1:
+            return
+        if not hasattr(self, "_nut_font"):
+            spec = ttk.Style(tree).lookup("Treeview.Heading", "font")
+            self._nut_font = (tkfont.Font(root=tree, font=spec) if spec
+                              else tkfont.nametofont("TkHeadingFont"))
+        base = {cid: width for cid, _h, width, _a in COLUMNS}
+        need = {cid: self._nut_font.measure(h) + 14 for cid, h, _w, _a in COLUMNS}
+        widths = dict(base)
+        if sum(base.values()) > avail or any(base[c] < need[c] for c in base):
+            for c in widths:
+                widths[c] = max(base[c], need[c])
+            over = sum(widths.values()) - avail
+            for c in ("source", "item", "area"):
+                if over <= 0:
+                    break
+                give = min(over, max(0, widths[c] - need[c]))
+                widths[c] -= give
+                over -= give
+        for c, w in widths.items():
+            if int(tree.column(c, "width")) != w or int(tree.column(c, "minwidth")) > w:
+                tree.column(c, width=w, minwidth=min(36, w))
 
     def go_home(self):
         from .ui import HomeScreen
@@ -819,9 +868,25 @@ class USDAMatchDialog(tk.Toplevel):
             self.tree.column(cid, width=width, minwidth=44, anchor=anchor,
                              stretch=(cid == "desc"))
         vsb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=vsb.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        vsb.pack(side="right", fill="y")
+        # 0.3.30: on a narrow window the nutrient columns ran off the right edge with no
+        # way to reach them. A side-to-side scroll bar shows only if they still do not fit.
+        hsb = ttk.Scrollbar(wrap, orient="horizontal", command=self.tree.xview)
+
+        def xset(first, last, hsb=hsb):
+            if float(first) <= 0.0 and float(last) >= 1.0:
+                hsb.grid_remove()
+            else:
+                hsb.grid()
+            hsb.set(first, last)
+        self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=xset)
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        vsb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="ew")
+        hsb.grid_remove()
+        wrap.grid_rowconfigure(0, weight=1)
+        wrap.grid_columnconfigure(0, weight=1)
+        self.tree.hsb = hsb
+        self.tree.bind("<Configure>", lambda _e: self.fit_columns(), add="+")
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._on_select())
         self.tree.bind("<Double-1>", lambda _e: self.use_selected())
 
