@@ -28,8 +28,46 @@ class SettingsScreen(tk.Frame):
         tk.Label(top, text="Settings & Backup", font=(f, 20, "bold"), fg=CHARCOAL,
                  bg=BG).pack(side="left", padx=16)
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, pady=(14, 0))
+        # 0.3.30: on a short window (Windows 125% scaling) the bottom of the Settings
+        # card fell below the window. The two cards sit in a scrolling area that only
+        # scrolls, and only shows its scroll bar, when they do not fit.
+        holder = tk.Frame(self, bg=BG)
+        holder.pack(fill="both", expand=True, pady=(14, 0))
+        settings_canvas = tk.Canvas(holder, bg=BG, highlightthickness=0, bd=0)
+        settings_sb = ttk.Scrollbar(holder, orient="vertical", command=settings_canvas.yview)
+        settings_canvas.configure(yscrollcommand=settings_sb.set)
+        settings_canvas.pack(side="left", fill="both", expand=True)
+        body = tk.Frame(settings_canvas, bg=BG)
+        body_win = settings_canvas.create_window((0, 0), window=body, anchor="nw")
+        self.settings_canvas = settings_canvas
+
+        def fit_settings(_e=None):
+            if not settings_canvas.winfo_exists():
+                return
+            cw, ch = settings_canvas.winfo_width(), settings_canvas.winfo_height()
+            rh = body.winfo_reqheight()
+            if rh > ch + 1:
+                if not settings_sb.winfo_ismapped():
+                    settings_sb.pack(side="right", fill="y")
+                    cw = settings_canvas.winfo_width()
+                settings_canvas.itemconfigure(body_win, width=cw, height=rh)
+            else:
+                if settings_sb.winfo_ismapped():
+                    settings_sb.pack_forget()
+                    cw = settings_canvas.winfo_width()
+                settings_canvas.yview_moveto(0)
+                settings_canvas.itemconfigure(body_win, width=cw, height=ch)
+            settings_canvas.configure(scrollregion=(0, 0, cw, max(rh, ch)))
+        self.fit_settings = fit_settings
+        body.bind("<Configure>", fit_settings, add="+")
+        settings_canvas.bind("<Configure>", fit_settings, add="+")
+
+        def settings_wheel(e):
+            if not settings_sb.winfo_ismapped():
+                return
+            step = -1 if (getattr(e, "num", None) == 4 or getattr(e, "delta", 0) > 0) else 1
+            settings_canvas.yview_scroll(step * 2, "units")
+        self._settings_wheel = settings_wheel
         body.columnconfigure(0, weight=1, uniform="col")
         body.columnconfigure(1, weight=1, uniform="col")
 
@@ -141,6 +179,15 @@ class SettingsScreen(tk.Frame):
         self.status = tk.Label(self, text="", bg=BG, fg=STEEL, font=(f, 10), anchor="w",
                                wraplength=1000, justify="left")
         self.status.pack(fill="x", side="bottom")
+
+        def bind_wheel(w):
+            if w.winfo_class() not in ("TCombobox", "TEntry", "Entry", "Text"):
+                for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                    w.bind(seq, self._settings_wheel, add="+")
+            for c in w.winfo_children():
+                bind_wheel(c)
+        bind_wheel(settings_canvas)
+        bind_wheel(body)
         self.refresh()
 
     # ---- helpers --------------------------------------------------------
