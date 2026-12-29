@@ -1078,6 +1078,52 @@ class DishScreen(tk.Frame):
         right = tk.Frame(mid, bg="#FFFFFF", padx=12, pady=12, highlightthickness=1,
                          highlightbackground="#D5D9DD")
         right.pack(side="right", fill="y", padx=(10, 0))
+        # 0.3.30: on a short window (Windows 125% scaling) the notes under the totals ran
+        # below the panel. The totals sit in a scrolling area that only scrolls, and only
+        # shows its scroll bar, when they do not fit.
+        cost_outer = right
+        cost_canvas = tk.Canvas(cost_outer, bg="#FFFFFF", highlightthickness=0, bd=0)
+        cost_sb = ttk.Scrollbar(cost_outer, orient="vertical", command=cost_canvas.yview)
+        cost_canvas.configure(yscrollcommand=cost_sb.set)
+        cost_canvas.pack(side="left", fill="both", expand=True)
+        right = tk.Frame(cost_canvas, bg="#FFFFFF")
+        cost_win = cost_canvas.create_window((0, 0), window=right, anchor="nw")
+        self.cost_canvas = cost_canvas
+        self.cost_panel = right
+
+        def fit_cost_panel(_e=None):
+            if not cost_canvas.winfo_exists():
+                return
+            rw, rh = right.winfo_reqwidth(), right.winfo_reqheight()
+            if int(float(cost_canvas.cget("width"))) != rw:
+                cost_canvas.configure(width=rw)
+            ch = cost_canvas.winfo_height()
+            if rh > ch + 1:
+                if not cost_sb.winfo_ismapped():
+                    cost_sb.pack(side="right", fill="y")
+                cost_canvas.itemconfigure(cost_win, height=rh)
+            else:
+                if cost_sb.winfo_ismapped():
+                    cost_sb.pack_forget()
+                cost_canvas.yview_moveto(0)
+                cost_canvas.itemconfigure(cost_win, height=max(ch, rh))
+            cost_canvas.configure(scrollregion=(0, 0, rw, max(rh, ch)))
+        self.fit_cost_panel = fit_cost_panel
+        right.bind("<Configure>", fit_cost_panel, add="+")
+        cost_canvas.bind("<Configure>", fit_cost_panel, add="+")
+
+        def cost_wheel(e):
+            if not cost_sb.winfo_ismapped():
+                return
+            step = -1 if (getattr(e, "num", None) == 4 or getattr(e, "delta", 0) > 0) else 1
+            cost_canvas.yview_scroll(step * 2, "units")
+        def bind_cost_wheel(w):
+            for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                w.bind(seq, cost_wheel, add="+")
+            for c in w.winfo_children():
+                bind_cost_wheel(c)
+        bind_cost_wheel(cost_canvas)
+        bind_cost_wheel(right)
         left.pack_forget()      # pack the list last: on a narrow window it shrinks, the
         left.pack(side="left", fill="both", expand=True)   # totals panel never gets cut off
         self.link_box = tk.Frame(right, bg="#FFFFFF")
