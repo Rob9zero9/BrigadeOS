@@ -110,6 +110,12 @@ class CateringScreen(tk.Frame):
         self.build_checklist_tab()
         self.build_client_menu_tab()
         self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+        # 0.3.30: on a short window (Windows 125% scaling) the Balance due line was cut
+        # off at the bottom of the Cost Card tab. The menu list above then shows fewer
+        # rows (it still scrolls) so the totals box fits. Tall windows keep 8 rows.
+        self.card_tab.bind("<Configure>", lambda _e: self.fit_card_tab(), add="+")
+        self.tot["balance"].master.bind("<Configure>", lambda _e: self.fit_card_tab(), add="+")
+        self.card_tab.bind("<Map>", lambda _e: self.after_idle(self.fit_card_tab), add="+")
         if event_id is None:
             events = self.db.list_events(templates=False)
             event_id = events[0]["id"] if events else None
@@ -507,6 +513,34 @@ class CateringScreen(tk.Frame):
                 self.mult_lab = tk.Label(box, text="", bg=WHITE, fg=STEEL, font=(f, 9))
                 self.mult_lab.grid(row=r, column=1, sticky="w", padx=(6, 0))
 
+    def fit_card_tab(self):
+        box = self.tot["balance"].master
+        if not box.winfo_exists():
+            return
+        if not box.winfo_ismapped():
+            # The tab may not be drawn yet; try again shortly, a few times.
+            tries = getattr(self, "_fit_card_tries", 0)
+            if tries < 10:
+                self._fit_card_tries = tries + 1
+                self.after(30, self.fit_card_tab)
+            return
+        self._fit_card_tries = 0
+        if getattr(self, "_fitting_card", False):
+            return
+        self._fitting_card = True
+        try:
+            lines = self.lines
+            if int(lines.cget("height")) != 8:
+                lines.configure(height=8)
+                self.update_idletasks()
+            h = 8
+            while h > 3 and box.winfo_height() < box.winfo_reqheight() - 1:
+                h -= 1
+                lines.configure(height=h)
+                self.update_idletasks()
+        finally:
+            self._fitting_card = False
+
     def top_field(self, key):
         if self._loading:
             return
@@ -595,6 +629,7 @@ class CateringScreen(tk.Frame):
             if self.charges.exists(s):
                 self.charges.selection_set(s)
         self.refresh_totals()
+        self.after_idle(self.fit_card_tab)
 
     def refresh_totals(self):
         calc = catering.compute(self.db, self.ev)
@@ -912,6 +947,8 @@ class CateringScreen(tk.Frame):
         if current == str(self.client_menu_tab):
             self.cm_refresh_templates()
             self.refresh_cm_rows()
+        if current == str(self.card_tab):
+            self.after_idle(self.fit_card_tab)
 
     # ==================================================================================
     # 0.3.27: CLIENT MENU TAB (standing takeaway catering menu with per-serving macros)
