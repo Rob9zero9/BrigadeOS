@@ -266,9 +266,45 @@ class ConversionScreen(tk.Frame):
         self.build_pans_tab()
         self.build_meat_tab()
 
+        self.body.bind("<Configure>", self.fit_tabs, add="+")
         self.fill_tabs()
         self.after_idle(self.fit_all)
         self.after_idle(self.search_entry.focus_set)
+
+    def fit_tabs(self, event=None):
+        """Keep every conversion tab's full name readable. Narrow windows get tighter
+        side padding; windows with room use the normal notebook style."""
+        width = self.body.winfo_width()
+        if width <= 1:
+            return
+        labels = [str(self.nb.tab(t, "text")) for t in self.nb.tabs()]
+        if not labels:
+            return
+        fam = self.app.family
+        choice = (9, 2)
+        if not hasattr(self, "_tab_fonts"):
+            self._tab_fonts = {n: tkfont.Font(root=self, font=(fam, n)) for n in (11, 10, 9)}
+        for size, smallest in ((11, 3), (10, 3), (10, 2), (9, 2)):
+            text_w = sum(self._tab_fonts[size].measure(t) for t in labels)
+            # Tab borders and focus take about 6 px per tab, plus a little for the
+            # selected tab and the outside edges.
+            spare = width - text_w - 6 * len(labels) - 12
+            pad = min(16, spare // (2 * len(labels)))
+            if pad >= smallest:
+                choice = (size, pad)
+                break
+        style = ttk.Style(self)
+        if choice == (11, 16):
+            name = "TNotebook"
+        else:
+            size, pad = choice
+            name = "Conversions.TNotebook"
+            key = (fam, size, pad)
+            if getattr(self, "_tab_style_key", None) != key:
+                style.configure(name + ".Tab", font=(fam, size), padding=(pad, 7))
+                self._tab_style_key = key
+        if (self.nb.cget("style") or "TNotebook") != name:
+            self.nb.configure(style=name)
 
     def open_notes(self):
         from .ui_chef_notes import open_chef_notes

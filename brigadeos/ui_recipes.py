@@ -1046,6 +1046,12 @@ class DishScreen(tk.Frame):
         bar.pack(side="bottom", fill="x", pady=(6, 0))
         self.contains_box = self.make_contains(left)        # 0.3.9
         self.lines = self.make_tree(left, cols, height=4)
+        cost_tree = self.lines
+        cost_tree.cost_cols = [(k, int(cost_tree.column(k, "width")),
+                                int(cost_tree.column(k, "minwidth")))
+                               for k, *_ in cols]
+        cost_tree.bind("<Configure>", lambda e, t=cost_tree: self.fit_cost_columns(t),
+                       add="+")
         self.lines.tag_configure("text", foreground=STEEL)
         self.lines.bind("<Double-1>", self.dbl_line)
         self.lines.bind("<Return>", lambda e: self.lines.selection() and self.edit_line())
@@ -1350,6 +1356,73 @@ class DishScreen(tk.Frame):
         sb.pack(side="right", fill="y")
         return tree
 
+    def fit_cost_columns(self, tree):
+        """Show every Cost Card column, including Main Item, on a narrow window.
+        Only the column widths change; headings, values and the totals panel stay as they are."""
+        avail = tree.winfo_width() - 4
+        if avail <= 1:
+            return
+        widths = {k: w for k, w, _ in tree.cost_cols}
+        lows = {k: m for k, _, m in tree.cost_cols}
+        total = sum(widths.values())
+        if total <= avail:
+            if not getattr(tree, "_cost_was_narrow", False):
+                return          # wide layout: leave Tk's normal stretching alone
+            widths["name"] += avail - total
+            tree._cost_was_narrow = False
+        else:
+            if not hasattr(tree, "cost_fonts"):
+                style = ttk.Style(tree)
+                hs = style.lookup("Treeview.Heading", "font")
+                cs = style.lookup("Treeview", "font")
+                tree.cost_fonts = (
+                    tkfont.Font(root=tree, font=hs) if hs else tkfont.nametofont("TkHeadingFont"),
+                    tkfont.Font(root=tree, font=cs) if cs else tkfont.nametofont("TkDefaultFont"))
+            head_font, cell_font = tree.cost_fonts
+            kids = tree.get_children()
+            floor = dict(widths)
+            for k, w, m in tree.cost_cols:
+                heading = head_font.measure(tree.heading(k, "text")) + 14
+                if k == "name":
+                    floor[k] = max(heading, min(w, 162))
+                else:
+                    cell = max([cell_font.measure(str(tree.set(i, k))) for i in kids] or [0])
+                    # Leave room for the widest value in this column and for its heading.
+                    floor[k] = min(max(w, cell + 12), max(heading, cell + 12))
+            over = total - avail
+            # First remove extra space from the numeric columns and Main Item.
+            numeric = [k for k in widths if k != "name"]
+            slack = {k: max(0, widths[k] - floor[k]) for k in numeric}
+            room = sum(slack.values())
+            take = min(over, room)
+            if take > 0:
+                for k in numeric:
+                    widths[k] -= (take * slack[k]) // room
+                # Rounding leaves a few pixels; take those where there is still room.
+                left = take - sum((take * slack[c]) // room for c in numeric)
+                for k in numeric:
+                    if left <= 0:
+                        break
+                    more = min(left, widths[k] - floor[k])
+                    widths[k] -= more
+                    left -= more
+                over = sum(widths.values()) - avail
+            if over > 0:
+                # Very narrow window or unusually wide values: the ingredient name gives
+                # up some room last; long names could already exceed this column before.
+                widths["name"] = max(head_font.measure(tree.heading("name", "text")) + 14,
+                                     widths["name"] - over)
+            elif over < 0:
+                widths["name"] -= over
+            for k in widths:
+                lows[k] = min(lows[k], widths[k])
+            tree._cost_was_narrow = True
+        for k in widths:
+            if int(tree.column(k, "minwidth")) > widths[k]:
+                tree.column(k, minwidth=lows[k])
+            if int(tree.column(k, "width")) != widths[k] or int(tree.column(k, "minwidth")) != lows[k]:
+                tree.column(k, minwidth=lows[k], width=widths[k])
+
     # -- refresh ----------------------------------------------------------
     def shown(self, amount, unit, pack_count=None):
         v, u = units.display_safe(amount, unit, self.system.get(), pack_count)
@@ -1450,6 +1523,8 @@ class DishScreen(tk.Frame):
             style = ttk.Style(self)
             style.configure("Steps.Treeview", rowheight=line_h * lines_max + 6)
             self.reselect(self.steps, ssel)
+        if self.view == "cost" and hasattr(self.lines, "cost_cols"):
+            self.fit_cost_columns(self.lines)
         self.reselect(self.lines, sel)
         self.refresh_yield()
         self.refresh_portions()
