@@ -90,6 +90,7 @@ class CateringScreen(tk.Frame):
                                   anchor="e")
         self.title_lab.pack(side="right", fill="x", expand=True)
         self._title_full = ""
+        self._fit_card_jobs = set()
         self.title_lab.bind("<Configure>", lambda _e: self.fit_title(), add="+")
 
         self.status = tk.Label(self, text="All changes save as you make them.", bg=BG,
@@ -117,8 +118,8 @@ class CateringScreen(tk.Frame):
         self.tot["balance"].master.bind("<Configure>", lambda _e: self.fit_card_tab(), add="+")
         # The totals box can be drawn after the tab's own first tries ran out (for example
         # after visiting a Cost Card first), so fit again when the box itself shows.
-        self.tot["balance"].master.bind("<Map>", lambda _e: self.after_idle(self.fit_card_tab), add="+")
-        self.card_tab.bind("<Map>", lambda _e: self.after_idle(self.fit_card_tab), add="+")
+        self.tot["balance"].master.bind("<Map>", lambda _e: self.queue_fit_card_tab(idle=True), add="+")
+        self.card_tab.bind("<Map>", lambda _e: self.queue_fit_card_tab(idle=True), add="+")
         if event_id is None:
             events = self.db.list_events(templates=False)
             event_id = events[0]["id"] if events else None
@@ -171,6 +172,11 @@ class CateringScreen(tk.Frame):
             self.flush()
         except Exception:
             pass
+        for job in list(getattr(self, "_fit_card_jobs", ())):
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
         super().destroy()
 
     def fit_title(self):
@@ -516,16 +522,33 @@ class CateringScreen(tk.Frame):
                 self.mult_lab = tk.Label(box, text="", bg=WHITE, fg=STEEL, font=(f, 9))
                 self.mult_lab.grid(row=r, column=1, sticky="w", padx=(6, 0))
 
+    def queue_fit_card_tab(self, idle=False, delay=None):
+        """Schedule fit_card_tab, remembering the job so destroy() can cancel it
+        (a job left over after the screen closed printed 'invalid command name')."""
+        def run():
+            self._fit_card_jobs.discard(job[0])
+            if self.winfo_exists():
+                self.fit_card_tab()
+        job = [None]
+        try:
+            if delay is not None:
+                job[0] = self.after(delay, run)
+            else:
+                job[0] = self.after_idle(run)
+        except tk.TclError:
+            return
+        self._fit_card_jobs.add(job[0])
+
     def fit_card_tab(self):
         box = self.tot["balance"].master
-        if not box.winfo_exists():
+        if not self.winfo_exists() or not box.winfo_exists():
             return
         if not box.winfo_ismapped():
             # The tab may not be drawn yet; try again shortly, a few times.
             tries = getattr(self, "_fit_card_tries", 0)
             if tries < 10:
                 self._fit_card_tries = tries + 1
-                self.after(30, self.fit_card_tab)
+                self.queue_fit_card_tab(delay=30)
             return
         self._fit_card_tries = 0
         if getattr(self, "_fitting_card", False):
@@ -632,7 +655,7 @@ class CateringScreen(tk.Frame):
             if self.charges.exists(s):
                 self.charges.selection_set(s)
         self.refresh_totals()
-        self.after_idle(self.fit_card_tab)
+        self.queue_fit_card_tab(idle=True)
 
     def refresh_totals(self):
         calc = catering.compute(self.db, self.ev)
@@ -951,7 +974,7 @@ class CateringScreen(tk.Frame):
             self.cm_refresh_templates()
             self.refresh_cm_rows()
         if current == str(self.card_tab):
-            self.after_idle(self.fit_card_tab)
+            self.queue_fit_card_tab(idle=True)
 
     # ==================================================================================
     # 0.3.27: CLIENT MENU TAB (standing takeaway catering menu with per-serving macros)
