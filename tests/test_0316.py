@@ -302,8 +302,19 @@ class RecipeHeader(unittest.TestCase):
         st, po = self.labelled("Station"), self.labelled("Portions")
         by, hold = self.labelled("Batch Yield"), self.labelled("Hold At")
         cat, sec = self.labelled("Category"), self.labelled("Section")
-        row0 = {w.winfo_rooty() for w in (st, po, by, hold)}
+        row0 = {w.winfo_rooty() for w in (st, po, by)}
         self.assertLessEqual(max(row0) - min(row0), 6)                   # one row
+        # Hold At and its °C/°F unit box are on the second row, under Batch Yield.
+        self.assertLessEqual(abs(hold.winfo_rootx() - by.winfo_rootx()), 6)
+        self.assertLessEqual(abs(hold.winfo_rooty() - cat.winfo_rooty()), 6)
+        hold_unit = [w for w in _walk(hold.master) if w.winfo_class() == "TCombobox"]
+        self.assertEqual(len(hold_unit), 1)
+        self.assertLessEqual(abs(hold_unit[0].winfo_rooty() + hold_unit[0].winfo_height() // 2
+                                 - (cat.winfo_rooty() + cat.winfo_height() // 2)), 8)
+        self.assertGreater(hold_unit[0].winfo_rootx(), hold.winfo_rootx())
+        self.assertIn(hold_unit[0].get(), ("°C", "°F"))
+        self.assertTrue(fully_visible(self.app, hold))
+        self.assertTrue(fully_visible(self.app, hold_unit[0]))
         self.assertEqual(cat.winfo_rootx(), st.winfo_rootx())            # Category under Station
         self.assertEqual(sec.winfo_rootx(), po.winfo_rootx())            # Section under Portions
         self.assertGreater(cat.winfo_rooty(), st.winfo_rooty() + 10)
