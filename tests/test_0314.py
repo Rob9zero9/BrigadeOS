@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 
 from brigadeos import costing, orders, purchase, rules, units  # noqa: E402
 from brigadeos.db import SCHEMA_VERSION, Database, clean_item  # noqa: E402
-from test_031 import dialogs, fully_visible, make_app, texts  # noqa: E402
+from test_031 import dialogs, fully_visible, fully_visible_in_dialog, make_app, texts  # noqa: E402
 from test_031 import HAVE_DISPLAY  # noqa: E402
 from test_032 import _fresh_tk, _walk, gui  # noqa: E402
 
@@ -601,7 +601,7 @@ class EditItemThreeTier(unittest.TestCase):
         self.assertEqual(list(dlg.each_cb.cget("values")), list(units.STANDARD_UNITS))
         for w in (dlg.pack_count_entry, dlg.pack_cb, dlg.case_count_entry, dlg.case_cb,
                   dlg.each_entry, dlg.each_cb, dlg.price_entry):
-            self.assertTrue(fully_visible(self.app, w), w)
+            self.assertTrue(fully_visible_in_dialog(self.app, dlg, w), w)
         self.assertIn("for ONE can", " ".join(texts(dlg)))
 
     def fill(self, dlg, count, pack, cc, cu, size, su, price, unit, desc="Tomatoes"):

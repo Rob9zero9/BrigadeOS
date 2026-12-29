@@ -452,6 +452,33 @@ def fully_visible(app, widget):
     return w > 1 and h > 1 and x >= ax and y >= ay and x + w <= ax + aw and y + h <= ay + ah
 
 
+def fully_visible_in_dialog(app, dialog, widget):
+    """A separate dialog can be placed anywhere by the window manager. Check its own
+    bounds and every parent inside it, and still require the dialog to fit the main
+    window's size (normally 1024x768), wherever the window manager puts it."""
+    import time
+    end = time.monotonic() + 2.0
+    while True:
+        app.update()
+        if (dialog.winfo_viewable() and widget.winfo_viewable()) or time.monotonic() >= end:
+            break
+        time.sleep(0.02)
+    if dialog.winfo_width() > app.winfo_width() or dialog.winfo_height() > app.winfo_height():
+        return False
+    if not fully_visible(dialog, widget) or not widget.winfo_viewable():
+        return False
+    x, y = widget.winfo_rootx(), widget.winfo_rooty()
+    right, bottom = x + widget.winfo_width(), y + widget.winfo_height()
+    parent = widget.master
+    while parent is not None and parent is not dialog:
+        px, py = parent.winfo_rootx(), parent.winfo_rooty()
+        if (x < px or y < py or right > px + parent.winfo_width()
+                or bottom > py + parent.winfo_height()):
+            return False
+        parent = parent.master
+    return parent is dialog
+
+
 def dish(db, steps=3):
     i = beans(db)
     r = db.add_recipe("Beans", portions=4)

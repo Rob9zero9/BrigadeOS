@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from brigadeos import menu, orders, purchase, rules, units  # noqa: E402
 from brigadeos.db import SCHEMA_VERSION, Database  # noqa: E402
-from test_031 import HAVE_DISPLAY, dialogs, fully_visible, make_app, texts  # noqa: E402
+from test_031 import HAVE_DISPLAY, dialogs, fully_visible, fully_visible_in_dialog, make_app, texts  # noqa: E402
 from test_032 import _fresh_tk, _walk  # noqa: E402
 
 
@@ -681,7 +681,7 @@ class MenuPriceSyncOnScreen(unittest.TestCase):
         dlg = self.edit("25.00")
         self.assertIn("Includes sides", dlg.price_note.cget("text"))
         self.assertIn("separate", dlg.price_note.cget("text"))
-        self.assertTrue(fully_visible(self.app, dlg.price_note))
+        self.assertTrue(fully_visible_in_dialog(self.app, dlg, dlg.price_note))
         dlg.save(); self.app.update()
         self.assertEqual(self.db.get_menu_item(self.m)["menu_price"], 25)
         self.assertEqual(self.db.get_recipe(self.rid)["menu_price"], 10)
