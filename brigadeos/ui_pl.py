@@ -92,14 +92,16 @@ class PLScreen(tk.Frame):
         top = tk.Frame(self, bg=BG)
         top.pack(fill="x", padx=18, pady=(12, 6))
 
+        # 0.3.30: grid (instead of pack) so Prev / label / Next can drop to a second row
+        # inside this same bar on a narrow window. Column spacing matches the old pack.
         ttk.Button(top, text="< Home", command=self._go_home,
-                   style="Small.TButton").pack(side="left")
+                   style="Small.TButton").grid(row=0, column=0)
         tk.Label(top, text="Prime Cost & P&L", font=(f, 18, "bold"),
-                 fg=CHARCOAL, bg=BG).pack(side="left", padx=(14, 20))
+                 fg=CHARCOAL, bg=BG).grid(row=0, column=1, padx=(14, 20))
 
         # Period buttons: Week | Month | Quarter | Year
         pbox = tk.Frame(top, bg=BG)
-        pbox.pack(side="left")
+        pbox.grid(row=0, column=2, sticky="w")
         self.period_btns = {}
         for key, label in (("week", "Week"), ("month", "Month"),
                            ("quarter", "Quarter"), ("year", "Year")):
@@ -113,7 +115,8 @@ class PLScreen(tk.Frame):
 
         # Prev / Period Label / Next
         nav = tk.Frame(top, bg=BG)
-        nav.pack(side="left", padx=(16, 0))
+        nav.grid(row=0, column=3, padx=(16, 0), sticky="w")
+        top.grid_columnconfigure(4, weight=1)
         ttk.Button(nav, text="< Prev", command=lambda: self.step_period(-1),
                    style="Small.TButton").pack(side="left")
         self.period_lbl = tk.Label(nav, text="", font=(f, 12, "bold"),
@@ -121,6 +124,13 @@ class PLScreen(tk.Frame):
         self.period_lbl.pack(side="left")
         ttk.Button(nav, text="Next >", command=lambda: self.step_period(1),
                    style="Small.TButton").pack(side="left")
+        self.top_bar = top
+        self.nav = nav
+        # 0.3.30: on a narrow window the Week / Quarter / Year label pushed Next > off
+        # the edge. Then Prev / label / Next move to their own row under the title row.
+        self._nav_below = False
+        top.bind("<Configure>", lambda _e: self.fit_nav(), add="+")
+        self.period_lbl.bind("<Configure>", lambda _e: self.fit_nav(), add="+")
 
         # Action bar
         act = tk.Frame(self, bg=BG)
@@ -187,6 +197,38 @@ class PLScreen(tk.Frame):
                 self.canvas.yview_scroll(int(-1 * (e.delta / 120)), "units")
         except tk.TclError:
             pass
+
+    def fit_nav(self):
+        """Move Prev / period label / Next to a second row of the top bar only when the
+        first row cannot show them (a few squeezed pixels on Next > in Month view stay as is)."""
+        top = self.top_bar
+        if not top.winfo_exists():
+            return
+        width = top.winfo_width()
+        if width <= 1:
+            return
+        others = 0
+        for c in top.grid_slaves(row=0):
+            if c is self.nav:
+                continue
+            info = c.grid_info()
+            px = info.get("padx", 0)
+            try:
+                px = sum(int(v) for v in top.tk.splitlist(px))
+            except Exception:
+                px = 2 * int(px)
+            others += c.winfo_reqwidth() + px
+        room = width - others - 16
+        below = self.nav.winfo_reqwidth() > room + 16
+        if below == self._nav_below:
+            return
+        self._nav_below = below
+        if below:
+            self.nav.grid_configure(row=1, column=0, columnspan=5, padx=(0, 0),
+                                    pady=(4, 0), sticky="e")
+        else:
+            self.nav.grid_configure(row=0, column=3, columnspan=1, padx=(16, 0),
+                                    pady=(0, 0), sticky="w")
 
     def _go_home(self):
         from .ui import HomeScreen
