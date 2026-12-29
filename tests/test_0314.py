@@ -917,7 +917,15 @@ class Polish(unittest.TestCase):
     def test_batch_yield_has_room_before_hold_at(self):
         r, scr = self.dish(view="recipe", portions=1)
         fr = scr._yield_entry.master.master
-        self.assertEqual(re.findall(r"\d+", str(fr.grid_info()["padx"]))[-1], "26")
+        # 0.3.30: Hold At moved to the row below Batch Yield to fit a 1024-wide window.
+        hold = [w for w in _walk(scr.header_fields)
+                if w.winfo_class() == "Label" and str(w.cget("text")) == "Hold At"][0]
+        fr.winfo_toplevel().update()
+        self.assertGreaterEqual(hold.winfo_rooty(), fr.winfo_rooty() + fr.winfo_height())
+        section = scr.section_cb
+        self.assertGreaterEqual(hold.winfo_rootx() - (section.winfo_rootx() + section.winfo_width()), 8)
+        for w in _walk(hold.master):
+            self.assertTrue(fully_visible(scr.winfo_toplevel(), w), w)
 
     def test_how_to_use_text(self):
         from brigadeos.ui_help import HowToScreen
