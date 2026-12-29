@@ -886,7 +886,6 @@ class USDAMatchDialog(tk.Toplevel):
         wrap.grid_rowconfigure(0, weight=1)
         wrap.grid_columnconfigure(0, weight=1)
         self.tree.hsb = hsb
-        self.tree.bind("<Configure>", lambda _e: self.fit_columns(), add="+")
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._on_select())
         self.tree.bind("<Double-1>", lambda _e: self.use_selected())
 

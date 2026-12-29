@@ -115,6 +115,9 @@ class CateringScreen(tk.Frame):
         # rows (it still scrolls) so the totals box fits. Tall windows keep 8 rows.
         self.card_tab.bind("<Configure>", lambda _e: self.fit_card_tab(), add="+")
         self.tot["balance"].master.bind("<Configure>", lambda _e: self.fit_card_tab(), add="+")
+        # The totals box can be drawn after the tab's own first tries ran out (for example
+        # after visiting a Cost Card first), so fit again when the box itself shows.
+        self.tot["balance"].master.bind("<Map>", lambda _e: self.after_idle(self.fit_card_tab), add="+")
         self.card_tab.bind("<Map>", lambda _e: self.after_idle(self.fit_card_tab), add="+")
         if event_id is None:
             events = self.db.list_events(templates=False)
