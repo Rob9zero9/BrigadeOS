@@ -95,6 +95,17 @@ TEXT_COLS = {"item", "source", "notes", "equals", "detail", "group", "size_in",
 # The column that takes any spare width, so long notes and details get the room.
 # Meat Cuts: Section narrows first when the window is small, Product Name gets spare room.
 WIDE_COL = {"notes", "equals", "detail", "cut_section", "cut_name"}
+# Starches & Grains has the most columns. On a narrow window its headings use three
+# short lines with the same meaning; wider windows keep the original two-line headings.
+STARCH_COMPACT = {
+    "rawoz": "Raw\nOz per\nCup",
+    "g_cup": "Raw\nGrams\nper Cup",
+    "raw_cups_lb": "Raw\nCups\nper Lb",
+    "cooked_oz_cup": "Cooked\nOz per\nCup",
+    "cooked_cups_per_raw_cup": "Cooked\nCups from\n1 Raw Cup",
+    "cooked_cups_per_lb": "Cooked\nCups from\n1 Lb Raw",
+    "cooked_lb_per_lb": "Lb Cooked\nfrom\n1 Lb Raw",
+}
 CELL_PAD = 12         # space left and right of the text in a cell
 HEAD_PAD = 10
 
@@ -341,18 +352,45 @@ class ConversionScreen(tk.Frame):
         cols = info["cols"]
         kids = tree.get_children()
         shown, natural, floor = [], {}, {}
+        text_widths = {}
         for i, (k, t, w, a) in enumerate(cols):
             values = [str(tree.set(iid, k)) for iid in kids]
             if kids and k != "item" and not any(v.strip() for v in values):
                 continue                                   # empty on every row: hide it
             shown.append(k)
-            lines = info["labels"][k].cget("text").split("\n")
+            if cols is STARCH_COLS:
+                lines = heading_lines(t).split("\n")
+            else:
+                lines = info["labels"][k].cget("text").split("\n")
             head_w = max(head_font.measure(x) for x in lines) + HEAD_PAD
             text_w = max([cell_font.measure(v) for v in values if v.strip()] or [0]) + CELL_PAD
+            text_widths[k] = text_w
             floor[k] = head_w
             natural[k] = max(head_w, text_w)
         if not shown:
             return
+        if cols is STARCH_COLS:
+            minimum = 0
+            for k in shown:
+                if k in WIDE_COL:
+                    minimum += floor[k]
+                elif k in TEXT_COLS:
+                    minimum += max(floor[k], min(natural[k], 120))
+                else:
+                    minimum += natural[k]
+            compact = minimum > avail
+            for k, t, w, a in cols:
+                if k not in shown:
+                    continue
+                use_compact = compact and k in STARCH_COMPACT
+                # Compact lines are already in Title Case; keep "per" and "from" lower case.
+                text = STARCH_COMPACT[k] if use_compact else heading_lines(t)
+                lab = info["labels"][k]
+                if lab.cget("text") != text:
+                    lab.configure(text=text)
+                if use_compact:
+                    floor[k] = max(head_font.measure(x) for x in text.split("\n")) + HEAD_PAD
+                    natural[k] = max(floor[k], text_widths[k])
         tree.configure(displaycolumns=shown)
         widths = dict(natural)
         total = sum(widths.values())

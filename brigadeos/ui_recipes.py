@@ -715,8 +715,8 @@ class DishScreen(tk.Frame):
                  font=(self.app.family, 10)).grid(row=row, column=col, sticky="w",
                                                   padx=(0, 4), pady=2)
         fr = tk.Frame(parent, bg=BG)
-        # 0.3.14: more room after "automatic" before Hold At on the Recipe view
-        fr.grid(row=row, column=col + 1, columnspan=2, sticky="w", pady=2, padx=(0, 26))
+        # Hold At is now on the second row, so only a small gap is needed after the yield.
+        fr.grid(row=row, column=col + 1, columnspan=2, sticky="w", pady=2, padx=(0, 8))
         amt, unit, src = costing.effective_yield(self.app.db, self.rid)
         self.yield_var = tk.StringVar(value=units.fmt_input(amt) if amt else "")
         self.yield_unit_var = tk.StringVar(value=unit or "g")
@@ -751,6 +751,7 @@ class DishScreen(tk.Frame):
             self.yield_auto_btn = ttk.Button(self.yield_btn_host, text="↺ Reset",
                                              command=self.use_auto_yield, style="Small.TButton",
                                              width=10)
+            self._fit_header_reset(self.yield_auto_btn)
             self.yield_auto_btn.pack(side="left", padx=(4, 0))
             add_tooltip(self.yield_auto_btn, RESET_HINT)
         else:
@@ -856,6 +857,7 @@ class DishScreen(tk.Frame):
             self.portions_auto_btn = ttk.Button(self.portions_btn_host, text="↺ Reset",
                                                 command=self.use_auto_portions,
                                                 style="Small.TButton", width=10)
+            self._fit_header_reset(self.portions_auto_btn)
             self.portions_auto_btn.pack(side="left", padx=(4, 0))
             add_tooltip(self.portions_auto_btn, RESET_HINT)
 
@@ -917,10 +919,39 @@ class DishScreen(tk.Frame):
         except tk.TclError:
             pass
 
+    def _place_tab_note(self, _event=None):
+        fields = self.header_fields
+        note = getattr(self, "tab_note", None)
+        if fields is None or note is None or not note.winfo_exists() or not fields.winfo_exists():
+            return
+        fr = self.flags_frame
+        if not fr.winfo_exists():
+            return
+        last = fr.winfo_children()[1]
+        x = fields.winfo_x() + fr.winfo_x() + last.winfo_x() + last.winfo_width() + 18
+        y = fields.winfo_y() + fr.winfo_y() + fr.winfo_height() // 2
+        room = max(120, self.tools.winfo_width() - x)
+        if int(float(note.cget("wraplength") or 0)) != room:
+            note.configure(wraplength=room)
+        note.place(x=x, y=y, anchor="w")
+
+    def _fit_header_reset(self, button):
+        """On the Recipe/Recipe Book header, size Reset to its full text without extra width."""
+        fields = getattr(self, "header_fields", None)
+        if fields is None:
+            return
+        w = button.master
+        while w is not None:
+            if w is fields:
+                button.configure(width=button_width("↺ Reset"))
+                return
+            w = getattr(w, "master", None)
+
     def flags_row(self, parent, row=2):
         """Prep and Batch / Catering are mutually exclusive checkboxes."""
         fr = tk.Frame(parent, bg=BG)
         fr.grid(row=row, column=0, columnspan=10, sticky="w", pady=(4, 0))
+        self.flags_frame = fr
         self.prep_var = tk.BooleanVar(value=bool(self.recipe.get("is_prep")))
         self.batch_var = tk.BooleanVar(value=bool(self.recipe.get("is_batch")))
         ttk.Checkbutton(fr, text="Prep / Sub-Recipe (Not Sold Directly)",
@@ -990,7 +1021,11 @@ class DishScreen(tk.Frame):
         self.entry(fields, "Q-factor %", "q_factor_pct", row=1, col=0)
         self.cogs_entry = self.entry(fields, "COGS %", "cogs_pct", row=1, col=2)
         self.menu_entry = self.entry(fields, "Menu price", "menu_price", row=1, col=4, money=True)
-        self.yield_row(fields, row=1, col=6)
+        # Group Batch Yield with its amount, unit and Reset. The wider Prepared By box
+        # above shares this column; grouping keeps Reset right beside the unit box.
+        yield_group = tk.Frame(fields, bg=BG)
+        yield_group.grid(row=1, column=6, columnspan=3, sticky="w")
+        self.yield_row(yield_group, row=0, col=0)
         self.flags_row(fields, row=2)
         self.sell_field_widgets = [w for w in fields.grid_slaves()
                                    if int(w.grid_info().get("row", -1) or -1) == 1
@@ -1102,23 +1137,44 @@ class DishScreen(tk.Frame):
 
     def build_recipe(self):
         f = self.app.family
-        # 0.3.16: Station / Portions / Batch Yield / Hold At moved up into the row with
-        # Show units (which stays on the right). Under them: Category (under Station) and
-        # Section (under Portions), then the Prep and Batch / Catering tick boxes.
+        # 0.3.16: Station / Portions / Batch Yield moved up into the row with
+        # Show units (which stays on the right). Under them: Category (under Station),
+        # Section (under Portions) and Hold At, then the Prep and Batch / Catering tick boxes.
         fields = tk.Frame(self.tools, bg=BG)
         fields.pack(side="left", anchor="n")
         self.header_fields = fields
         self.entry(fields, "Station", "station", width=12, numeric=False, row=0, col=0)
         self.portions_row(fields, row=0, col=2)
         self.yield_row(fields, row=0, col=4)
-        self.entry(fields, "Hold at", "holding_temp", width=6, row=0, col=7)
-        self.combo(fields, "holding_temp_unit", units.TEMP_UNITS, 0, 9, "°C")
+        # Narrow the numeric boxes a little on the Recipe header (also used by Recipe Book),
+        # and keep a clear gap after Portions and its Reset button.
+        self._portions_entry.configure(width=6)
+        self._yield_entry.configure(width=6)
+        for w in self.yield_btn_host.winfo_children():
+            if w.winfo_class() == "TCombobox":
+                w.configure(width=5)
+        self.portions_btn_host.grid_configure(padx=(0, 10))
         self.category_row(fields, row=1, col=0)
         self.section_row(fields, row=1, col=2)
+        # Hold At and its unit sit on the second row, under Batch Yield, so the top row
+        # fits a 1024-wide window. Group them so they don't widen the top row's columns.
+        hold = tk.Frame(fields, bg=BG)
+        hold.grid(row=1, column=4, columnspan=3, sticky="w")
+        self.entry(hold, "Hold at", "holding_temp", width=6, row=0, col=0)
+        self.combo(hold, "holding_temp_unit", units.TEMP_UNITS, 0, 2, "°C")
         if not self.BOOK:
             self.flags_row(fields, row=2)
-            self.tab_note = tk.Label(fields, text="", bg=BG, fg=STEEL, font=(f, 9))
-            self.tab_note.grid(row=1, column=4, columnspan=5, sticky="w")
+            # The note explains the tick boxes, so it sits beside them. Placing it on the
+            # whole tools row lets it use the free space under Show units too.
+            self.tab_note = tk.Label(self.tools, text="", bg=BG, fg=STEEL, font=(f, 9),
+                                     anchor="w", justify="left")
+            fields.bind("<Configure>", self._place_tab_note, add="+")
+            self.flags_frame.bind("<Configure>", self._place_tab_note, add="+")
+            # Don't leave hidden widgets behind when switching views.
+            note = self.tab_note
+            fields.bind("<Destroy>", lambda e, note=note, fields=fields:
+                        note.destroy() if e.widget is fields and note.winfo_exists() else None,
+                        add="+")
 
         notes_box = tk.Frame(self.body, bg=BG)
         notes_box.pack(side="bottom", fill="x", pady=(8, 0))
