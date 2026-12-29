@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.30-beta (2026-12-29) - Small screens and Windows 125% scaling
+
+**Small screens (1024 x 768)**
+- **Recipe Manager and Recipe Book header:** **Hold At** and its °C/°F unit moved to the
+  second row, under **Batch Yield**, so the top row fits. The Prep / Batch note now sits
+  beside the Prep and Batch tick boxes it explains.
+- **Cost Card:** **Batch Yield**, its unit and **Reset** are grouped together, so Reset
+  stays right beside the unit box. Every column through **Main Item** now shows.
+- **Conversion Quick Reference:** every tab name shows in full. On narrow windows the
+  tabs use tighter side spacing. On the **Starches & Grains** tab, the column headings
+  use three short lines with the same meaning.
+- **Nutrition:** every column through Sodium shows, and the headings are no longer cut
+  short. A side-to-side scroll bar only shows if the columns still do not fit.
+- **Prime Cost & P&L:** on the Week, Quarter and Year views, **< Prev**, the period and
+  **Next >** move to their own row when the window is narrow, so **Next >** is always
+  reachable.
+- **Catering:** the event name at the top right shows from its start, and when space is
+  tight it is trimmed at the end with "…".
+
+**Windows 125% scaling and short windows**
+- **Nutrition:** the column headings fit.
+- **Cost Card:** the notes under the totals panel can be read in full. The totals panel
+  scrolls when the window is short, and only shows its scroll bar then.
+- **Catering Cost Card:** the **Balance due** line always shows. The menu list above it
+  shows fewer rows on a short window and still scrolls.
+- **Settings & Backup:** the bottom of the page is reachable. The page scrolls when the
+  window is short, and only shows its scroll bar then.
+
+Wide screens look the same as before.
+
+**Fixes**
+- The USDA match window no longer logs a hidden error when it is resized.
+
+**Tests**
+- The menu price and edit item dialog tests check each control inside its own dialog
+  window, so they no longer fail when a dialog opens partly outside the main window.
+- 9 new tests cover the small-screen and short-window fixes.
+
 ## 0.3.29-beta (2026-12-28) - Degree symbol button and right-click Insert °
 
 **Degree symbol (°)**
