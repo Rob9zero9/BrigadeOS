@@ -466,6 +466,70 @@ class ContactScreens(unittest.TestCase):
         self.assertIsNone(self.db.get_contact(self.ids["dairy"]))
         self.assertEqual(self.db.list_items()[0]["vendor"], "Sample Dairy Co.")
 
+    def test_dialog_entries_show_the_start_on_open_and_after_leaving(self):
+        long_email = "sample_long_contact_address_1" + AT + "example.com"
+        c = self.db.get_contact(self.ids["produce"])
+        data = dict(c, name="Sample Rep With A Very Long Name For Testing",
+                    company="Sample Produce Company With A Very Long Name",
+                    job_title="Sample Regional Sales Manager For The Northern Area",
+                    phone="555-0102 extension 123456789",
+                    email=long_email, account_number="000000000000000000000000123456",
+                    order_cutoff="2:00 PM every Monday and Wednesday",
+                    minimum_order=123456789012.0)
+        self.db.save_contact(data, c["id"])
+        scr = self.open_contacts()
+        scr.tree.selection_set(f"c{c['id']}")
+        dlg = scr.edit()
+        self.app.update()
+        self.assertEqual(len(dlg.entries), 9)         # 5 text boxes, Type, 3 vendor boxes
+        for e in dlg.entries:
+            self.assertEqual(e.xview()[0], 0.0, e.get())
+        self.assertGreater(dlg.email_entry.winfo_width(), dlg.name_entry.winfo_width())
+
+        long_entries = [e for e in dlg.entries if e.winfo_class() == "TEntry"]
+        self.assertEqual(len(long_entries), 8)
+        for e in long_entries:
+            before = e.get()
+            e.focus_force()
+            self.app.update()
+            e.icursor("end")
+            e.xview_moveto(1)
+            self.app.update()
+            self.assertGreater(e.xview()[0], 0.0, before)
+            e.event_generate("<FocusOut>")
+            self.app.update()
+            self.assertEqual(e.xview()[0], 0.0, before)
+            self.assertEqual(e.get(), before)        # only the view changes
+        dlg.destroy()
+
+        add = scr.add()
+        self.app.update()
+        add.vars["email"].set("sample_longname_1" + AT + "example.com")
+        add.email_entry.xview_moveto(1)
+        add.email_entry.event_generate("<FocusOut>")
+        self.app.update()
+        self.assertEqual(add.email_entry.xview()[0], 0.0)
+        add.destroy()
+
+    def test_type_dropdown_does_not_stay_highlighted(self):
+        scr = self.open_contacts()
+        scr.tree.selection_set(f"c{self.ids['produce']}")
+        dlg = scr.edit()
+        self.app.update()
+        cb = dlg.type_cb
+        self.assertFalse(cb.selection_present())
+        for typ in ("Staff", "Vendor"):
+            dlg.vars["type"].set(typ)
+            cb.selection_range(0, "end")
+            self.assertTrue(cb.selection_present())
+            cb.event_generate("<<ComboboxSelected>>")
+            self.app.update()
+            self.assertFalse(cb.selection_present())
+            self.assertEqual(cb.get(), typ)
+            self.assertEqual(str(cb.cget("state")), "readonly")
+            self.assertEqual(bool(dlg.vendor_box.winfo_manager()), typ == "Vendor")
+        dlg.destroy()
+
     def test_fits_1024(self):
         from test_031 import fully_visible
         self.app.geometry("1024x768+0+0")

@@ -441,7 +441,7 @@ class ContactDialog(tk.Toplevel):
         self.type_cb = ttk.Combobox(self, textvariable=self.vars["type"], values=contacts.TYPES,
                                     font=(f, 11), width=14, state="readonly")
         self.type_cb.grid(row=2, column=3, sticky="ew", pady=4)
-        self.type_cb.bind("<<ComboboxSelected>>", lambda e: self.show_vendor_fields())
+        self.type_cb.bind("<<ComboboxSelected>>", self.on_type_picked)
         lab(self, 3, 0, "Company:")
         entry(self, 3, 0, "company", g.get("company"))
         lab(self, 3, 2, "Job title:")
@@ -449,7 +449,7 @@ class ContactDialog(tk.Toplevel):
         lab(self, 4, 0, "Phone:")
         entry(self, 4, 0, "phone", g.get("phone"))
         lab(self, 4, 2, "Email:")
-        entry(self, 4, 2, "email", g.get("email"))
+        self.email_entry = entry(self, 4, 2, "email", g.get("email"), width=28)
         lab(self, 5, 0, "Notes:", sticky="nw")
         self.notes = tk.Text(self, wrap="word", height=2, width=40, font=(f, 11), fg=CHARCOAL,
                              bg=WHITE, relief="solid", bd=1, padx=6, pady=4,
@@ -511,10 +511,51 @@ class ContactDialog(tk.Toplevel):
         ttk.Button(bar, text="Save", command=self.save).pack(side="right")
         ttk.Button(bar, text="Cancel", command=self.destroy).pack(side="right", padx=(0, 8))
         self.show_vendor_fields()
+        self.entries = self.find_entries(self)
+        for e in self.entries:
+            e.bind("<FocusOut>", lambda ev, e=e: self.show_entry_start(e), add="+")
+            e.bind("<Map>", lambda ev, e=e: self.show_entry_start(e), add="+")
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         center_dialog(self, self.app)
         modal(self, self.app)
         self.name_entry.focus_set()
+        for e in self.entries:
+            self.show_entry_start(e)
+        self.clear_type_selection()
+        self.type_cb.bind("<Map>", lambda e: self.clear_type_selection(), add="+")
+
+    @staticmethod
+    def find_entries(parent):
+        found = []
+        for w in parent.winfo_children():
+            if w.winfo_class() in ("TEntry", "Entry", "TCombobox"):
+                found.append(w)
+            found.extend(ContactDialog.find_entries(w))
+        return found
+
+    @staticmethod
+    def show_entry_start(e):
+        """Show the beginning of a long value (an email, say) when the box is not being
+        typed in, or when the dialog opens. The saved text and the cursor stay as they are."""
+        try:
+            e.xview_moveto(0)
+        except tk.TclError:
+            pass            # the dialog is closing
+
+    def on_type_picked(self, _e=None):
+        self.show_vendor_fields()
+        self.clear_type_selection()
+
+    def clear_type_selection(self):
+        """Windows highlights the Type text after a pick. Clear it, now and once more after
+        Tk's own drop-down handling, and keep the box pick-only (grey)."""
+        def clear():
+            try:
+                self.type_cb.selection_clear()
+            except tk.TclError:
+                pass        # the dialog is closing
+        clear()
+        self.after_idle(clear)
 
     def show_vendor_fields(self):
         if self.vars["type"].get() == "Vendor":

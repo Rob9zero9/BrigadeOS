@@ -26,6 +26,12 @@
 - Contacts are saved in the same data file as the rest of the kitchen, so every backup has
   them. Older data files get an empty Contacts list, and nothing already saved changes.
 
+**Fixes**
+- **Contacts:** Add Contact and Edit Contact show the beginning of a long value, like an
+  email address, when the box opens and after you leave the box. The Email box is a little wider.
+- **Contacts:** the Type drop-down no longer keeps its text highlighted after you pick a
+  type or when the box opens.
+
 ## 0.3.30-beta (2026-12-29) - Small screens and Windows 125% scaling
 
 **Small screens (1024 x 768)**
