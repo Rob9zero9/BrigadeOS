@@ -27,29 +27,34 @@ from test_031 import HAVE_DISPLAY, make_app  # noqa: E402
 def sample(db):
     ids = {}
     rows = [
-        ("meat", dict(name="Sample Rep C", type="Vendor", company_role="Sample Meat Co.",
-                      phone="555-0104")),
-        ("gm", dict(name="Sample GM", type="Supervisor", company_role="General Manager",
-                    phone="555-0101", pinned=True)),
+        ("meat", dict(name="Sample Rep C", type="Vendor", company="Sample Meat Co.",
+                      job_title="Sales Manager", phone="555-0104")),
+        ("gm", dict(name="Sample GM", type="Supervisor", company="Sample Neighborhood Grill",
+                    job_title="General Manager", phone="555-0101", pinned=True)),
         ("produce", dict(name="Sample Rep A", type="Vendor",
-                         company_role="Sample Produce Co.", phone="555-0102",
+                         company="Sample Produce Co.", job_title="Sales Manager",
+                         phone="555-0102",
                          email="produce" + AT + "example.com", pinned=True,
                          account_number="004217", order_days=["Fri", "Mon", "Wed"],
                          delivery_days=["Tue", "Thu", "Sat"], order_cutoff="2:00 PM",
                          minimum_order="75", notes="Ask for Sample Rep A on Mondays.")),
-        ("cook", dict(name="Sample Cook A", type="Staff", company_role="Grill cook",
-                      phone="555-0107")),
+        ("cook", dict(name="Sample Cook A", type="Staff", company="Sample Neighborhood Grill",
+                      job_title="Grill cook", phone="555-0107")),
         ("hood", dict(name="Sample Hood Cleaning", type="Service",
-                      company_role="Hood cleaning", phone="555-0109")),
-        ("dairy", dict(name="Sample Rep B", type="Vendor", company_role="Sample Dairy Co.",
-                       phone="555-0103")),
+                      company="Sample Cleaning Co.", job_title="Hood cleaning",
+                      phone="555-0109")),
+        ("dairy", dict(name="Sample Rep B", type="Vendor", company="Sample Dairy Co.",
+                       job_title="Driver", phone="555-0103")),
         ("landlord", dict(name="Sample Landlord", type="Other",
-                          company_role="Building office", phone="555-0110")),
+                          company="Sample Building Co.", job_title="Office manager",
+                          phone="555-0110")),
         ("sous", dict(name="Sample Sous Chef", type="Supervisor",
-                      company_role="Kitchen supervisor", phone="555-0106")),
+                      company="Sample Neighborhood Grill", job_title="Kitchen supervisor",
+                      phone="555-0106")),
         ("supply", dict(name="Sample Rep D", type="Vendor",
-                        company_role="Sample Supply Co.", phone="555-0105")),
-        ("prep", dict(name="Sample Prep Cook", type="Staff", company_role="Prep cook",
+                        company="Sample Supply Co.", job_title="Sales rep",
+                        phone="555-0105")),
+        ("prep", dict(name="Sample Prep Cook", type="Staff", job_title="Prep cook",
                       email="prep" + AT + "example.com")),
     ]
     for key, row in rows:
@@ -78,7 +83,7 @@ class ContactData(unittest.TestCase):
                          ["Pinned", "Vendors", "Supervisors", "Staff", "Service", "Other"])
         self.assertEqual([c["name"] for c in gs[0][1]], ["Sample GM", "Sample Rep A"])
         vendors = gs[1][1]
-        self.assertEqual([c["company_role"] for c in vendors],
+        self.assertEqual([c["company"] for c in vendors],
                          ["Sample Dairy Co.", "Sample Meat Co.", "Sample Supply Co."])
         names = [c["name"] for _g, cs in gs for c in cs]
         self.assertEqual(len(names), len(set(names)))             # each contact once
@@ -90,14 +95,18 @@ class ContactData(unittest.TestCase):
         self.db.set_contact_pinned(ids["produce"], False)
         gs = dict(contacts.groups(self.db.list_contacts()))
         self.assertEqual([c["name"] for c in gs["Pinned"]], ["Sample GM"])
-        self.assertEqual(gs["Vendors"][0]["company_role"], "Sample Dairy Co.")
-        self.assertIn("Sample Produce Co.", [c["company_role"] for c in gs["Vendors"]])
+        self.assertEqual(gs["Vendors"][0]["company"], "Sample Dairy Co.")
+        self.assertIn("Sample Produce Co.", [c["company"] for c in gs["Vendors"]])
 
     def test_search(self):
         sample(self.db)
         gs = contacts.groups(self.db.list_contacts(), "dairy")
         self.assertEqual([(g, [c["name"] for c in cs]) for g, cs in gs],
                          [("Vendors", ["Sample Rep B"])])
+        gs = contacts.groups(self.db.list_contacts(), "prep cook")   # job title
+        self.assertEqual([c["name"] for _g, cs in gs for c in cs], ["Sample Prep Cook"])
+        gs = contacts.groups(self.db.list_contacts(), "driver")
+        self.assertEqual([c["name"] for _g, cs in gs for c in cs], ["Sample Rep B"])
         gs = contacts.groups(self.db.list_contacts(), "mondays")   # notes are searched
         self.assertEqual([c["name"] for c in gs[0][1]], ["Sample Rep A"])
         self.assertEqual(contacts.groups(self.db.list_contacts(), "zzz"), [])
@@ -125,7 +134,7 @@ class ContactData(unittest.TestCase):
         self.assertEqual(self.db.contacts_named_like("Sample Rep A",
                                                      skip_id=ids["produce"]), [])
         self.db.save_contact(dict(name="Sample Rep A", type="Vendor",
-                                  company_role="Sample Other Co."))
+                                  company="Sample Other Co."))
         self.assertEqual(len(self.db.contacts_named_like("Sample Rep A")), 2)
 
     def test_delete_leaves_vendor_names_alone(self):
@@ -162,6 +171,88 @@ class ContactData(unittest.TestCase):
         db.migrate()                                     # safe to run again
         self.assertEqual(len(db.list_contacts()), 1)
 
+    def make_old_contacts_file(self, path):
+        """A kitchen from the first Contacts build: one Company / role column."""
+        from brigadeos import db as dbmod
+        db = Database(path)
+        db.set_currency("$")
+        db.add_item(dict(area="Dry", description="Sample flour", unit="lb", price=0.6,
+                         vendor="Sample Supply Co."))
+        db.conn.execute("DROP TABLE contacts")
+        db.conn.executescript(dbmod.SCHEMA_CONTACTS)
+        for name, typ, old in (
+                ("Sample Rep A", "Vendor", "Sample Produce Co."),
+                ("Sample GM", "Supervisor", "General Manager"),
+                ("Sample Prep Cook", "Staff", "")):
+            db.conn.execute(
+                "INSERT INTO contacts(name, type, company_role, phone, pinned) "
+                "VALUES(?, ?, ?, '555-0101', 1)", (name, typ, old))
+        db.conn.commit()
+        db.conn.close()
+
+    def test_company_role_moves_into_company(self):
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "old.db")
+        self.make_old_contacts_file(path)
+        conn = sqlite3.connect(path)
+        old_backup = os.path.join(folder, "old-backup.db")
+        dest = sqlite3.connect(old_backup)
+        conn.backup(dest)
+        dest.close()
+        conn.close()
+
+        db = Database(path)
+        cols = [r["name"] for r in db.conn.execute("PRAGMA table_info(contacts)")]
+        self.assertEqual(cols.count("company"), 1)
+        self.assertEqual(cols.count("job_title"), 1)
+        rows = {c["name"]: c for c in db.list_contacts()}
+        self.assertEqual(rows["Sample Rep A"]["company"], "Sample Produce Co.")
+        self.assertEqual(rows["Sample GM"]["company"], "General Manager")
+        self.assertEqual(rows["Sample Prep Cook"]["company"], "")
+        for c in rows.values():
+            self.assertEqual(c["job_title"], "")
+            self.assertEqual(c["phone"], "555-0101")
+            self.assertEqual(c["pinned"], 1)
+        self.assertEqual(db.list_items()[0]["vendor"], "Sample Supply Co.")
+
+        gm = rows["Sample GM"]
+        edited = dict(gm, company="", job_title="General Manager")
+        db.save_contact(edited, gm["id"])
+        db.migrate()                                  # running again changes nothing
+        db.conn.close()
+        db = Database(path)
+        gm = db.get_contact(gm["id"])
+        self.assertEqual((gm["company"], gm["job_title"]), ("", "General Manager"))
+
+        backup.restore(db, old_backup)                # an old backup is upgraded too
+        gm = db.get_contact(gm["id"])
+        self.assertEqual((gm["company"], gm["job_title"]), ("General Manager", ""))
+        self.assertEqual(len(db.list_contacts()), 3)
+        db.conn.close()
+
+    def test_vendors_sort_by_company_then_name(self):
+        db = self.db
+        for name, company in (("Sample Rep Z", "Sample Dairy Co."),
+                              ("Sample Rep A", "Sample Meat Co."),
+                              ("Sample Rep B", "Sample Dairy Co."),
+                              ("Sample Rep C", "sample dairy co.")):
+            db.save_contact(dict(name=name, type="Vendor", company=company))
+        vendors = dict(contacts.groups(db.list_contacts()))["Vendors"]
+        self.assertEqual([c["name"] for c in vendors],
+                         ["Sample Rep B", "Sample Rep C", "Sample Rep Z", "Sample Rep A"])
+
+    def test_vendor_can_have_only_a_company(self):
+        db = self.db
+        cid = db.save_contact(dict(name="", type="Vendor", company="Sample Bakery Co."))
+        c = db.get_contact(cid)
+        self.assertEqual(c["name"], "")
+        self.assertEqual(contacts.display_name(c), "Sample Bakery Co.")
+        self.assertEqual([x["id"] for x in db.contacts_named_like("Sample Bakery Co.")], [cid])
+        with self.assertRaisesRegex(ValueError, "Please type the contact name."):
+            db.save_contact(dict(name="", type="Vendor", company="", job_title="Driver"))
+        with self.assertRaisesRegex(ValueError, "Please type the contact name."):
+            db.save_contact(dict(name="", type="Staff", company="Sample Neighborhood Grill"))
+
     def test_backup_and_restore_keep_contacts(self):
         folder = tempfile.mkdtemp()
         path = os.path.join(folder, "kitchen.db")
@@ -186,12 +277,13 @@ class ContactData(unittest.TestCase):
         except FileNotFoundError:
             self.skipTest("pdftotext not available")
         for s in ("Phone List", "Pinned", "Vendors", "Sample Dairy Co.", "Cutoff 2:00 PM",
-                  "555-0102"):
+                  "555-0102", "Job title", "Sales Manager", "Grill cook"):
             self.assertIn(s, text)
         self.assertNotIn("004217", text)
         self.assertNotIn("Mondays", text)
         self.assertLess(text.index("Pinned"), text.index("Vendors"))
         self.assertLess(text.index("Sample Dairy Co."), text.index("Sample Meat Co."))
+        self.assertNotIn("Company / role", text)
 
 
 @unittest.skipUnless(HAVE_DISPLAY, "no display")
@@ -232,14 +324,48 @@ class ContactScreens(unittest.TestCase):
         self.app.update()
         self.assertIsInstance(self.app.current, InventoryScreen)
 
-    def test_vendor_group_shows_company_first(self):
+    def test_every_group_uses_the_same_columns(self):
+        bakery = self.db.save_contact(dict(name="", type="Vendor",
+                                           company="Sample Bakery Co."))
         scr = self.open_contacts()
-        rows = self.rows(scr)
-        at = [r[1] for r in rows].index("Vendors")
-        self.assertEqual(rows[at + 1][1:3], ("Sample Dairy Co.", "Sample Rep B"))
-        pinned = rows[2]
-        self.assertEqual(pinned[0], contacts.PIN_MARK)
-        self.assertEqual(pinned[1], "Sample Rep A")     # pinned: name first, as usual
+        headers = [scr.tree.heading(k, "text") for k in scr.tree["columns"]]
+        self.assertEqual(list(scr.tree["columns"]),
+                         ["pin", "name", "company", "job_title", "phone"])
+        self.assertEqual(headers, ["Pin", "Name", "Company", "Job Title", "Phone"])
+        for iid in scr.tree.get_children():
+            if iid.startswith("c"):
+                c = self.db.get_contact(int(iid[1:]))
+                self.assertEqual(tuple(scr.tree.item(iid, "values"))[1:],
+                                 (contacts.display_name(c), c["company"], c["job_title"],
+                                  c["phone"] or contacts.DASH))
+        dairy = scr.tree.item(f"c{self.ids['dairy']}", "values")
+        self.assertEqual(tuple(dairy)[1:4], ("Sample Rep B", "Sample Dairy Co.", "Driver"))
+        pinned = scr.tree.item(f"c{self.ids['produce']}", "values")
+        self.assertEqual(tuple(pinned), (contacts.PIN_MARK, "Sample Rep A",
+                                         "Sample Produce Co.", "Sales Manager", "555-0102"))
+        self.assertEqual(scr.tree.item(f"c{bakery}", "values")[1], "Sample Bakery Co.")
+        scr.toggle_pin(bakery)
+        self.assertEqual(scr.tree.item(f"c{bakery}", "values")[1], "Sample Bakery Co.")
+        self.assertEqual(scr.tree.item(f"c{bakery}", "values")[0], contacts.PIN_MARK)
+
+    def test_edit_dialog_has_company_and_job_title_on_one_row(self):
+        scr = self.open_contacts()
+        scr.tree.selection_set(f"c{self.ids['produce']}")
+        dlg = scr.edit()
+        self.app.update()
+        positions = {}
+        for w in dlg.winfo_children():
+            if w.winfo_class() == "TEntry":
+                for key in ("company", "job_title"):
+                    if str(w.cget("textvariable")) == str(dlg.vars[key]):
+                        positions[key] = w.grid_info()
+        self.assertEqual(int(positions["company"]["row"]), int(positions["job_title"]["row"]))
+        self.assertNotEqual(positions["company"]["column"], positions["job_title"]["column"])
+        dlg.vars["company"].set("Sample Farm Co.")
+        dlg.vars["job_title"].set("Owner")
+        self.assertTrue(dlg.save())
+        c = self.db.get_contact(self.ids["produce"])
+        self.assertEqual((c["company"], c["job_title"]), ("Sample Farm Co.", "Owner"))
 
     def test_details_show_vendor_fields_and_pin_button(self):
         scr = self.open_contacts()
@@ -248,7 +374,8 @@ class ContactScreens(unittest.TestCase):
         self.app.update()
         text = " ".join(str(w.cget("text")) for w in walk(scr.detail)
                         if "text" in w.keys())
-        for s in ("Sample Rep A", "Ordering details", "004217", "Mon, Wed, Fri", "$75.00"):
+        for s in ("Sample Rep A", "Company", "Sample Produce Co.", "Job title", "Sales Manager",
+                  "Ordering details", "004217", "Mon, Wed, Fri", "$75.00"):
             self.assertIn(s, text)
         scr.tree.selection_set(f"c{self.ids['gm']}")
         scr.on_select()
@@ -271,7 +398,7 @@ class ContactScreens(unittest.TestCase):
 
     def test_search_box_filters_and_clear_restores(self):
         scr = self.open_contacts()
-        scr.query.set("hood")
+        scr.query.set("hood cleaning")
         self.app.update()
         self.assertEqual([r[1] for r in self.rows(scr)], ["Service", "Sample Hood Cleaning"])
         scr.query.set("nothing here")
@@ -347,6 +474,12 @@ class ContactScreens(unittest.TestCase):
         for b in (scr.edit_btn, scr.delete_btn):
             self.assertTrue(fully_visible(self.app, b))
         self.assertGreater(scr.tree.winfo_width(), 300)
+        body = scr.detail.master
+        self.assertLessEqual(scr.detail.winfo_rootx() + scr.detail.winfo_width(),
+                             body.winfo_rootx() + body.winfo_width())
+        self.assertEqual(scr.detail.winfo_width(), 340)
+        self.assertGreaterEqual(scr.tree.winfo_width(),
+                             sum(scr.tree.column(k, "width") for k in scr.tree["columns"]))
 
 
 def walk(w):

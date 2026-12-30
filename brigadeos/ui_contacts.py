@@ -4,7 +4,7 @@
 """0.3.31: Contacts screen (Inventory > Tools > Contacts...) and the Add/Edit Contact box.
 
 See contacts.py for the rules. The list is grouped: Pinned at the top, then Vendors (by
-company, company shown first), Supervisors, Staff, Service and Other (by name). Click the
+company, then name), Supervisors, Staff, Service and Other (by name). Click the
 Pin column, or use the button in the details panel, to pin or unpin a contact.
 """
 import os
@@ -19,12 +19,13 @@ from .ui_common import (BG, CHARCOAL, STEEL, StripedTreeview, center_dialog, con
 
 WHITE = "#FFFFFF"
 EDGE = "#D5D9DD"
-PANEL_W = 356
+PANEL_W = 340
 COLS = [  # key, heading, width, anchor
-    ("pin", "Pin", 48, "center"),
-    ("name", "Name", 190, "w"),
-    ("company", "Company / role", 184, "w"),
-    ("phone", "Phone", 100, "w"),
+    ("pin", "Pin", 42, "center"),
+    ("name", "Name", 170, "w"),
+    ("company", "Company", 165, "w"),
+    ("job_title", "Job title", 140, "w"),
+    ("phone", "Phone", 90, "w"),
 ]
 
 
@@ -32,11 +33,9 @@ def money(db, v):
     return rules.format_money(v, db.currency()) if v is not None else ""
 
 
-def row_texts(c, group):
-    """The Name and Company / role cells. In the Vendors group the company comes first."""
-    if group == "Vendors" and c["type"] == "Vendor" and c["company_role"]:
-        return c["company_role"], c["name"]
-    return c["name"], c["company_role"]
+def row_texts(c, group=None):
+    """The Name, Company and Job title cells: the same in every group."""
+    return contacts.display_name(c), c["company"], c["job_title"]
 
 
 class ContactsScreen(tk.Frame):
@@ -87,18 +86,34 @@ class ContactsScreen(tk.Frame):
                                     selectmode="browse")
         for key, title, width, anchor in COLS:
             set_heading(self.tree, key, title, width, anchor,
-                        stretch=(key in ("name", "company")), pad=16)
+                        stretch=False, pad=12)
+            self.tree.heading(key, anchor=anchor)
         self.tree.tag_configure("group", background="#E1E4E8", foreground=CHARCOAL,
                                 font=(f, 11, "bold"))
         sb = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        hsb = ttk.Scrollbar(left, orient="horizontal", command=self.tree.xview)
+
+        def xset(first, last):
+            # only shown when the columns are wider than the window
+            if float(first) <= 0.0 and float(last) >= 1.0:
+                hsb.grid_remove()
+            else:
+                hsb.grid()
+            hsb.set(first, last)
+
+        self.tree.configure(yscrollcommand=sb.set, xscrollcommand=xset)
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="ew")
+        left.grid_rowconfigure(0, weight=1)
+        left.grid_columnconfigure(0, weight=1)
 
         self.detail = tk.Frame(body, bg=WHITE, highlightthickness=1, highlightbackground=EDGE,
                                width=PANEL_W)
-        self.detail.pack(side="right", fill="y", padx=(12, 0))
+        self.detail.pack(side="right", fill="y", padx=(12, 0), before=left)  # keep its width
         self.detail.pack_propagate(False)
+        self.list_sb = sb
+        body.bind("<Configure>", self.fit_columns, add="+")
 
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
         self.tree.bind("<Button-1>", self.on_click)
@@ -125,12 +140,12 @@ class ContactsScreen(tk.Frame):
         n = sum(len(cs) for _t, cs in shown)
         first = None
         for title, cs in shown:
-            self.tree.insert("", "end", iid="g-" + title, values=("", title, "", ""),
+            self.tree.insert("", "end", iid="g-" + title, values=("", title, "", "", ""),
                              tags=("group",))
             for c in cs:
-                a, b = row_texts(c, title)
+                a, b, t = row_texts(c)
                 self.tree.insert("", "end", iid=f"c{c['id']}", values=(
-                    PIN_MARK if c["pinned"] else "", a, b, c["phone"] or DASH))
+                    PIN_MARK if c["pinned"] else "", a, b, t, c["phone"] or DASH))
                 if first is None:
                     first = c["id"]
         q = self.query.get().strip()
@@ -149,6 +164,23 @@ class ContactsScreen(tk.Frame):
         self.current_id = pick
         self.show_details(self.db.get_contact(pick) if pick is not None else None,
                           empty_list=not rows, no_match=bool(rows) and n == 0)
+
+    def fit_columns(self, event=None):
+        """Share the list's width among the columns when the window grows or shrinks.
+        Narrow windows shorten the Job title heading to Title."""
+        if event is None:
+            return
+        room = event.width - PANEL_W - 12 - self.list_sb.winfo_reqwidth() - 6
+        fixed = {"pin": 42, "phone": 90}
+        rest = max(room - sum(fixed.values()), 300)
+        widths = dict(fixed)
+        widths["name"] = int(rest * 0.36)
+        widths["company"] = int(rest * 0.36)
+        widths["job_title"] = rest - widths["name"] - widths["company"]
+        for key, width in widths.items():
+            if int(self.tree.column(key, "width")) != width:
+                self.tree.column(key, width=width)
+        self.tree.heading("job_title", text="Title" if room < 600 else "Job Title", anchor="w")
 
     def selected_id(self):
         sel = self.tree.selection()
@@ -189,7 +221,7 @@ class ContactsScreen(tk.Frame):
             return
         self.db.set_contact_pinned(cid, not c["pinned"])
         self.refresh(select_id=cid)
-        self.status.config(text=f"{c['name']} " + ("unpinned." if c["pinned"]
+        self.status.config(text=f"{contacts.display_name(c)} " + ("unpinned." if c["pinned"]
                                                    else "pinned to the top."))
 
     def menu_entries(self, iid):
@@ -226,7 +258,7 @@ class ContactsScreen(tk.Frame):
             return
         h = tk.Frame(inner, bg=WHITE)
         h.pack(fill="x")
-        lab(h, c["name"], 16, True, anchor="w", wraplength=PANEL_W - 130,
+        lab(h, contacts.display_name(c), 16, True, anchor="w", wraplength=PANEL_W - 130,
             justify="left").pack(side="left")
         ttk.Button(h, text="Pinned" if c["pinned"] else "Pin to Top", style="Small.TButton",
                    command=lambda: self.toggle_pin(c["id"])).pack(side="right")
@@ -243,7 +275,8 @@ class ContactsScreen(tk.Frame):
                 lab(g, v or DASH, 11, anchor="w", justify="left",
                     wraplength=PANEL_W - 150).grid(row=r, column=1, sticky="w", pady=2)
 
-        pairs([("Company / role", c["company_role"]), ("Phone", c["phone"]),
+        pairs([("Company", c["company"]), ("Job title", c["job_title"]),
+               ("Phone", c["phone"]),
                ("Email", c["email"])])
         if c["type"] == "Vendor":
             ttk.Separator(inner).pack(fill="x", pady=8)
@@ -269,7 +302,7 @@ class ContactsScreen(tk.Frame):
         return ContactDialog(self, cid)
 
     def delete_question(self, c):
-        msg = f"Delete {c['name']}?"
+        msg = f"Delete {contacts.display_name(c)}?"
         if c["type"] == "Vendor":
             items, buys, others = self.db.vendor_use_counts(c)
             if items or buys:
@@ -304,7 +337,7 @@ class ContactsScreen(tk.Frame):
             nxt = rest[min(at, len(rest) - 1)] if at >= 0 else rest[0]
         self.current_id = nxt
         self.refresh(select_id=nxt)
-        self.status.config(text=f"{c['name']} deleted.")
+        self.status.config(text=f"{contacts.display_name(c)} deleted.")
         return True
 
     def contact_saved(self, cid):
@@ -316,7 +349,7 @@ class ContactsScreen(tk.Frame):
                                                              self.query.get()) for x in cs):
             self.query.set("")
         self.refresh(select_id=cid)
-        self.status.config(text=f"{c['name']} saved.")
+        self.status.config(text=f"{contacts.display_name(c)} saved.")
 
     # ---- phone list -------------------------------------------------------------------
     def write_pdf(self, path):
@@ -380,8 +413,9 @@ class ContactDialog(tk.Toplevel):
 
         tk.Label(self, text=title, font=(f, 16, "bold"), fg=CHARCOAL, bg=BG).grid(
             row=0, column=0, columnspan=4, sticky="w")
-        tk.Label(self, text="Only Name and Type are required.", font=(f, 10), fg=STEEL,
-                 bg=BG).grid(row=1, column=0, columnspan=4, sticky="w", pady=(2, 8))
+        self.required_lab = tk.Label(self, text="Only Name and Type are required.",
+                                     font=(f, 10), fg=STEEL, bg=BG)
+        self.required_lab.grid(row=1, column=0, columnspan=4, sticky="w", pady=(2, 8))
         self.vars = {}
 
         def lab(parent, r, col, text, **kw):
@@ -408,8 +442,10 @@ class ContactDialog(tk.Toplevel):
                                     font=(f, 11), width=14, state="readonly")
         self.type_cb.grid(row=2, column=3, sticky="ew", pady=4)
         self.type_cb.bind("<<ComboboxSelected>>", lambda e: self.show_vendor_fields())
-        lab(self, 3, 0, "Company / role:")
-        entry(self, 3, 0, "company_role", g.get("company_role"), span=3)
+        lab(self, 3, 0, "Company:")
+        entry(self, 3, 0, "company", g.get("company"))
+        lab(self, 3, 2, "Job title:")
+        entry(self, 3, 2, "job_title", g.get("job_title"))
         lab(self, 4, 0, "Phone:")
         entry(self, 4, 0, "phone", g.get("phone"))
         lab(self, 4, 2, "Email:")
@@ -483,8 +519,11 @@ class ContactDialog(tk.Toplevel):
     def show_vendor_fields(self):
         if self.vars["type"].get() == "Vendor":
             self.vendor_box.grid()
+            self.required_lab.config(
+                text="Name and Type are required. For a vendor with no rep, type just the Company.")
         else:
             self.vendor_box.grid_remove()
+            self.required_lab.config(text="Only Name and Type are required.")
 
     def values(self):
         data = {k: v.get() for k, v in self.vars.items()}
@@ -501,11 +540,11 @@ class ContactDialog(tk.Toplevel):
         except ValueError as e:
             self.msg.config(text=str(e))
             return False
-        same = self.db.contacts_named_like(row["name"], skip_id=self.contact_id)
+        same = self.db.contacts_named_like(contacts.display_name(row), skip_id=self.contact_id)
         if same:
-            where = same[0]["company_role"]
+            where = same[0]["company"]
             who = f" ({where})" if where else ""
-            if not confirm(self, "Same Name", f"A contact named {same[0]['name']} already "
+            if not confirm(self, "Same Name", f"A contact named {contacts.display_name(same[0])} already "
                            f"exists{who}. Save another contact with this name?"):
                 return False
         cid = self.db.save_contact(row, self.contact_id)

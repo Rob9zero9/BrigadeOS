@@ -181,10 +181,10 @@ NEW_036 = [
     "unit or cs, so a partial case is fine. Net = Qty Pulled - Qty Returned.",
     "Contacts: Inventory > Tools ▾ > Contacts. One list for vendors, supervisors, staff, "
     "service companies (repair, hood cleaning, pest control) and others. Every contact has a "
-    "name, type, company or role, phone, email and notes. Vendors also have an account number, "
+    "name, type, company, job title, phone, email and notes. Vendors also have an account number, "
     "order days, delivery days, an order cutoff time and a minimum order; those boxes hide for "
     "the other types. The list is grouped by type, A to Z (vendors by company). Click the Pin "
-    "column to pin a go-to contact to the Pinned group at the top. Search looks in every field. "
+    "column to pin a go-to contact to the Pinned group at the top. Search looks in every field, Company and Job title included. "
     "Print Phone List (PDF) makes a list for the office wall, without account numbers or notes. "
     "Delete asks first and never changes the vendor names on items or in the Purchase Log. "
     "Contacts stay on this computer and go into every backup.",

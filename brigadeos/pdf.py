@@ -1240,13 +1240,16 @@ def phone_list_pdf(db, path, size=None):
     groups = contacts.groups(rows)
     _header(p, db, "Phone List", f"{_today()}   \u00b7   {len(rows)} contact"
                                  f"{'' if len(rows) == 1 else 's'}")
-    cols = [("name", L, 130), ("company", L + 134, 120), ("phone", L + 258, 90),
-            ("email", L + 352, R - (L + 352))]
+    k_pdf = (R - L) / 512.0
+    cols = []
+    x = L
+    for key, width in (("name", 112), ("company", 112), ("job_title", 96), ("phone", 68)):
+        cols.append((key, x, width * k_pdf))
+        x += width * k_pdf
+    cols.append(("email", x, R - x))
 
     def heads(group):
-        first = "Company" if group == "Vendors" else "Name"
-        second = "Contact" if group == "Vendors" else "Company / role"
-        for (k, x, w), t in zip(cols, (first, second, "Phone", "Email")):
+        for (k, x, w), t in zip(cols, ("Name", "Company", "Job title", "Phone", "Email")):
             p.text(x, p.y, t, 9, bold=True, color=STEEL)
         p.y -= 6
         p.line(L, p.y, R, p.y)
@@ -1262,13 +1265,12 @@ def phone_list_pdf(db, path, size=None):
         p.y -= 18
         heads(group)
         for c in cs:
-            a, b = c["name"], c["company_role"]
-            if group == "Vendors" and c["company_role"]:
-                a, b = c["company_role"], c["name"]
             mark = contacts.PIN_MARK + " " if group == contacts.PINNED_TITLE else ""
-            cells = [_cell(mark + a, 10, cols[0][2] - 6), _cell(b, 10, cols[1][2] - 6),
-                     _cell(c["phone"] or contacts.DASH, 10, cols[2][2] - 6),
-                     _cell(c["email"], 10, cols[3][2])]
+            cells = [_cell(mark + contacts.display_name(c), 10, cols[0][2] - 6),
+                     _cell(c["company"], 10, cols[1][2] - 6),
+                     _cell(c["job_title"], 10, cols[2][2] - 6),
+                     _cell(c["phone"] or contacts.DASH, 10, cols[3][2] - 6),
+                     _cell(c["email"], 10, cols[4][2])]
             extra = ""
             if c["type"] == "Vendor":
                 bits = []

@@ -166,11 +166,11 @@ Nothing is saved and the recipe never changes.
 
 **Contacts (0.3.31).** Inventory > **Tools ▾** > Contacts... One list for everybody the
 kitchen calls: vendors, supervisors, staff, service companies (repair, hood cleaning, pest
-control) and others. **Add** a contact with its name, type, company or role, phone, email
-and notes. Vendors also get an account number, order days, delivery days, an order cutoff
+control) and others. **Add** a contact with its name, type, company, job title, phone, email
+and notes. Staff covers both front of house and back of house. Vendors also get an account number, order days, delivery days, an order cutoff
 time and a minimum order; those boxes hide for the other types. The list is grouped by
-type and sorted A to Z inside each group; vendors are sorted by company, which shows first
-in the Vendors group. Click the **Pin** column (or **Pin to Top** in the details panel) to
+type and sorted A to Z inside each group; vendors are sorted by company, then by name. Every row has the same columns: Pin, Name, Company,
+Job title and Phone. A vendor with no rep name shows the company under Name. Click the **Pin** column (or **Pin to Top** in the details panel) to
 put a go-to contact in the **Pinned** group at the top; a pinned contact shows only there.
 **Search** looks in every field. Click a contact to see its details on the right.
 **Delete** asks first; deleting a vendor contact never changes the vendor names on items

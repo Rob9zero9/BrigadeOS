@@ -5,7 +5,7 @@
 
 One list for everybody the kitchen calls: vendors, supervisors, staff, service companies
 (repair, hood cleaning, pest control) and others. Every contact has a name, a type, a
-company or role, phone, email and notes. Vendors also keep an account number, order days,
+company, a job title, phone, email and notes. Vendors also keep an account number, order days,
 delivery days, an order cutoff time and a minimum order.
 
 The list is grouped by type, A to Z inside each group (vendors by company, the others by
@@ -25,7 +25,7 @@ PINNED_TITLE = "Pinned"
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 PIN_MARK = "\u2022"          # a bullet: in every Tk font on Windows, Mac and Linux
 DASH = "\u2014"
-TEXT_FIELDS = ("name", "company_role", "phone", "email", "notes", "account_number",
+TEXT_FIELDS = ("name", "company", "job_title", "phone", "email", "notes", "account_number",
                "order_cutoff")
 
 
@@ -59,15 +59,18 @@ def clean_contact(data):
     for k in TEXT_FIELDS:
         v = data.get(k)
         row[k] = "" if v is None else str(v).strip()
-    for k in ("name", "company_role", "phone", "email", "account_number", "order_cutoff"):
+    for k in ("name", "company", "job_title", "phone", "email", "account_number", "order_cutoff"):
         row[k] = squash(row[k])
-    if not row["name"]:
-        raise ValueError("Please type the contact name.")
     typ = squash(data.get("type"))
     match = [t for t in TYPES if t.casefold() == typ.casefold()]
     if not match:
+        if not row["name"]:
+            raise ValueError("Please type the contact name.")
         raise ValueError("Pick a type: Vendor, Supervisor, Staff, Service or Other.")
     row["type"] = match[0]
+    # A vendor can be just a company with no rep: the list then shows the company as Name.
+    if not row["name"] and not (row["type"] == "Vendor" and row["company"]):
+        raise ValueError("Please type the contact name.")
     email = row["email"]
     if email:
         parts = email.split("@")
@@ -94,17 +97,23 @@ def clean_contact(data):
     return row
 
 
+def display_name(c):
+    """The Name shown in the list: the person's name, or for a vendor with no rep name,
+    the company."""
+    return squash(c.get("name")) or squash(c.get("company"))
+
+
 def sort_key_name(c):
-    return (squash(c["name"]).casefold(), squash(c["company_role"]).casefold(), c["id"])
+    return (display_name(c).casefold(), squash(c["company"]).casefold(), c["id"])
 
 
 def vendor_sort_name(c):
     """Vendors go by company; a vendor with no company goes by its name."""
-    return squash(c["company_role"]) or squash(c["name"])
+    return squash(c["company"]) or squash(c["name"])
 
 
 def sort_key_vendor(c):
-    return (vendor_sort_name(c).casefold(), squash(c["name"]).casefold(), c["id"])
+    return (vendor_sort_name(c).casefold(), display_name(c).casefold(), c["id"])
 
 
 def groups(rows, query=""):
@@ -115,7 +124,7 @@ def groups(rows, query=""):
     if q:
         def hit(c):
             text = " ".join(str(c.get(k) or "") for k in (
-                "name", "type", "company_role", "phone", "email", "notes",
+                "name", "type", "company", "job_title", "phone", "email", "notes",
                 "account_number")).casefold()
             return all(w in text for w in q.split())
         rows = [c for c in rows if hit(c)]
@@ -134,7 +143,7 @@ def groups(rows, query=""):
 def vendor_names(c):
     """The names a vendor contact may be known by on items and the Purchase Log."""
     names = []
-    for n in (c.get("company_role"), c.get("name")):
+    for n in (c.get("company"), c.get("name")):
         n = squash(n)
         if n and not any(same_text(n, x) for x in names):
             names.append(n)

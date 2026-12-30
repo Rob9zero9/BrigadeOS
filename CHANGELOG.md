@@ -5,18 +5,24 @@
 **New: Contacts**
 - **Contacts:** Inventory > **Tools ▾** > **Contacts...** opens one list for vendors,
   supervisors, staff, service companies (repair, hood cleaning, pest control) and others.
-- Every contact has a name, type, company or role, phone, email and notes. Vendors also
+- Every contact has a name, type, company, job title, phone, email and notes. Staff covers
+  both front of house and back of house. Vendors also
   have an account number, order days, delivery days, an order cutoff time and a minimum
   order. Those boxes show only when the type is Vendor.
 - The list is grouped by type and sorted A to Z inside each group. Vendors are sorted by
-  company, and the company shows first in the Vendors group.
+  company, then by name.
+- Every row reads the same way: Pin, Name, Company, Job title, Phone. A vendor with no rep
+  name shows the company under Name.
+- A Contacts list saved with the earlier single Company / role box is upgraded when it
+  opens: the old text moves into Company, and Job title starts blank.
 - Click the **Pin** column, or **Pin to Top** in the details panel, to pin a go-to contact.
   Pinned contacts move to a **Pinned** group at the very top and show only there.
-- **Search** finds contacts by any field. Click a contact to see its details beside the list.
+- **Search** finds contacts by any field, including Company and Job title. Click a contact
+  to see its details beside the list.
 - **Delete** asks first. Deleting a vendor contact never changes the vendor names on
   inventory items or in the Purchase Log.
-- **Print Phone List (PDF)** makes a phone list for the office wall. It leaves out account
-  numbers and notes.
+- **Print Phone List (PDF)** makes a phone list for the office wall, with each contact's
+  company and job title. It leaves out account numbers and notes.
 - Contacts are saved in the same data file as the rest of the kitchen, so every backup has
   them. Older data files get an empty Contacts list, and nothing already saved changes.
 

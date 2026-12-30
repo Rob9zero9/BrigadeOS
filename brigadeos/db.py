@@ -677,6 +677,7 @@ class Database:
         self.conn.executescript(SCHEMA_PL)         # 0.3.23: Prime Cost & P&L (new tables only)
         self.conn.executescript(SCHEMA_PL_PURCHASES)   # 0.3.24: Purchase Log (new table only)
         self.conn.executescript(SCHEMA_CONTACTS)     # 0.3.31: Contacts (new table only)
+        self.split_contact_company_role()             # 0.3.31: Company and Job title
         self.migrate_pl_daily_invoices_once()     # 0.3.24: 0.3.23 daily invoice totals -> Purchase Log
         self.seed_pl_expenses_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -2699,9 +2700,30 @@ class Database:
         return {k: round(v, 2) for k, v in out.items()}
 
     # -- 0.3.31: Contacts ---------------------------------------------------------------
-    CONTACT_FIELDS = ["name", "type", "company_role", "phone", "email", "notes", "pinned",
+    CONTACT_FIELDS = ["name", "type", "company", "job_title", "phone", "email", "notes", "pinned",
                       "account_number", "order_days", "delivery_days", "order_cutoff",
                       "minimum_order"]
+
+    def split_contact_company_role(self):
+        # 0.3.31: split the first Contacts table's Company / role into Company and Job
+        # title. Adds each new column only if it is missing and copies the old text into
+        # Company, all in one step. The old company_role column is kept as it was, so
+        # nothing is lost, but nothing reads it after this.
+        cols = [r["name"] for r in self.conn.execute("PRAGMA table_info(contacts)")]
+        missing = [c for c in ("company", "job_title") if c not in cols]
+        if not missing:
+            return
+        self.conn.commit()
+        try:
+            self.conn.execute("BEGIN")
+            for c in missing:
+                self.conn.execute(f"ALTER TABLE contacts ADD COLUMN {c} TEXT NOT NULL DEFAULT ''")
+            if "company" in missing and "company_role" in cols:
+                self.conn.execute("UPDATE contacts SET company = COALESCE(company_role, '')")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def list_contacts(self):
         """Every contact, by name (the screen groups and sorts them)."""
@@ -2747,7 +2769,7 @@ class Database:
         """Other contacts with the same name (spaces and capitals ignored)."""
         from . import contacts
         return [c for c in self.list_contacts()
-                if contacts.same_text(c["name"], name)
+                if contacts.same_text(contacts.display_name(c), name)
                 and (skip_id is None or c["id"] != int(skip_id))]
 
     def vendor_use_counts(self, contact):
