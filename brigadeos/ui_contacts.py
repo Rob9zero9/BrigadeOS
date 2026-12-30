@@ -260,7 +260,7 @@ class ContactsScreen(tk.Frame):
         h.pack(fill="x")
         lab(h, contacts.display_name(c), 16, True, anchor="w", wraplength=PANEL_W - 130,
             justify="left").pack(side="left")
-        ttk.Button(h, text="Pinned" if c["pinned"] else "Pin to Top", style="Small.TButton",
+        ttk.Button(h, text="Unpin" if c["pinned"] else "Pin to Top", style="Small.TButton",
                    command=lambda: self.toggle_pin(c["id"])).pack(side="right")
         lab(inner, c["type"] + ("  \u00b7  Pinned" if c["pinned"] else ""), 10, fg=STEEL,
             anchor="w").pack(fill="x", pady=(0, 6))

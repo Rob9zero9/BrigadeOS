@@ -396,6 +396,32 @@ class ContactScreens(unittest.TestCase):
         scr.toggle_pin(self.ids["dairy"])
         self.assertEqual(self.db.get_contact(self.ids["dairy"])["pinned"], 0)
 
+    def test_details_button_says_unpin_for_a_pinned_contact(self):
+        import tkinter.ttk as ttk
+        scr = self.open_contacts()
+        cid = self.ids["produce"]
+        scr.tree.selection_set(f"c{cid}")
+        scr.on_select()
+        self.app.update()
+
+        def pin_button():
+            found = [w for w in walk(scr.detail) if isinstance(w, ttk.Button)
+                     and w.cget("text") in ("Unpin", "Pin to Top", "Pinned")]
+            self.assertEqual(len(found), 1)
+            return found[0]
+
+        self.assertEqual(pin_button().cget("text"), "Unpin")
+        menu = [e[0] for e in scr.menu_entries(f"c{cid}")]
+        self.assertIn("Unpin", menu)
+        pin_button().invoke()
+        self.app.update()
+        self.assertEqual(self.db.get_contact(cid)["pinned"], 0)
+        self.assertEqual(pin_button().cget("text"), "Pin to Top")
+        pin_button().invoke()
+        self.app.update()
+        self.assertEqual(self.db.get_contact(cid)["pinned"], 1)
+        self.assertEqual(pin_button().cget("text"), "Unpin")
+
     def test_search_box_filters_and_clear_restores(self):
         scr = self.open_contacts()
         scr.query.set("hood cleaning")

@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased - 0.3.31
+## 0.3.31-beta (2026-12-30) - Contacts list
 
 **New: Contacts**
 - **Contacts:** Inventory > **Tools ▾** > **Contacts...** opens one list for vendors,
   supervisors, staff, service companies (repair, hood cleaning, pest control) and others.
-- Every contact has a name, type, company, job title, phone, email and notes. Staff covers
-  both front of house and back of house. Vendors also
-  have an account number, order days, delivery days, an order cutoff time and a minimum
-  order. Those boxes show only when the type is Vendor.
+- Every contact has a name, type, company, job title, phone, email and notes. Company and
+  Job title are two separate boxes, side by side in Add Contact and Edit Contact, and both
+  show in the details panel. Staff covers both front of house and back of house. Vendors
+  also have an account number, order days, delivery days, an order cutoff time and a
+  minimum order. Those boxes show only when the type is Vendor.
 - The list is grouped by type and sorted A to Z inside each group. Vendors are sorted by
   company, then by name.
 - Every row reads the same way: Pin, Name, Company, Job title, Phone. A vendor with no rep
@@ -17,6 +18,8 @@
   opens: the old text moves into Company, and Job title starts blank.
 - Click the **Pin** column, or **Pin to Top** in the details panel, to pin a go-to contact.
   Pinned contacts move to a **Pinned** group at the very top and show only there.
+- For a pinned contact, the button in the details panel says **Unpin**, the same as the
+  right-click menu.
 - **Search** finds contacts by any field, including Company and Job title. Click a contact
   to see its details beside the list.
 - **Delete** asks first. Deleting a vendor contact never changes the vendor names on
@@ -28,9 +31,16 @@
 
 **Fixes**
 - **Contacts:** Add Contact and Edit Contact show the beginning of a long value, like an
-  email address, when the box opens and after you leave the box. The Email box is a little wider.
+  email address, when the box opens and after you leave the box.
+- **Contacts:** the Email box in Add Contact and Edit Contact is a little wider.
 - **Contacts:** the Type drop-down no longer keeps its text highlighted after you pick a
   type or when the box opens.
+
+**Tests**
+- 26 new tests cover the Contacts list, upgrading older data files, backup and restore,
+  the printed phone list and the Add/Edit Contact box.
+
+Cooked up by Robert & Grok Bot
 
 ## 0.3.30-beta (2026-12-29) - Small screens and Windows 125% scaling
 
