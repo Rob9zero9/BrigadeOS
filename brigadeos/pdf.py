@@ -1225,3 +1225,83 @@ def client_menu_pdf(db, sheet, path, size=None):
     pdf.text(MARGIN, pdf.y, "Macros are per serving. Prices are per person.", 8, color=STEEL)
     pdf.save(path)
     return path
+
+
+# ---- 0.3.31: Contacts phone list -----------------------------------------------------------
+def phone_list_pdf(db, path, size=None):
+    """The printed Contacts phone list for the office wall: Pinned first, then Vendors (by
+    company), Supervisors, Staff, Service and Other (by name). Account numbers and notes
+    are left off, because the page hangs on a wall."""
+    from . import contacts, rules
+    p = PDF(size or db.page_size())
+    W = p.size[0]
+    L, R = MARGIN, W - MARGIN
+    rows = db.list_contacts()
+    groups = contacts.groups(rows)
+    _header(p, db, "Phone List", f"{_today()}   \u00b7   {len(rows)} contact"
+                                 f"{'' if len(rows) == 1 else 's'}")
+    cols = [("name", L, 130), ("company", L + 134, 120), ("phone", L + 258, 90),
+            ("email", L + 352, R - (L + 352))]
+
+    def heads(group):
+        first = "Company" if group == "Vendors" else "Name"
+        second = "Contact" if group == "Vendors" else "Company / role"
+        for (k, x, w), t in zip(cols, (first, second, "Phone", "Email")):
+            p.text(x, p.y, t, 9, bold=True, color=STEEL)
+        p.y -= 6
+        p.line(L, p.y, R, p.y)
+        p.y -= 14
+
+    if not rows:
+        p.text(L, p.y, "No contacts yet. Add them in Inventory > Tools > Contacts.", 10,
+               color=STEEL)
+    for group, cs in groups:
+        if p.y - 60 < MARGIN:
+            p.new_page()
+        p.text(L, p.y, group, 12, bold=True)
+        p.y -= 18
+        heads(group)
+        for c in cs:
+            a, b = c["name"], c["company_role"]
+            if group == "Vendors" and c["company_role"]:
+                a, b = c["company_role"], c["name"]
+            mark = contacts.PIN_MARK + " " if group == contacts.PINNED_TITLE else ""
+            cells = [_cell(mark + a, 10, cols[0][2] - 6), _cell(b, 10, cols[1][2] - 6),
+                     _cell(c["phone"] or contacts.DASH, 10, cols[2][2] - 6),
+                     _cell(c["email"], 10, cols[3][2])]
+            extra = ""
+            if c["type"] == "Vendor":
+                bits = []
+                if contacts.days_text(c["order_days"]):
+                    bits.append("Order " + contacts.days_text(c["order_days"]))
+                if contacts.days_text(c["delivery_days"]):
+                    bits.append("Delivery " + contacts.days_text(c["delivery_days"]))
+                if c["order_cutoff"]:
+                    bits.append("Cutoff " + c["order_cutoff"])
+                if c["minimum_order"] is not None:
+                    bits.append("Minimum " + rules.format_money(c["minimum_order"],
+                                                                 db.currency()))
+                extra = "   \u00b7   ".join(bits)
+            extra_lines = _cell(extra, 9, R - L - 12) if extra else []
+            h = max(len(x) for x in cells) * 12 + len(extra_lines) * 11 + 6
+            if p.y - h < MARGIN:
+                p.new_page()
+                p.text(L, p.y, group + " (continued)", 12, bold=True)
+                p.y -= 18
+                heads(group)
+            top = p.y
+            for (k, x, w), lines in zip(cols, cells):
+                y = top
+                for ln in lines:
+                    p.text(x, y, ln, 10)
+                    y -= 12
+            y = top - max(len(x) for x in cells) * 12
+            for ln in extra_lines:
+                p.text(L + 12, y, ln, 9, color=STEEL)
+                y -= 11
+            p.y = top - h + 6
+            p.line(L, p.y + 8, R, p.y + 8, width=0.3)
+            p.y -= 6
+        p.y -= 10
+    p.save(path)
+    return path

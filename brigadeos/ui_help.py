@@ -179,6 +179,15 @@ NEW_036 = [
     "paper, T in Station = Transfer (house-made, kept out of food cost) and SM = Staff "
     "Meal. Type each line back in with + Add Line or a double-click. Unit is the item's "
     "unit or cs, so a partial case is fine. Net = Qty Pulled - Qty Returned.",
+    "Contacts: Inventory > Tools ▾ > Contacts. One list for vendors, supervisors, staff, "
+    "service companies (repair, hood cleaning, pest control) and others. Every contact has a "
+    "name, type, company or role, phone, email and notes. Vendors also have an account number, "
+    "order days, delivery days, an order cutoff time and a minimum order; those boxes hide for "
+    "the other types. The list is grouped by type, A to Z (vendors by company). Click the Pin "
+    "column to pin a go-to contact to the Pinned group at the top. Search looks in every field. "
+    "Print Phone List (PDF) makes a list for the office wall, without account numbers or notes. "
+    "Delete asks first and never changes the vendor names on items or in the Purchase Log. "
+    "Contacts stay on this computer and go into every backup.",
     "Yields: Inventory > Tools ▾ > Yields. Change any number, add your own items, Print or "
     "Save PDF.",
     "Conversion Quick Reference: Inventory > Tools ▾ > Conversion Quick Reference. A "
@@ -413,7 +422,7 @@ EDIT_ITEM_STEPS = [
     "The bar at the bottom of Inventory shows this tab's on-hand dollar total and All "
     "Inventory, and updates when you add, edit or delete items or switch tabs.",
     "On Inventory, press Recipes ›, Cost Cards › or Menu › to jump over; Tools ▾ (after "
-    "Menu ›) holds Yields, Export SDS List, Conversion Quick Reference and Daily Pull Sheet. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
+    "Menu ›) holds Yields, Export SDS List, Conversion Quick Reference, Daily Pull Sheet and Contacts. On Recipe Manager, and on a Cost Card or Recipe, press Inventory › or "
     "Menu › to jump over. The Menu has Inventory ›, Recipes › and Cost Cards ›. The back "
     "button on a dish says ‹ Recipes on both views.",
     "Menu Price stays in step with the Cost Card: a Menu item made from a recipe, with no "

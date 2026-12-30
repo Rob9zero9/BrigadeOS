@@ -559,6 +559,8 @@ class InventoryScreen(tk.Frame):
                                     command=self.open_conversions)
         # 0.3.21: Daily Pull Sheet, a log of what was pulled from storage (never changes On Hand)
         self.tools_menu.add_command(label="Daily Pull Sheet...", command=self.open_pull_sheet)
+        # 0.3.31: Contacts, one list for vendors, supervisors, staff, service companies and others
+        self.tools_menu.add_command(label="Contacts...", command=self.open_contacts)
         self.tools_btn["menu"] = self.tools_menu
         self.tools_btn.pack(side="left", padx=(8, 0))
 
@@ -671,6 +673,11 @@ class InventoryScreen(tk.Frame):
         """Inventory > Tools > Conversion Quick Reference: a read-only look-up sheet."""
         from .ui_conversions import ConversionScreen
         self.app.show(ConversionScreen)
+
+    def open_contacts(self):
+        """0.3.31: Inventory > Tools > Contacts (vendors, supervisors, staff, service, other)."""
+        from .ui_contacts import ContactsScreen
+        self.app.show(ContactsScreen)
 
     def open_pull_sheet(self):
         """0.3.21: Inventory > Tools > Daily Pull Sheet (a log only)."""

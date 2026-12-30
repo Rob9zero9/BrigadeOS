@@ -332,7 +332,7 @@ class PullScreen(unittest.TestCase):
         self.app.update()
         m = self.app.current.tools_menu
         labels = [m.entrycget(i, "label") for i in range(m.index("end") + 1)]
-        self.assertEqual(labels[-1], "Daily Pull Sheet...")
+        self.assertEqual(labels[-2:], ["Daily Pull Sheet...", "Contacts..."])  # 0.3.31
         m.invoke(labels.index("Daily Pull Sheet..."))
         self.app.update()
         self.assertIsInstance(self.app.current, PullSheetScreen)

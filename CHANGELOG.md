@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased - 0.3.31
+
+**New: Contacts**
+- **Contacts:** Inventory > **Tools ▾** > **Contacts...** opens one list for vendors,
+  supervisors, staff, service companies (repair, hood cleaning, pest control) and others.
+- Every contact has a name, type, company or role, phone, email and notes. Vendors also
+  have an account number, order days, delivery days, an order cutoff time and a minimum
+  order. Those boxes show only when the type is Vendor.
+- The list is grouped by type and sorted A to Z inside each group. Vendors are sorted by
+  company, and the company shows first in the Vendors group.
+- Click the **Pin** column, or **Pin to Top** in the details panel, to pin a go-to contact.
+  Pinned contacts move to a **Pinned** group at the very top and show only there.
+- **Search** finds contacts by any field. Click a contact to see its details beside the list.
+- **Delete** asks first. Deleting a vendor contact never changes the vendor names on
+  inventory items or in the Purchase Log.
+- **Print Phone List (PDF)** makes a phone list for the office wall. It leaves out account
+  numbers and notes.
+- Contacts are saved in the same data file as the rest of the kitchen, so every backup has
+  them. Older data files get an empty Contacts list, and nothing already saved changes.
+
 ## 0.3.30-beta (2026-12-29) - Small screens and Windows 125% scaling
 
 **Small screens (1024 x 768)**

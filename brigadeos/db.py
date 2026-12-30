@@ -327,6 +327,31 @@ CREATE INDEX IF NOT EXISTS pl_purchases_date ON pl_purchases(purchase_date);
 """
 
 PL_PURCHASE_CATEGORIES = ("food_direct", "food_storeroom", "beverage")
+
+# 0.3.31: Contacts (Inventory > Tools > Contacts...). One list for vendors, supervisors,
+# staff, service companies and others. New table only: older files get an empty list, and
+# nothing already saved is changed. pinned: 1 = shown in the Pinned group at the top.
+# order_days / delivery_days: a JSON list of weekday codes (Mon ... Sun).
+SCHEMA_CONTACTS = """
+CREATE TABLE IF NOT EXISTS contacts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'Vendor',
+    company_role TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    pinned INTEGER NOT NULL DEFAULT 0,
+    account_number TEXT NOT NULL DEFAULT '',
+    order_days TEXT NOT NULL DEFAULT '[]',
+    delivery_days TEXT NOT NULL DEFAULT '[]',
+    order_cutoff TEXT NOT NULL DEFAULT '',
+    minimum_order REAL,
+    created_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+"""
+
 PL_IMPORTED_VENDOR = "Imported daily total"
 
 YIELD_FIELDS = ["category", "item", "trim_pct", "cooked_pct", "source", "notes"]
@@ -651,6 +676,7 @@ class Database:
         self.conn.executescript(SCHEMA_PULLS)      # 0.3.21: Daily Pull Sheet (new tables only)
         self.conn.executescript(SCHEMA_PL)         # 0.3.23: Prime Cost & P&L (new tables only)
         self.conn.executescript(SCHEMA_PL_PURCHASES)   # 0.3.24: Purchase Log (new table only)
+        self.conn.executescript(SCHEMA_CONTACTS)     # 0.3.31: Contacts (new table only)
         self.migrate_pl_daily_invoices_once()     # 0.3.24: 0.3.23 daily invoice totals -> Purchase Log
         self.seed_pl_expenses_once()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -2671,3 +2697,70 @@ class Database:
             if r["category"] in out:
                 out[r["category"]] = float(r["total"])
         return {k: round(v, 2) for k, v in out.items()}
+
+    # -- 0.3.31: Contacts ---------------------------------------------------------------
+    CONTACT_FIELDS = ["name", "type", "company_role", "phone", "email", "notes", "pinned",
+                      "account_number", "order_days", "delivery_days", "order_cutoff",
+                      "minimum_order"]
+
+    def list_contacts(self):
+        """Every contact, by name (the screen groups and sorts them)."""
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM contacts ORDER BY name COLLATE NOCASE, id")]
+
+    def get_contact(self, contact_id):
+        r = self.conn.execute("SELECT * FROM contacts WHERE id=?", (int(contact_id),)).fetchone()
+        return dict(r) if r else None
+
+    def save_contact(self, data, contact_id=None):
+        """Add a contact (contact_id None) or save changes to one. Returns its id."""
+        import datetime
+        from . import contacts
+        row = contacts.clean_contact(data)
+        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        vals = [row[k] for k in self.CONTACT_FIELDS]
+        if contact_id is None:
+            cols = ", ".join(self.CONTACT_FIELDS)
+            marks = ", ".join("?" * len(self.CONTACT_FIELDS))
+            cur = self.conn.execute(
+                f"INSERT INTO contacts({cols}, created_at, updated_at) VALUES({marks}, ?, ?)",
+                vals + [now, now])
+            contact_id = cur.lastrowid
+        else:
+            sets = ", ".join(f"{k}=?" for k in self.CONTACT_FIELDS)
+            self.conn.execute(f"UPDATE contacts SET {sets}, updated_at=? WHERE id=?",
+                              vals + [now, int(contact_id)])
+        self.conn.commit()
+        return contact_id
+
+    def set_contact_pinned(self, contact_id, pinned):
+        self.conn.execute("UPDATE contacts SET pinned=? WHERE id=?",
+                          (1 if pinned else 0, int(contact_id)))
+        self.conn.commit()
+
+    def delete_contact(self, contact_id):
+        """Delete one contact only. Item and Purchase Log vendor names are never touched."""
+        self.conn.execute("DELETE FROM contacts WHERE id=?", (int(contact_id),))
+        self.conn.commit()
+
+    def contacts_named_like(self, name, skip_id=None):
+        """Other contacts with the same name (spaces and capitals ignored)."""
+        from . import contacts
+        return [c for c in self.list_contacts()
+                if contacts.same_text(c["name"], name)
+                and (skip_id is None or c["id"] != int(skip_id))]
+
+    def vendor_use_counts(self, contact):
+        """How many inventory items and Purchase Log entries carry this vendor's name
+        (its company, or its own name). Used only for the delete question."""
+        from . import contacts
+        names = contacts.vendor_names(contact)
+        items = sum(1 for r in self.conn.execute("SELECT vendor FROM items")
+                    if any(contacts.same_text(r["vendor"], n) for n in names))
+        buys = sum(1 for r in self.conn.execute("SELECT vendor FROM pl_purchases")
+                   if any(contacts.same_text(r["vendor"], n) for n in names))
+        others = [c for c in self.list_contacts()
+                  if c["id"] != contact["id"] and c["type"] == "Vendor"
+                  and any(contacts.same_text(a, b) for a in contacts.vendor_names(c)
+                          for b in names)]
+        return items, buys, len(others)
